@@ -443,8 +443,11 @@ public enum OCSPlayerParityFixtures {
     private static func tiedWindowBank() -> OCSPlayerSmokeFixture {
         // A sampled-looking tone: a slow sine drifting in phase, so every
         // overlapping window is a different, audible snippet.
-        let source = (0..<1_536).map { index in
-            Float(sin(Double(index) * 2 * .pi / 61) * (0.6 + 0.3 * sin(Double(index) / 240)))
+        let source: [Float] = (0..<1_536).map { (index: Int) -> Float in
+            let position = Double(index)
+            let tone = sin(position * 2 * .pi / 61)
+            let drift = 0.6 + 0.3 * sin(position / 240)
+            return Float(tone * drift)
         }
         let bank = WavetableWindowBank.linearScan(sourceName: "Parity Drift", source: source, windowLength: 64, stride: 16)
         let scan = Instrument.wavetable(WavetableInstrument(

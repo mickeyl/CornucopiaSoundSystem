@@ -73,6 +73,15 @@ func run(_ arguments: [String]) throws {
             printSummary(song)
             let bank = LibXMPModuleImporter.importedSampleBank(from: song)
             print("Imported bank: \(bank.samples.count) samples")
+        case "inspect-hippel":
+            guard arguments.count >= 2 else { throw CLIError.missingPath }
+            let conversion = try hippelConversion(path: arguments[1], options: Array(arguments.dropFirst(2)))
+            printSummary(conversion.song)
+            print("Sub-songs: \(conversion.subSongCount)")
+            print("Conversion report:")
+            for line in conversion.report {
+                print("  - \(line)")
+            }
         case "inspect-project":
             guard arguments.count >= 2 else { throw CLIError.missingPath }
             printSummary(try ProjectStore.load(from: URL(fileURLWithPath: arguments[1])))
@@ -166,6 +175,103 @@ func run(_ arguments: [String]) throws {
             let song = try LibXMPModuleImporter.importSong(from: URL(fileURLWithPath: arguments[1]))
             try ProjectStore.save(song, to: URL(fileURLWithPath: arguments[2]))
             print("Saved \(arguments[2])")
+        case "convert-hippel":
+            guard arguments.count >= 3 else { throw CLIError.missingPath }
+            let conversion = try hippelConversion(path: arguments[1], options: Array(arguments.dropFirst(3)))
+            try ProjectStore.save(conversion.song, to: URL(fileURLWithPath: arguments[2]))
+            print("Saved \(arguments[2]) (sub-song \(conversion.subSong + 1) of \(conversion.subSongCount))")
+        case "render-hippel":
+            // The module replayed directly, to compare with a converted project.
+            guard arguments.count >= 3 else { throw CLIError.missingPath }
+            let options = Array(arguments.dropFirst(3))
+            let sampleRate = 44_100.0
+            let channels = try HippelReferenceRenderer.renderChannels(
+                Data(contentsOf: URL(fileURLWithPath: arguments[1])), subSong: hippelSubSong(options), sampleRate: sampleRate)
+            if options.contains("--stems") {
+                let outputURL = URL(fileURLWithPath: arguments[2], isDirectory: true)
+                try FileManager.default.createDirectory(at: outputURL, withIntermediateDirectories: true)
+                for (channel, samples) in channels.enumerated() {
+                    try WAVExporter.writeMonoFloatWAV(
+                        samples: samples, sampleRate: sampleRate,
+                        to: outputURL.appendingPathComponent(String(format: "channel-%02d.wav", channel + 1)))
+                }
+                print("Rendered \(channels.count) channel stems to \(outputURL.path)")
+            } else {
+                let stereo = HippelReferenceRenderer.stereoMix(channels)
+                try WAVExporter.writeStereoFloatWAV(left: stereo.left, right: stereo.right, sampleRate: sampleRate,
+                                                    to: URL(fileURLWithPath: arguments[2]))
+                print("Rendered \(stereo.left.count) stereo frames to \(arguments[2])")
+            }
+        case "render-tfmx":
+            // The TFMX song replayed directly, to compare with a converted project.
+            guard arguments.count >= 3 else { throw CLIError.missingPath }
+            let options = Array(arguments.dropFirst(3))
+            let parts = try TFMXImporter.load(from: URL(fileURLWithPath: arguments[1]))
+            let seconds = optionValue("--seconds", in: options).flatMap(Double.init) ?? 600
+            var rendering = try TFMXReferenceRenderer.render(mdat: parts.mdat, smpl: parts.smpl,
+                                                             subSong: hippelSubSong(options), maximumSeconds: seconds)
+            // --trim drops the song's start: a conversion starts its notes
+            // on the row, the conversion's lead ahead of TFMX.
+            if let trim = optionValue("--trim", in: options).flatMap(Double.init), trim > 0 {
+                let frames = Int((trim * rendering.sampleRate).rounded())
+                rendering.channels = rendering.channels.map { Array($0.dropFirst(frames)) }
+            }
+            if options.contains("--stems") {
+                let outputURL = URL(fileURLWithPath: arguments[2], isDirectory: true)
+                try FileManager.default.createDirectory(at: outputURL, withIntermediateDirectories: true)
+                for (channel, samples) in rendering.channels.enumerated() {
+                    try WAVExporter.writeMonoFloatWAV(
+                        samples: samples, sampleRate: rendering.sampleRate,
+                        to: outputURL.appendingPathComponent(String(format: "channel-%02d.wav", channel + 1)))
+                }
+                print("Rendered \(rendering.channels.count) channel stems to \(outputURL.path) (\(rendering.variant))")
+            } else {
+                let stereo = TFMXReferenceRenderer.stereoMix(rendering)
+                try WAVExporter.writeStereoFloatWAV(left: stereo.left, right: stereo.right, sampleRate: rendering.sampleRate,
+                                                    to: URL(fileURLWithPath: arguments[2]))
+                print("Rendered \(stereo.left.count) stereo frames to \(arguments[2]) (\(rendering.variant))")
+            }
+        case "convert-tfmx":
+            guard arguments.count >= 3 else { throw CLIError.missingPath }
+            let url = URL(fileURLWithPath: arguments[1])
+            let parts = try TFMXImporter.load(from: url)
+            let options = Array(arguments.dropFirst(3))
+            let conversion = try TFMXImporter.convert(mdat: parts.mdat, smpl: parts.smpl, title: TFMXImporter.title(for: url),
+                                                      subSong: hippelSubSong(options))
+            try ProjectStore.save(conversion.song, to: URL(fileURLWithPath: arguments[2]))
+            if options.contains("--report") { print(conversion.report.joined(separator: "\n")) }
+            print(String(format: "Saved %@ (sub-song %d of %d, lead %.4f s)", arguments[2], conversion.subSong + 1,
+                         conversion.subSongCount, conversion.leadSeconds))
+        case "inspect-tfmx":
+            guard arguments.count >= 2 else { throw CLIError.missingPath }
+            let parts = try TFMXImporter.load(from: URL(fileURLWithPath: arguments[1]))
+            print(try TFMXImporter.describe(mdat: parts.mdat, smpl: parts.smpl).joined(separator: "\n"))
+        case "analyse-tfmx":
+            guard arguments.count >= 2 else { throw CLIError.missingPath }
+            let parts = try TFMXImporter.load(from: URL(fileURLWithPath: arguments[1]))
+            let options = Array(arguments.dropFirst(2))
+            if options.contains("--classify") {
+                print(try TFMXAnalysis.classify(mdat: parts.mdat, smpl: parts.smpl, subSong: hippelSubSong(options),
+                                                seconds: optionValue("--seconds", in: options).flatMap(Double.init) ?? 120)
+                    .joined(separator: "\n"))
+                break
+            }
+            print(try TFMXAnalysis.analyse(mdat: parts.mdat, smpl: parts.smpl, subSong: hippelSubSong(options),
+                                           seconds: optionValue("--seconds", in: options).flatMap(Double.init) ?? 120,
+                                           dumpMacro: optionValue("--macro", in: options).flatMap { Int($0, radix: 16) })
+                .joined(separator: "\n"))
+        case "trace-tfmx":
+            // Paula writes tick by tick, as TFMXreplay's tfmxtrace prints them:
+            // trace-tfmx <mdat> [song number] [ticks] [variant] [mix|sid [setting]]
+            guard arguments.count >= 2 else { throw CLIError.missingPath }
+            let parts = try TFMXImporter.load(from: URL(fileURLWithPath: arguments[1]))
+            let rest = Array(arguments.dropFirst(2))
+            print(try TFMXTrace.trace(mdat: parts.mdat, smpl: parts.smpl,
+                                      songNumber: rest.first.flatMap(Int.init) ?? 0,
+                                      ticks: rest.count > 1 ? Int(rest[1]) ?? 500 : 500,
+                                      variant: rest.count > 2 ? rest[2] : nil,
+                                      mode: rest.count > 3 ? rest[3] : nil,
+                                      mixSetting: rest.count > 4 ? Int(rest[4]) ?? 0 : 0), terminator: "")
         case "render-xm":
             guard arguments.count >= 3 else { throw CLIError.missingPath }
             let sampleRate = arguments.count >= 4 ? (Double(arguments[3]) ?? 44_100) : 44_100
@@ -411,6 +517,9 @@ func loadTargetLabSong(from url: URL) throws -> PaulincheSong {
         case "s3m", "it":
             return try LibXMPModuleImporter.importSong(from: url)
         default:
+            // Amiga collections name modules by prefix: `hip.Title`, `mdat.Title`.
+            if HippelImporter.hasHippelFileName(url) { return try HippelImporter.importSong(from: url) }
+            if TFMXImporter.hasTFMXFileName(url) { return try TFMXImporter.importSong(from: url) }
             throw CLIError.unsupportedTargetLabFile(url.path)
     }
 }
@@ -458,7 +567,9 @@ func targetLabInputFiles(at url: URL) -> [URL] {
     ) else { return [] }
     return enumerator.compactMap { item -> URL? in
         guard let file = item as? URL else { return nil }
-        guard allowedExtensions.contains(file.pathExtension.lowercased()) else { return nil }
+        guard allowedExtensions.contains(file.pathExtension.lowercased())
+            || HippelImporter.hasHippelFileName(file)
+            || TFMXImporter.hasTFMXFileName(file) else { return nil }
         let values = try? file.resourceValues(forKeys: [.isRegularFileKey])
         return values?.isRegularFile == true ? file : nil
     }
@@ -488,6 +599,27 @@ func runDemo() throws {
     print("Song: \(decoded.title)")
     print("Transport: \(state.playback.isPlaying ? "playing" : "stopped")")
     print("Surface status: \(frame.status.top) / \(frame.status.bottom)")
+}
+
+/// Reads a Hippel module, honouring `--subsong N`.
+func hippelConversion(path: String, options: [String]) throws -> HippelImporter.Conversion {
+    let url = URL(fileURLWithPath: path)
+    return try HippelImporter.convert(Data(contentsOf: url), fallbackTitle: HippelImporter.title(for: url),
+                                      subSong: hippelSubSong(options))
+}
+
+/// The value after `flag` in `options`.
+func optionValue(_ flag: String, in options: [String]) -> String? {
+    guard let index = options.firstIndex(of: flag), options.indices.contains(index + 1) else { return nil }
+    return options[index + 1]
+}
+
+/// The sub-song index for `--subsong N`, which counts from 1.
+func hippelSubSong(_ options: [String]) -> Int {
+    guard let flag = options.firstIndex(of: "--subsong"), options.indices.contains(flag + 1),
+          let number = Int(options[flag + 1])
+    else { return 0 }
+    return max(0, number - 1)
 }
 
 func printSummary(_ song: PaulincheSong) {

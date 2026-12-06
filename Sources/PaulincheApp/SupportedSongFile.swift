@@ -15,6 +15,18 @@ extension UTType {
         UTType(importedAs: "org.screamtracker.s3m")
     }
 
+    /// Jochen Hippel's Amiga modules: TFMX (`.hip`), COSO (`.hipc`) and
+    /// seven-voice (`.hip7`).
+    static var hippelModule: UTType {
+        UTType(importedAs: "media.vanille.paulinche.hippel-module")
+    }
+
+    /// Chris Hülsbeck's TFMX songs: `mdat` files (with the `smpl` beside
+    /// them), or TFHD files holding both.
+    static var tfmxModule: UTType {
+        UTType(importedAs: "media.vanille.paulinche.tfmx-module")
+    }
+
     static var paulincheProject: UTType {
         UTType(exportedAs: "media.vanille.paulinche.project")
     }
@@ -36,9 +48,13 @@ enum SupportedSongFile: Equatable {
         case mod
         case xm
         case s3m
+        case hippel
+        case tfmx
     }
 
-    static let readableContentTypes: [UTType] = [.paulincheProject, .amigaMOD, .fastTrackerXM, .screamTrackerS3M]
+    static let readableContentTypes: [UTType] = [
+        .paulincheProject, .amigaMOD, .fastTrackerXM, .screamTrackerS3M, .hippelModule, .tfmxModule,
+    ]
     static let dropContentTypes: [UTType] = [.fileURL]
 
     static func kind(for url: URL) -> SupportedSongFile? {
@@ -52,7 +68,9 @@ enum SupportedSongFile: Equatable {
             case "s3m":
                 return .module(.s3m)
             default:
-                return nil
+                // Amiga collections name modules by prefix: `hip.Title`, `mdat.Title`.
+                if HippelImporter.hasHippelFileName(url) { return .module(.hippel) }
+                return TFMXImporter.hasTFMXFileName(url) ? .module(.tfmx) : nil
         }
     }
 
@@ -66,6 +84,10 @@ enum SupportedSongFile: Equatable {
                 .xm
             case .module(.s3m):
                 .s3m
+            case .module(.hippel):
+                .hippel
+            case .module(.tfmx):
+                .tfmx
         }
     }
 
@@ -79,6 +101,10 @@ enum SupportedSongFile: Equatable {
                 "Import XM"
             case .module(.s3m):
                 "Import S3M"
+            case .module(.hippel):
+                "Import Hippel"
+            case .module(.tfmx):
+                "Import TFMX"
         }
     }
 
@@ -92,6 +118,10 @@ enum SupportedSongFile: Equatable {
                 ".XM"
             case .module(.s3m):
                 ".S3M"
+            case .module(.hippel):
+                ".HIP"
+            case .module(.tfmx):
+                "TFMX"
         }
     }
 }

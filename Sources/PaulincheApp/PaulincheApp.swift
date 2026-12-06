@@ -119,168 +119,172 @@ struct PaulincheApp: App {
         .windowStyle(.titleBar)
 
         .commands {
-            CommandGroup(replacing: .help) {
-                Button("Keyboard Shortcuts") {
-                    openWindow(id: PaulincheWindowID.keyboardShortcuts)
-                }
-                .keyboardShortcut("/", modifiers: .command)
+            // CommandsBuilder takes at most ten top-level children, so the
+            // standard-menu replacements share one transparent Group.
+            Group {
+                CommandGroup(replacing: .help) {
+                    Button("Keyboard Shortcuts") {
+                        openWindow(id: PaulincheWindowID.keyboardShortcuts)
+                    }
+                    .keyboardShortcut("/", modifiers: .command)
 
-                Button("\(visibleApplicationShortName) Help") {
-                    openWindow(id: PaulincheWindowID.help)
+                    Button("\(visibleApplicationShortName) Help") {
+                        openWindow(id: PaulincheWindowID.help)
+                    }
+                    .keyboardShortcut("?", modifiers: .command)
                 }
-                .keyboardShortcut("?", modifiers: .command)
-            }
 
-            CommandGroup(replacing: .appInfo) {
-                Button("About \(visibleApplicationName)") {
-                    model.isShowingAbout = true
-                }
-            }
-
-            CommandGroup(replacing: .newItem) {
-                Button("New \(visibleProjectTypeName)") {
-                    presentMainWindow()
-                    model.newProject()
-                }
-                .keyboardShortcut("n", modifiers: .command)
-
-                Menu(String(localized: "Open Demo Project", table: "DemoProjects", bundle: .module)) {
-                    ForEach(BundledDemoProject.allCases, id: \.self) { demo in
-                        Button(demo.rawValue) {
-                            presentMainWindow()
-                            model.openDemoProject(demo)
-                        }
-                        .help(demo.summary)
+                CommandGroup(replacing: .appInfo) {
+                    Button("About \(visibleApplicationName)") {
+                        model.isShowingAbout = true
                     }
                 }
 
-                Button("Generate Synth Engine Demo Song") {
-                    model.generateSynthDemoSong()
-                }
+                CommandGroup(replacing: .newItem) {
+                    Button("New \(visibleProjectTypeName)") {
+                        presentMainWindow()
+                        model.newProject()
+                    }
+                    .keyboardShortcut("n", modifiers: .command)
 
-                Button("Generate Percussive Chip Demo Song") {
-                    model.generatePercussiveChipDemoSong()
-                }
-
-                Button("Generate Hybrid Wavetable Demo Song") {
-                    model.generateHybridWavetableDemoSong()
-                }
-
-                Divider()
-
-                Button("Import Module...") {
-                    presentMainWindow()
-                    model.importModuleWithPanel()
-                }
-                .keyboardShortcut("i", modifiers: [.command, .shift])
-
-                Button("Open \(visibleProjectTypeName)...") {
-                    presentMainWindow()
-                    model.openProjectWithPanel()
-                }
-                .keyboardShortcut("o", modifiers: .command)
-
-                Menu("Open Recent") {
-                    if model.recentSongs.isEmpty {
-                        Text("No Recent Songs")
-                    } else {
-                        ForEach(model.recentSongs) { item in
-                            Button(item.title) {
+                    Menu(String(localized: "Open Demo Project", table: "DemoProjects", bundle: .module)) {
+                        ForEach(BundledDemoProject.allCases, id: \.self) { demo in
+                            Button(demo.rawValue) {
                                 presentMainWindow()
-                                model.openRecentSong(item)
+                                model.openDemoProject(demo)
                             }
-                            .help(item.subtitle)
-                        }
-
-                        Divider()
-
-                        Button("Clear Recent Songs") {
-                            model.clearRecentSongs()
+                            .help(demo.summary)
                         }
                     }
+
+                    Button("Generate Synth Engine Demo Song") {
+                        model.generateSynthDemoSong()
+                    }
+
+                    Button("Generate Percussive Chip Demo Song") {
+                        model.generatePercussiveChipDemoSong()
+                    }
+
+                    Button("Generate Hybrid Wavetable Demo Song") {
+                        model.generateHybridWavetableDemoSong()
+                    }
+
+                    Divider()
+
+                    Button("Import Module...") {
+                        presentMainWindow()
+                        model.importModuleWithPanel()
+                    }
+                    .keyboardShortcut("i", modifiers: [.command, .shift])
+
+                    Button("Open \(visibleProjectTypeName)...") {
+                        presentMainWindow()
+                        model.openProjectWithPanel()
+                    }
+                    .keyboardShortcut("o", modifiers: .command)
+
+                    Menu("Open Recent") {
+                        if model.recentSongs.isEmpty {
+                            Text("No Recent Songs")
+                        } else {
+                            ForEach(model.recentSongs) { item in
+                                Button(item.title) {
+                                    presentMainWindow()
+                                    model.openRecentSong(item)
+                                }
+                                .help(item.subtitle)
+                            }
+
+                            Divider()
+
+                            Button("Clear Recent Songs") {
+                                model.clearRecentSongs()
+                            }
+                        }
+                    }
+
+                    Divider()
+
+                    Button("Close \(visibleProjectTypeName)") {
+                        model.closeProject()
+                    }
+                    .keyboardShortcut("w", modifiers: .command)
                 }
 
-                Divider()
+                CommandGroup(replacing: .saveItem) {
+                    Button("Save \(visibleProjectTypeName)") {
+                        model.saveCurrentProject()
+                    }
+                    .keyboardShortcut("s", modifiers: .command)
 
-                Button("Close \(visibleProjectTypeName)") {
-                    model.closeProject()
+                    Button("Save \(visibleProjectTypeName) As...") {
+                        model.saveProjectWithPanel()
+                    }
+                    .keyboardShortcut("s", modifiers: [.command, .shift])
+
+                    Divider()
+
+                    Button("Song Settings...") {
+                        openWindow(id: PaulincheWindowID.songSettings)
+                    }
+                    .keyboardShortcut(",", modifiers: [.command, .shift])
                 }
-                .keyboardShortcut("w", modifiers: .command)
-            }
 
-            CommandGroup(replacing: .saveItem) {
-                Button("Save \(visibleProjectTypeName)") {
-                    model.saveCurrentProject()
+                CommandGroup(replacing: .undoRedo) {
+                    Button("Undo") {
+                        model.undo()
+                    }
+                    .keyboardShortcut("z", modifiers: .command)
+                    .disabled(!model.canUndo)
+
+                    Button("Redo") {
+                        model.redo()
+                    }
+                    .keyboardShortcut("z", modifiers: [.command, .shift])
+                    .disabled(!model.canRedo)
                 }
-                .keyboardShortcut("s", modifiers: .command)
 
-                Button("Save \(visibleProjectTypeName) As...") {
-                    model.saveProjectWithPanel()
+                CommandGroup(replacing: .pasteboard) {
+                    Button(model.menuProjection.editCutTitle) {
+                        model.editCut()
+                    }
+                    .keyboardShortcut("x", modifiers: .command)
+                    .disabled(!model.menuProjection.canEditCut)
+
+                    Button(model.menuProjection.editCopyTitle) {
+                        model.editCopy()
+                    }
+                    .keyboardShortcut("c", modifiers: .command)
+                    .disabled(!model.menuProjection.canEditCopy)
+
+                    Button(model.menuProjection.editPasteTitle) {
+                        model.editPaste()
+                    }
+                    .keyboardShortcut("v", modifiers: .command)
+                    .disabled(!model.menuProjection.canEditPaste)
+
+                    Divider()
+
+                    Button(model.menuProjection.editDeleteTitle) {
+                        model.editDelete()
+                    }
+                    .keyboardShortcut(.delete, modifiers: [])
+                    .disabled(!model.menuProjection.canEditDelete)
+
+                    Button(model.menuProjection.editDuplicateTitle) {
+                        model.editDuplicate()
+                    }
+                    .keyboardShortcut("d", modifiers: .command)
+                    .disabled(!model.menuProjection.canEditDuplicate)
+
+                    Divider()
+
+                    Button("Select All") {
+                        model.editSelectAll()
+                    }
+                    .keyboardShortcut("a", modifiers: .command)
+                    .disabled(!model.menuProjection.canEditSelectAll)
                 }
-                .keyboardShortcut("s", modifiers: [.command, .shift])
-
-                Divider()
-
-                Button("Song Settings...") {
-                    openWindow(id: PaulincheWindowID.songSettings)
-                }
-                .keyboardShortcut(",", modifiers: [.command, .shift])
-            }
-
-            CommandGroup(replacing: .undoRedo) {
-                Button("Undo") {
-                    model.undo()
-                }
-                .keyboardShortcut("z", modifiers: .command)
-                .disabled(!model.canUndo)
-
-                Button("Redo") {
-                    model.redo()
-                }
-                .keyboardShortcut("z", modifiers: [.command, .shift])
-                .disabled(!model.canRedo)
-            }
-
-            CommandGroup(replacing: .pasteboard) {
-                Button(model.menuProjection.editCutTitle) {
-                    model.editCut()
-                }
-                .keyboardShortcut("x", modifiers: .command)
-                .disabled(!model.menuProjection.canEditCut)
-
-                Button(model.menuProjection.editCopyTitle) {
-                    model.editCopy()
-                }
-                .keyboardShortcut("c", modifiers: .command)
-                .disabled(!model.menuProjection.canEditCopy)
-
-                Button(model.menuProjection.editPasteTitle) {
-                    model.editPaste()
-                }
-                .keyboardShortcut("v", modifiers: .command)
-                .disabled(!model.menuProjection.canEditPaste)
-
-                Divider()
-
-                Button(model.menuProjection.editDeleteTitle) {
-                    model.editDelete()
-                }
-                .keyboardShortcut(.delete, modifiers: [])
-                .disabled(!model.menuProjection.canEditDelete)
-
-                Button(model.menuProjection.editDuplicateTitle) {
-                    model.editDuplicate()
-                }
-                .keyboardShortcut("d", modifiers: .command)
-                .disabled(!model.menuProjection.canEditDuplicate)
-
-                Divider()
-
-                Button("Select All") {
-                    model.editSelectAll()
-                }
-                .keyboardShortcut("a", modifiers: .command)
-                .disabled(!model.menuProjection.canEditSelectAll)
             }
 
             CommandGroup(after: .windowArrangement) {
@@ -778,9 +782,11 @@ struct PaulincheApp: App {
         // Mirror the hardware greeting on screen: a borderless splash overlay over
         // the dimmed app window for the same warm-up window.
         SplashOverlayWindow.present(imageData: appSplashData, duration: Self.splashHandoverDelay)
-        let model = model
+        // A distinct name: a local `model` would shadow the property for the
+        // adapter event closures above, which must capture `self.model`.
+        let appModel = model
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.splashHandoverDelay) {
-            model.attachControlSurface(port)
+            appModel.attachControlSurface(port)
         }
 #endif
     }

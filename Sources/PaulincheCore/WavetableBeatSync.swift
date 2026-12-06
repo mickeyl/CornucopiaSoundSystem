@@ -55,11 +55,12 @@ public extension WavetableTimbreSweep {
 
 public extension WavetableInstrument {
     var hasBeatSyncedRates: Bool {
-        synthProgram.pwm.beatSyncPeriod != nil
+        // A tick table is the whole macro; no rate of the other settings applies.
+        synthProgram.tickTable == nil && (synthProgram.pwm.beatSyncPeriod != nil
             || synthProgram.vibrato.beatSyncPeriod != nil
             || synthProgram.tremolo.beatSyncPeriod != nil
             || synthProgram.frameScan.beatSyncPeriod != nil
-            || synthProgram.timbreSweep.beatSyncDuration != nil
+            || synthProgram.timbreSweep.beatSyncDuration != nil)
     }
 
     /// Resolution happens once at the boundary where song context is known —

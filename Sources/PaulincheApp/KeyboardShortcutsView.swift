@@ -144,7 +144,7 @@ private enum ShortcutOverviewContent {
                 ShortcutOverviewItem("⌘W", "Close Project", "Close the current song and return to an empty project."),
                 ShortcutOverviewItem("⌘S", "Save Project", "Write the current project."),
                 ShortcutOverviewItem("⇧⌘S", "Save As", "Save the current project under a new location."),
-                ShortcutOverviewItem("⇧⌘I", "Import Module", "Import a ProTracker/FastTracker/Scream Tracker module."),
+                ShortcutOverviewItem("⇧⌘I", "Import Module", "Import a ProTracker/FastTracker/Scream Tracker, Hippel or TFMX module."),
                 ShortcutOverviewItem("⌥⌘I", "Import Module Samples", "Open the sample import assistant for a module."),
                 ShortcutOverviewItem("⌃⌘I", "Slice Audio", "Open the Audio Slice Editor."),
             ]

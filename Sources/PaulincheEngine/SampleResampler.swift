@@ -25,7 +25,12 @@ public enum SampleResampler {
         }
         inputBuffer.frameLength = AVAudioFrameCount(frames.count)
 
-        var didFeedInput = false
+        // AVAudioConverter calls the input block synchronously from inside
+        // `convert(to:error:withInputFrom:)` on this thread, so the captured
+        // state never crosses an isolation boundary despite the block being
+        // declared `@Sendable` by the SDK.
+        nonisolated(unsafe) var didFeedInput = false
+        nonisolated(unsafe) let pendingInput = inputBuffer
         let inputBlock: AVAudioConverterInputBlock = { _, outStatus in
             if didFeedInput {
                 outStatus.pointee = .endOfStream
@@ -33,7 +38,7 @@ public enum SampleResampler {
             }
             didFeedInput = true
             outStatus.pointee = .haveData
-            return inputBuffer
+            return pendingInput
         }
 
         var output: [Float] = []

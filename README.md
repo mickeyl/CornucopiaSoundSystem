@@ -243,6 +243,45 @@ swift test
 
 Keep `bo_traps.mod` in the smoke set because it exercises unsigned 15-sample MOD import, high periods, and sample loops.
 
+### Hippel modules
+
+Jochen Hippel's Amiga music imports from TFMX modules (`.hip`, replay code and data in one file) and COSO modules (`.hipc`); the Amiga naming (`hip.Title`, `hipc.Title`, `hip7.Title`) works too. Hippel instruments are programs rather than samples: a volume sequence and a frequency sequence that start samples, step through transposes, loop and add vibrato. The importer replays each program the song uses (a port of NostalgicPlayer's Hippel player, MIT) and builds:
+
+- one sample instrument per distinct sample and volume sequence, with the sequence as its volume envelope (tick for tick at tempo 125);
+- notes with their exact Paula period, one pattern per song position;
+- `0xy` for three-step chord sequences, `4xy` for Hippel's triangle vibrato, `Gxx` glides at Hippel's portamento rate, `L00` for legato notes, for held notes a position transposes and for programs that start no sample (they carry the running sample on at their own volume sequence, which the volume column follows), `EC0` for silent programs;
+- a rendered sample for programs that chain several samples or step through fixed pitches;
+- a wavetable instrument for each COSO sample slide (`E5`/`E6`): a window bank that follows the sliding window tick by tick, the volume sequence as a step sequence, and a sample the program plays before the slide as a PCM attack (a window that holds still but is too long to tune as a wavetable frame is rendered together with the sample in front of it);
+- a wavetable with a tick table for programs that step through waveforms or pitches faster than pattern effects can follow (arpeggiated chip voices, slides across several samples): every tick names its frame, pitch and volume, one table per trigger note where the program depends on the note.
+
+Seven-voice modules (`.hip7`, TFMX and COSO) become seven-channel songs at the mixing player's own tick rate. The conversion report lists everything that had to be approximated. Atari ST (`.sndh`) modules and COSO modules with external `.samp` files are refused.
+
+```bash
+swift run paulinche inspect-hippel "hip.Title" [--subsong N]
+swift run paulinche convert-hippel "hip.Title" Title.paulinche [--subsong N]
+swift run paulinche render-hippel "hip.Title" reference.wav [--subsong N] [--stems]
+```
+
+`render-hippel` plays the module itself through the ported player, sampling without interpolation as Paula does, so a conversion can be compared by ear or per voice (`--stems` writes one WAV per channel). The app's Import Module command and opening a `.hip`/`.hipc`/`.hip7` file import the first sub-song. `Studies/EnchantedLand` transfers one COSO song by hand onto wavetable instruments with step sequences and window banks; the importer builds such instruments automatically for sample slides and covers every TFMX and COSO player variant NostalgicPlayer recognises.
+
+### TFMX modules
+
+Chris Hülsbeck's TFMX songs (and those of other TFMX composers) import from an `mdat` file and the `smpl` file beside it (`mdat.Title`/`smpl.Title`, `Title.mdat`/`Title.smpl`, `.tfx`/`.sam`), or from a single TFHD file. TFMX sounds are macros: small programs that start samples, change pitch and volume every tick, loop through sample windows and even rewrite sample memory. The importer replays the whole song with a port of TFMXreplay (MIT) and builds the song from what Paula played:
+
+- one channel per voice (seven for 7V songs, timed as the Amiga plays them: the hardware voices start late in the tick, the mixed voices with the mixer), one pattern per song position, every note at its row with the exact Paula period;
+- a sample per sound: the bytes Paula read for a note, re-timed to the period the note mostly plays at, ending on the loop Paula held. Plain samples stay byte for byte; vibratos, arpeggios, sample switching and rewritten (SID) memory are baked in and loop over whole cycles, in step with the song. A note that plays well above its main pitch (a sweep down from high up) gets two or more frames per byte, so its fast stretch keeps its overtones; a sweep too long to bake whole loops back over a stretch the note goes on like;
+- the volume curves of the notes that share a sound as envelope variants, the curves most of the song plays first;
+- `9xx` for notes that only change the pitch or volume of the sound already playing, and a volume of 0 where a note sounds nothing (its macro only turns the volume down or stops the sample), which silences the voice as on the Amiga.
+
+```bash
+swift run paulinche inspect-tfmx mdat.Title
+swift run paulinche convert-tfmx mdat.Title Title.paulinche [--subsong N] [--report]
+swift run paulinche render-tfmx mdat.Title reference.wav [--subsong N] [--seconds S] [--trim S] [--stems]
+swift run paulinche trace-tfmx mdat.Title [song] [ticks]
+```
+
+`render-tfmx` plays the song through the replayer port and Paula without interpolation, for comparisons by ear or per voice; `--trim` drops the lead `convert-tfmx` reports (the conversion starts its first notes on the row), so both start together. `trace-tfmx` prints the replayer's Paula writes in the format of TFMXreplay's `tfmxtrace`; the port reproduces all of TFMXreplay's expected test traces. The app's Import Module command and opening an `mdat` file import the first sub-song.
+
 ## OCS PAL Playback And Budget
 
 The exported OCS player and the macOS Chip playback path share PAL timing. A song groove is counted in 50 Hz VBlank ticks on both sides and intentionally ignores the host tempo value while active. Generated FS-UAE configurations explicitly select PAL (`ntsc_mode = 0`).
@@ -320,6 +359,13 @@ CornucopiaSoundSystem is released under the [MIT License](LICENSE).
   property of their respective creators.
 - libxmp, FreeType and HarfBuzz are linked from the system installation and are
   not part of this repository.
+- The Hippel importer (`Sources/PaulincheIO/Hippel*.swift`) ports the module
+  layout and replay logic of NostalgicPlayer's Hippel player, Copyright (c)
+  2023 Thomas Neumann, also released under the MIT License.
+- The TFMX importer (`Sources/PaulincheIO/TFMX*.swift`) and its test songs
+  (`Tests/PaulincheIOTests/TFMXTestSongs.swift`) port TFMXreplay, Copyright (c)
+  2026 James Chapman, also released under the MIT License. Both notices are
+  reproduced in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - Amiga is a trademark of its respective owner. Komplete Kontrol, MASCHINE and
   Native Instruments are trademarks of Native Instruments GmbH. They are used
   here only to describe compatibility. This project is not affiliated with or

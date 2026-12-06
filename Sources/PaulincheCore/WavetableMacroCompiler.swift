@@ -120,6 +120,7 @@ public enum WavetableMacroCompiler {
     public static let maxOCSSequenceEntries = 4096
 
     public static func sequenceEntryCount(for instrument: WavetableInstrument) -> Int {
+        if let table = instrument.synthProgram.tickTable { return table.entries.count }
         guard instrument.synthProgram.stepSequence.isEnabled else { return 0 }
         let layout = sequenceLayout(instrument.synthProgram.stepSequence.normalized(), base: compileBase(instrument))
         return layout.intro + layout.loop
@@ -166,6 +167,7 @@ public enum WavetableMacroCompiler {
     public static let maxTicksPerEntry = 16
 
     public static func compile(_ instrument: WavetableInstrument) -> WavetableTickMacro {
+        if let table = instrument.synthProgram.tickTable { return table.macro }
         let base = compileBase(instrument)
         guard instrument.synthProgram.stepSequence.isEnabled else { return base }
         return composingSequence(instrument.synthProgram.stepSequence.normalized(), onto: base)
@@ -252,7 +254,8 @@ public enum WavetableMacroCompiler {
     /// macro-expressible.
     public static func hasChipModulation(_ instrument: WavetableInstrument) -> Bool {
         let program = instrument.synthProgram
-        return pwmDrivesBank(instrument)
+        return program.tickTable != nil
+            || pwmDrivesBank(instrument)
             || program.vibrato.isEnabled
             || (program.frameScan.isEnabled && instrument.frameCount > 1)
             || (program.timbreSweep.isEnabled && instrument.frameCount > 1)

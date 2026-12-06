@@ -5,6 +5,8 @@ struct RecentSongItem: Codable, Equatable, Hashable, Identifiable {
         case mod
         case xm
         case s3m
+        case hippel
+        case tfmx
         case project
     }
 

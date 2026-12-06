@@ -353,6 +353,8 @@ final class PaulincheAppModel {
     @ObservationIgnored private var instrumentEditorFocusObserver: NSObjectProtocol?
     var instrumentEditorOpenRequestID: UUID?
     var pendingSongOpen: PendingSongOpen?
+    /// The TFMX conversion running in the background, if any.
+    @ObservationIgnored private var tfmxImportRequest: UUID?
     var pendingSliceEditorAudioLoad: PendingSliceEditorAudioLoad?
     var recentSongs: [RecentSongItem]
     var loadedSongFormatLabel: String
@@ -4503,10 +4505,18 @@ final class PaulincheAppModel {
         requestSongOpen(PendingSongOpen(url: url, kind: .module(.s3m)))
     }
 
+    func importHippel(from url: URL) {
+        requestSongOpen(PendingSongOpen(url: url, kind: .module(.hippel)))
+    }
+
+    func importTFMX(from url: URL) {
+        requestSongOpen(PendingSongOpen(url: url, kind: .module(.tfmx)))
+    }
+
     func importModuleWithPanel() {
         let panel = NSOpenPanel()
         panel.title = "Import Module"
-        panel.allowedContentTypes = [.amigaMOD, .fastTrackerXM, .screamTrackerS3M, .data]
+        panel.allowedContentTypes = [.amigaMOD, .fastTrackerXM, .screamTrackerS3M, .hippelModule, .tfmxModule, .data]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
@@ -5343,6 +5353,12 @@ final class PaulincheAppModel {
         restartInstrumentPreviewIfActive(at: index)
     }
 
+    func removeWavetableTickTable(at index: Int) {
+        guard wavetableInstrument(at: index)?.synthProgram.tickTable != nil else { return }
+        updateWavetableInstrument(at: index) { $0.synthProgram.tickTable = nil }
+        restartInstrumentPreviewIfActive(at: index)
+    }
+
     func updateSongBankModulation(_ track: SongBankModulation) {
         execute(.setSongBankModulation, payload: .songBankModulation(track))
     }
@@ -6146,6 +6162,42 @@ final class PaulincheAppModel {
         }
     }
 
+    private func importHippelImmediately(from url: URL) {
+        do {
+            let song = try PaulinchePerformanceDiagnostics.measure("ImportHippel") {
+                try HippelImporter.importSong(from: url)
+            }
+            load(song: song, formatLabel: SupportedSongFile.module(.hippel).windowFormatLabel, projectURL: nil)
+            statusMessage = "Imported \(url.lastPathComponent): \(AppUnitFormatter.integer(song.patterns.count, unit: "patterns")), \(AppUnitFormatter.integer(song.playableInstrumentCount, unit: "instruments"))"
+            addRecentSong(url: url, kind: .hippel)
+        } catch {
+            statusMessage = "Import failed: \(error)"
+        }
+    }
+
+    /// Converting a TFMX song plays it through once, which takes a moment:
+    /// it runs off the main actor, and only the latest request loads.
+    private func importTFMXImmediately(from url: URL) {
+        let request = UUID()
+        tfmxImportRequest = request
+        statusMessage = "Converting \(url.lastPathComponent)..."
+        Task { @MainActor in
+            let result = await Task.detached(priority: .userInitiated) { () -> Result<PaulincheSong, Error> in
+                Result { try TFMXImporter.importSong(from: url) }
+            }.value
+            guard tfmxImportRequest == request else { return }
+            tfmxImportRequest = nil
+            switch result {
+                case let .success(song):
+                    load(song: song, formatLabel: SupportedSongFile.module(.tfmx).windowFormatLabel, projectURL: nil)
+                    statusMessage = "Imported \(url.lastPathComponent): \(AppUnitFormatter.integer(song.patterns.count, unit: "patterns")), \(AppUnitFormatter.integer(song.playableInstrumentCount, unit: "instruments"))"
+                    addRecentSong(url: url, kind: .tfmx)
+                case let .failure(error):
+                    statusMessage = "Import failed: \(error)"
+            }
+        }
+    }
+
     func openProject(from url: URL) {
         requestSongOpen(PendingSongOpen(url: url, kind: .project))
     }
@@ -6457,6 +6509,10 @@ final class PaulincheAppModel {
                 importXM(from: item.url)
             case .s3m:
                 importS3M(from: item.url)
+            case .hippel:
+                importHippel(from: item.url)
+            case .tfmx:
+                importTFMX(from: item.url)
             case .project:
                 openProject(from: item.url)
         }
@@ -9420,14 +9476,18 @@ final class PaulincheAppModel {
     }
 
     private func performSongOpen(_ pending: PendingSongOpen) {
-        guard UbiquitousFile.needsDownload(pending.url) else {
+        // A TFMX song keeps its samples in a file of their own beside it.
+        var urls = [pending.url]
+        if pending.kind == .module(.tfmx), let samples = TFMXImporter.sampleURL(for: pending.url) { urls.append(samples) }
+        let missing = urls.filter { UbiquitousFile.needsDownload($0) }
+        guard !missing.isEmpty else {
             performDownloadedSongOpen(pending)
             return
         }
         statusMessage = "Downloading \(pending.url.lastPathComponent) from iCloud..."
         Task { @MainActor in
             do {
-                try await UbiquitousFile.ensureDownloaded(pending.url)
+                for url in missing { try await UbiquitousFile.ensureDownloaded(url) }
                 performDownloadedSongOpen(pending)
             } catch {
                 statusMessage = "iCloud download failed: \(error.localizedDescription)"
@@ -9445,6 +9505,10 @@ final class PaulincheAppModel {
                 importXMImmediately(from: pending.url)
             case .module(.s3m):
                 importS3MImmediately(from: pending.url)
+            case .module(.hippel):
+                importHippelImmediately(from: pending.url)
+            case .module(.tfmx):
+                importTFMXImmediately(from: pending.url)
         }
     }
 

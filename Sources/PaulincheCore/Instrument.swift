@@ -1368,6 +1368,9 @@ public struct WavetableSynthProgram: Codable, Equatable, Sendable {
     public var tremolo: WavetableTremoloModulation
     public var amplitudeEnvelope: WavetableAmplitudeEnvelope
     public var pitchEnvelope: WavetablePitchEnvelope
+    /// An exact per-tick program (imported chip music). When present it is
+    /// the instrument's macro and the settings above do not apply.
+    public var tickTable: WavetableTickTable?
 
     public init(
         pwm: WavetablePWMModulation = WavetablePWMModulation(),
@@ -1378,9 +1381,11 @@ public struct WavetableSynthProgram: Codable, Equatable, Sendable {
         amplitudeEnvelope: WavetableAmplitudeEnvelope = WavetableAmplitudeEnvelope(),
         pitchEnvelope: WavetablePitchEnvelope = WavetablePitchEnvelope(),
         timbreClock: WavetableTimbreClock = .note,
-        stepSequence: InstrumentStepSequence = InstrumentStepSequence()
+        stepSequence: InstrumentStepSequence = InstrumentStepSequence(),
+        tickTable: WavetableTickTable? = nil
     ) {
         self.stepSequence = stepSequence.normalized()
+        self.tickTable = tickTable
         self.pwm = pwm
         self.timbreClock = timbreClock
         self.vibrato = vibrato
@@ -1401,6 +1406,7 @@ public struct WavetableSynthProgram: Codable, Equatable, Sendable {
         case tremolo
         case amplitudeEnvelope
         case pitchEnvelope
+        case tickTable
         // A stored noiseBurst key (host-only feature, removed 2026-07-20) is
         // tolerated and ignored on decode.
     }
@@ -1416,7 +1422,8 @@ public struct WavetableSynthProgram: Codable, Equatable, Sendable {
             amplitudeEnvelope: try container.decodeIfPresent(WavetableAmplitudeEnvelope.self, forKey: .amplitudeEnvelope) ?? WavetableAmplitudeEnvelope(),
             pitchEnvelope: try container.decodeIfPresent(WavetablePitchEnvelope.self, forKey: .pitchEnvelope) ?? WavetablePitchEnvelope(),
             timbreClock: try container.decodeIfPresent(WavetableTimbreClock.self, forKey: .timbreClock) ?? .note,
-            stepSequence: try container.decodeIfPresent(InstrumentStepSequence.self, forKey: .stepSequence) ?? InstrumentStepSequence()
+            stepSequence: try container.decodeIfPresent(InstrumentStepSequence.self, forKey: .stepSequence) ?? InstrumentStepSequence(),
+            tickTable: try container.decodeIfPresent(WavetableTickTable.self, forKey: .tickTable)
         )
     }
 
@@ -1435,6 +1442,7 @@ public struct WavetableSynthProgram: Codable, Equatable, Sendable {
         try container.encode(tremolo, forKey: .tremolo)
         try container.encode(amplitudeEnvelope, forKey: .amplitudeEnvelope)
         try container.encode(pitchEnvelope, forKey: .pitchEnvelope)
+        try container.encodeIfPresent(tickTable, forKey: .tickTable)
     }
 }
 

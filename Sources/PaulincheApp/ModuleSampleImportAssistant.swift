@@ -99,6 +99,10 @@ final class ModuleSampleImportAssistantModel {
                     song = try XMImporter.importSong(from: url)
                 case .s3m:
                     song = try LibXMPModuleImporter.importSong(from: url)
+                case .hippel:
+                    song = try HippelImporter.importSong(from: url)
+                case .tfmx:
+                    song = try TFMXImporter.importSong(from: url)
             }
 
             let medianNotes = Self.medianPreviewNotesByInstrument(in: song)

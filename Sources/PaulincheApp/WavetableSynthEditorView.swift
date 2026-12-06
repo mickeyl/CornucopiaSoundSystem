@@ -114,6 +114,9 @@ struct WavetableSynthEditorView: View {
                 }
 
                 EditorGroup(title: "Modulation") {
+                    if let table = wavetable.synthProgram.tickTable {
+                        WavetableTickTableCard(model: model, instrumentIndex: index, table: table)
+                    }
                     InstrumentStepSequenceCard(model: model, instrumentIndex: index, wavetable: wavetable)
                     SongBankModulationCard(model: model, wavetable: wavetable)
                     LazyVGrid(columns: cardColumns, alignment: .leading, spacing: Design.Spacing.md) {

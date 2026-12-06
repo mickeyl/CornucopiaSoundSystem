@@ -109,7 +109,7 @@ add_document_type() {
     local role="$3"
     local rank="$4"
     local uti="$5"
-    local extension="$6"
+    shift 5
 
     /usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes:$index dict" "$plist"
     /usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes:$index:CFBundleTypeName string $name" "$plist"
@@ -118,7 +118,11 @@ add_document_type() {
     /usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes:$index:LSItemContentTypes array" "$plist"
     /usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes:$index:LSItemContentTypes:0 string $uti" "$plist"
     /usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes:$index:CFBundleTypeExtensions array" "$plist"
-    /usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes:$index:CFBundleTypeExtensions:0 string $extension" "$plist"
+    local position=0
+    for extension in "$@"; do
+        /usr/libexec/PlistBuddy -c "Add :CFBundleDocumentTypes:$index:CFBundleTypeExtensions:$position string $extension" "$plist"
+        position=$((position + 1))
+    done
 }
 
 add_exported_type() {
@@ -141,7 +145,7 @@ add_imported_type() {
     local index="$1"
     local identifier="$2"
     local description="$3"
-    local extension="$4"
+    shift 3
 
     /usr/libexec/PlistBuddy -c "Add :UTImportedTypeDeclarations:$index dict" "$plist"
     /usr/libexec/PlistBuddy -c "Add :UTImportedTypeDeclarations:$index:UTTypeIdentifier string $identifier" "$plist"
@@ -150,7 +154,11 @@ add_imported_type() {
     /usr/libexec/PlistBuddy -c "Add :UTImportedTypeDeclarations:$index:UTTypeConformsTo:0 string public.data" "$plist"
     /usr/libexec/PlistBuddy -c "Add :UTImportedTypeDeclarations:$index:UTTypeTagSpecification dict" "$plist"
     /usr/libexec/PlistBuddy -c "Add :UTImportedTypeDeclarations:$index:UTTypeTagSpecification:public.filename-extension array" "$plist"
-    /usr/libexec/PlistBuddy -c "Add :UTImportedTypeDeclarations:$index:UTTypeTagSpecification:public.filename-extension:0 string $extension" "$plist"
+    local position=0
+    for extension in "$@"; do
+        /usr/libexec/PlistBuddy -c "Add :UTImportedTypeDeclarations:$index:UTTypeTagSpecification:public.filename-extension:$position string $extension" "$plist"
+        position=$((position + 1))
+    done
 }
 
 add_url_type() {
@@ -171,6 +179,8 @@ add_document_type 0 "Cornucopia Project" "Editor" "Owner" "media.vanille.paulinc
 add_document_type 1 "ProTracker Module" "Viewer" "Alternate" "org.protracker.mod" "mod"
 add_document_type 2 "FastTracker Module" "Viewer" "Alternate" "org.fasttracker.xm" "xm"
 add_document_type 3 "Scream Tracker Module" "Viewer" "Alternate" "org.screamtracker.s3m" "s3m"
+add_document_type 4 "Hippel Module" "Viewer" "Alternate" "media.vanille.paulinche.hippel-module" "hip" "hipc" "hip7"
+add_document_type 5 "TFMX Module" "Viewer" "Alternate" "media.vanille.paulinche.tfmx-module" "mdat" "tfx" "tfm" "tfhd"
 
 /usr/libexec/PlistBuddy -c "Delete :UTExportedTypeDeclarations" "$plist" 2>/dev/null || true
 /usr/libexec/PlistBuddy -c "Add :UTExportedTypeDeclarations array" "$plist"
@@ -181,6 +191,8 @@ add_exported_type 0 "media.vanille.paulinche.project" "Cornucopia Project" "paul
 add_imported_type 0 "org.protracker.mod" "ProTracker Module" "mod"
 add_imported_type 1 "org.fasttracker.xm" "FastTracker Module" "xm"
 add_imported_type 2 "org.screamtracker.s3m" "Scream Tracker Module" "s3m"
+add_imported_type 3 "media.vanille.paulinche.hippel-module" "Hippel Module" "hip" "hipc" "hip7"
+add_imported_type 4 "media.vanille.paulinche.tfmx-module" "TFMX Module" "mdat" "tfx" "tfm" "tfhd"
 
 /usr/libexec/PlistBuddy -c "Delete :CFBundleURLTypes" "$plist" 2>/dev/null || true
 /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes array" "$plist"
