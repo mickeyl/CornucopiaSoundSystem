@@ -31,6 +31,7 @@ def main():
     parser.add_argument('--identity', default='Developer ID Application: Michael Lauer (NANNL9SK66)')
     parser.add_argument('--notary-profile', default='NOTARIZE')
     parser.add_argument('--output', type=Path, default=ROOT / '.build/release-dist')
+    parser.add_argument('--skip-build', action='store_true', help='Repackage an existing release app when only packaging scripts changed')
     args = parser.parse_args()
     if platform.machine() != 'arm64':
         parser.error('This release target builds for Apple Silicon; run it on an arm64 Mac.')
@@ -39,7 +40,15 @@ def main():
     app = output / 'Cornucopia.app'
     env = dict(os.environ, PAULINCHE_BUILD_CONFIG='release', PAULINCHE_PACKAGE_ONLY='1', PAULINCHE_APP_BUNDLE=str(app), PAULINCHE_BUNDLE_IDENTIFIER='media.vanille.CornucopiaSoundSystem')
     print('Building Cornucopia for Apple Silicon...', file=sys.stderr)
-    run(str(ROOT / 'Scripts/run-paulinche-app.sh'), env=env, cwd=ROOT)
+    if not args.skip_build:
+        run(str(ROOT / 'Scripts/run-paulinche-app.sh'), env=env, cwd=ROOT)
+    if not (app / 'Contents/MacOS/Paulinche').is_file():
+        parser.error('No release app found; run without --skip-build first.')
+    build = run('git', 'rev-list', '--count', 'HEAD', capture=True, cwd=ROOT).strip()
+    for plist in (app / 'Contents').rglob('Info.plist'):
+        run('/usr/libexec/PlistBuddy', '-c', f'Set :CFBundleVersion {build}', str(plist))
+    revision = run('git', 'rev-parse', '--short', 'HEAD', capture=True, cwd=ROOT).strip()
+    run('/usr/libexec/PlistBuddy', '-c', f'Set :PaulincheGitShortHash {revision}', str(app / 'Contents/Info.plist'))
     frameworks = app / 'Contents/Frameworks'
     if frameworks.exists():
         shutil.rmtree(frameworks)
@@ -85,7 +94,14 @@ def main():
             stable = metadata['urls']['stable']
             source_archive = cellar / (formula + '-source.tar')
             if not source_archive.exists():
-                request = urllib.request.Request(stable['url'], headers={'User-Agent': 'Mozilla/5.0'})
+                version = metadata['versions']['stable']
+                mirrors = {
+                    'libxmp': f'https://github.com/libxmp/libxmp/releases/download/libxmp-{version}/libxmp-{version}.tar.gz',
+                    'freetype': f'https://download.savannah.gnu.org/releases/freetype/freetype-{version}.tar.xz',
+                    'libpng': f'https://distfiles.macports.org/libpng/libpng-{version}.tar.xz',
+                }
+                url = mirrors.get(formula, stable['url'])
+                request = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
                 with urllib.request.urlopen(request, timeout=120) as response, source_archive.open('wb') as stream:
                     shutil.copyfileobj(response, stream)
             if stable.get('checksum') and hashlib.sha256(source_archive.read_bytes()).hexdigest() != stable['checksum']:
@@ -162,6 +178,6 @@ def main():
 if __name__ == '__main__':
     try:
         main()
-    except (subprocess.CalledProcessError, RuntimeError) as error:
+    except (subprocess.CalledProcessError, RuntimeError, OSError) as error:
         print(f'Release failed: {error}', file=sys.stderr)
         sys.exit(1)
