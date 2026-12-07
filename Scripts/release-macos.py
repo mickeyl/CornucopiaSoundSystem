@@ -44,6 +44,9 @@ def main():
         run(str(ROOT / 'Scripts/run-paulinche-app.sh'), env=env, cwd=ROOT)
     if not (app / 'Contents/MacOS/Paulinche').is_file():
         parser.error('No release app found; run without --skip-build first.')
+    # Always relocate a pristine binary; interrupted packaging may have
+    # already rewritten the previous copy's load commands.
+    shutil.copy2(ROOT / '.build/release/PaulincheApp', app / 'Contents/MacOS/Paulinche')
     build = run('git', 'rev-list', '--count', 'HEAD', capture=True, cwd=ROOT).strip()
     for plist in (app / 'Contents').rglob('Info.plist'):
         run('/usr/libexec/PlistBuddy', '-c', f'Set :CFBundleVersion {build}', str(plist))
@@ -54,7 +57,9 @@ def main():
         shutil.rmtree(frameworks)
     frameworks.mkdir()
     licenses = app / 'Contents/Resources/ThirdParty'
-    licenses.mkdir(exist_ok=True)
+    if licenses.exists():
+        shutil.rmtree(licenses)
+    licenses.mkdir()
     shutil.copy2(ROOT / 'LICENSE', licenses / 'Cornucopia-LICENSE')
     shutil.copy2(ROOT / 'THIRD_PARTY_NOTICES.md', licenses / 'THIRD_PARTY_NOTICES.md')
     for name in ('CompleteControl', 'CornucopiaCore'):
@@ -80,7 +85,9 @@ def main():
             run('brew', 'fetch', '--os=tahoe', '--arch=arm', '--formula', formula)
             archive = Path(run('brew', '--cache', '--os=tahoe', '--arch=arm', '--formula', formula, capture=True).strip())
             destination = cellar / formula
-            destination.mkdir(exist_ok=True)
+            if destination.exists():
+                shutil.rmtree(destination)
+            destination.mkdir()
             with tarfile.open(archive) as source:
                 source.extractall(destination, filter='tar')
             bottles[formula] = destination
