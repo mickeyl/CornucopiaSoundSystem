@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build a portable Apple Silicon app, sign it, notarize it and create a ZIP."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import urllib.request
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -45,6 +47,13 @@ def main():
     licenses = app / 'Contents/Resources/ThirdParty'
     licenses.mkdir(exist_ok=True)
     shutil.copy2(ROOT / 'LICENSE', licenses / 'Cornucopia-LICENSE')
+    shutil.copy2(ROOT / 'THIRD_PARTY_NOTICES.md', licenses / 'THIRD_PARTY_NOTICES.md')
+    for name in ('CompleteControl', 'CornucopiaCore'):
+        for parent in (ROOT.parent, ROOT.parent.parent):
+            candidate = parent / name / 'LICENSE'
+            if candidate.exists():
+                shutil.copy2(candidate, licenses / f'{name}-LICENSE')
+                break
     cellar = output / 'bottle-sources'
     cellar.mkdir(exist_ok=True)
     bottles = {}
@@ -71,6 +80,23 @@ def main():
             inventory[formula] = {key: metadata[key] for key in ('name', 'versions', 'license', 'homepage', 'urls')}
             notices = licenses / formula
             notices.mkdir(exist_ok=True)
+            # Bottles sometimes omit the full license text. Keep notices from
+            # the matching source archive, alongside its source URL and checksum.
+            stable = metadata['urls']['stable']
+            source_archive = cellar / (formula + '-source.tar')
+            if not source_archive.exists():
+                request = urllib.request.Request(stable['url'], headers={'User-Agent': 'Mozilla/5.0'})
+                with urllib.request.urlopen(request, timeout=120) as response, source_archive.open('wb') as stream:
+                    shutil.copyfileobj(response, stream)
+            if stable.get('checksum') and hashlib.sha256(source_archive.read_bytes()).hexdigest() != stable['checksum']:
+                raise RuntimeError(f'Source checksum mismatch for {formula}')
+            with tarfile.open(source_archive) as source:
+                for member in source.getmembers():
+                    basename = Path(member.name).name.upper()
+                    if member.isfile() and any(word in basename for word in ('COPYING', 'LICENSE', 'COPYRIGHT')):
+                        stream = source.extractfile(member)
+                        if stream is not None:
+                            (notices / member.name.replace('/', '_')).write_bytes(stream.read())
             for base in roots:
                 for pattern in ('*LICENSE*', '*COPYING*', '*AUTHORS*', 'README*', 'sbom.spdx.json'):
                     for notice in base.glob(pattern):
