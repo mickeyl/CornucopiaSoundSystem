@@ -136,7 +136,12 @@ def main():
         for reference in dependencies(source):
             if reference.startswith(('/System/', '/usr/lib/')):
                 continue
-            resolved = bottle_library(reference)
+            if reference.startswith(('@rpath/', '@loader_path/')):
+                resolved = (source.parent / reference.split('/', 1)[1]).resolve()
+                if not resolved.is_file():
+                    raise RuntimeError(f'Cannot resolve {reference} beside {source}')
+            else:
+                resolved = bottle_library(reference)
             name = Path(reference).name
             target = frameworks / name
             if name not in bundled:
