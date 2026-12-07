@@ -4,6 +4,20 @@ import PaulincheCore
 
 /// The TFMX converter on tiny songs built in memory (`TFMXTestSongs`).
 final class TFMXImporterTests: XCTestCase {
+    func testConversionHonoursCancellation() async throws {
+        let (mdat, _) = Songs.songEnd()
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try TFMXImporter.convert(mdat: mdat, smpl: Songs.samples())
+        }
+        do {
+            _ = try await task.value
+            XCTFail("Expected cancellation")
+        } catch is CancellationError {
+            // Expected: the replay stops before completing the conversion.
+        }
+    }
+
     private typealias Songs = TFMXTestSongs
 
     private func convert(_ mdat: Data) throws -> TFMXImporter.Conversion {

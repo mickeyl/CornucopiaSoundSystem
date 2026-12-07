@@ -1,15 +1,22 @@
 import XCTest
 import PaulincheCore
+import PaulincheControl
 @testable import PaulincheApp
 
 @MainActor
 final class TFMXImportLifecycleTests: XCTestCase {
     private let url = URL(fileURLWithPath: "/tmp/import-lifecycle.mdat")
 
-    private func start(_ model: PaulincheAppModel, gate: ImportGate, url: URL) async throws -> Task<Void, Never> {
-        model.tfmxSongLoader = { try await gate.load($0) }
-        model.importTFMX(from: url)
-        let task = try XCTUnwrap(model.tfmxImportTask)
+    private func start(_ model: PaulincheAppModel, gate: ImportGate, url: URL, hippel: Bool = false) async throws -> Task<Void, Never> {
+        if hippel {
+            model.hippelSongLoader = { try await gate.load($0) }
+            model.importHippel(from: url)
+        } else {
+            model.tfmxSongLoader = { try await gate.load($0) }
+            model.importTFMX(from: url)
+        }
+        if model.isShowingReplaceSongConfirmation { model.confirmPendingSongOpen() }
+        let task = try XCTUnwrap(model.moduleImportTask)
         await gate.waitForStart(url)
         return task
     }
@@ -20,11 +27,12 @@ final class TFMXImportLifecycleTests: XCTestCase {
         let gate = ImportGate()
         let task = try await start(model, gate: gate, url: url)
         model.newProject()
-        let replacement = model.state.song
+        let replacement = model.song
         let status = model.statusMessage
+        XCTAssertFalse(model.isImportingModule)
         await gate.finish(url, title: "Stale")
         await task.value
-        XCTAssertEqual(model.state.song, replacement)
+        XCTAssertEqual(model.song, replacement)
         XCTAssertEqual(model.statusMessage, status)
     }
 
@@ -35,27 +43,45 @@ final class TFMXImportLifecycleTests: XCTestCase {
         let task = try await start(model, gate: gate, url: url)
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         model.importMOD(from: root.appendingPathComponent("Examples/Modules/bo_traps.mod"))
-        let replacement = model.state.song
+        let replacement = model.song
         XCTAssertEqual(replacement.title, "b.o.traps")
         await gate.finish(url, title: "Stale")
         await task.value
-        XCTAssertEqual(model.state.song, replacement)
+        XCTAssertEqual(model.song, replacement)
     }
 
-    func testEditsAndUndoSurviveConversionCompletion() async throws {
-        let model = PaulincheAppModel()
-        defer { model.stop() }
-        let gate = ImportGate()
-        let task = try await start(model, gate: gate, url: url)
-        let originalTempo = model.state.song.tempo
-        model.setSongTempo(originalTempo + 1)
-        let edited = model.state.song
-        await gate.finish(url, title: "Stale")
-        await task.value
-        XCTAssertEqual(model.state.song, edited)
-        XCTAssertTrue(model.isDocumentEdited)
-        model.undo()
-        XCTAssertEqual(model.state.song.tempo, originalTempo)
+    func testBothFormatsBlockEditingTransportAndHardwareUntilCompletion() async throws {
+        for hippel in [false, true] {
+            let model = PaulincheAppModel()
+            defer { model.stop() }
+            let gate = ImportGate()
+            // Cancel a pending playback start as well as an already running song.
+            model.play()
+            let task = try await start(model, gate: gate, url: url, hippel: hippel)
+            let original = model.state
+            XCTAssertTrue(model.isImportingModule)
+            XCTAssertEqual(model.importingModuleFileName, url.lastPathComponent)
+            XCTAssertFalse(model.playback.isTransportActive)
+            XCTAssertFalse(model.isStartingPlayback)
+            model.setSongTempo(original.song.tempo + 1)
+            model.state.song.title = "Blocked direct binding"
+            model.execute(.transportPlay)
+            model.performTransportCommand(.transportPlay)
+            model.playSelectedPattern(looped: true)
+            model.runFromStart()
+            model.handle(.encoder(index: 0, delta: 1))
+            model.undo()
+            XCTAssertEqual(model.state, original)
+            XCTAssertFalse(model.canUndo)
+            XCTAssertFalse(model.isStartingPlayback)
+            await gate.finish(url, title: "Imported")
+            await task.value
+            XCTAssertEqual(model.song.title, "Imported")
+            XCTAssertFalse(model.isImportingModule)
+            XCTAssertFalse(model.isDocumentEdited)
+            model.setSongTempo(model.song.tempo + 1)
+            XCTAssertTrue(model.canUndo)
+        }
     }
 
     func testLatestImportOwnsCompletion() async throws {
@@ -63,43 +89,58 @@ final class TFMXImportLifecycleTests: XCTestCase {
         defer { model.stop() }
         let gate = ImportGate()
         let first = try await start(model, gate: gate, url: url)
-        let secondURL = URL(fileURLWithPath: "/tmp/import-lifecycle-second.mdat")
-        let second = try await start(model, gate: gate, url: secondURL)
+        let secondURL = URL(fileURLWithPath: "/tmp/import-lifecycle-second.hipc")
+        let second = try await start(model, gate: gate, url: secondURL, hippel: true)
         await gate.finish(url, title: "Stale")
         await first.value
-        XCTAssertNotNil(model.tfmxImportTask)
-        XCTAssertNotEqual(model.state.song.title, "Stale")
+        XCTAssertNotNil(model.moduleImportTask)
+        XCTAssertEqual(model.importingModuleFileName, secondURL.lastPathComponent)
         await gate.finish(secondURL, title: "Latest")
         await second.value
-        XCTAssertEqual(model.state.song.title, "Latest")
-        XCTAssertNil(model.tfmxImportTask)
+        XCTAssertEqual(model.song.title, "Latest")
+        XCTAssertNil(model.moduleImportTask)
     }
 
-    func testEditThenUndoStillRejectsConversionAndPreservesRedo() async throws {
-        let model = PaulincheAppModel()
-        defer { model.stop() }
-        let gate = ImportGate()
-        let task = try await start(model, gate: gate, url: url)
-        let original = model.state.song
-        model.setSongTempo(original.tempo + 1)
-        model.undo()
-        XCTAssertEqual(model.state.song, original)
-        await gate.finish(url, title: "Stale")
-        await task.value
-        XCTAssertEqual(model.state.song, original)
-        model.redo()
-        XCTAssertEqual(model.state.song.tempo, original.tempo + 1)
+    func testBothFormatsCancelWithoutReplacingSongOrLosingRedo() async throws {
+        for hippel in [false, true] {
+            let model = PaulincheAppModel()
+            defer { model.stop() }
+            let gate = ImportGate()
+            let original = model.song
+            model.setSongTempo(original.tempo + 1)
+            model.undo()
+            XCTAssertTrue(model.canRedo)
+            let task = try await start(model, gate: gate, url: url, hippel: hippel)
+            XCTAssertFalse(model.canRedo)
+            model.cancelModuleImport()
+            let status = model.statusMessage
+            XCTAssertTrue(task.isCancelled)
+            XCTAssertFalse(model.isImportingModule)
+            XCTAssertTrue(model.canRedo)
+            await gate.finish(url, title: "Stale")
+            await task.value
+            XCTAssertEqual(model.song, original)
+            XCTAssertEqual(model.statusMessage, status)
+            model.redo()
+            XCTAssertEqual(model.song.tempo, original.tempo + 1)
+        }
     }
 
-    func testUnchangedSongAcceptsConversion() async throws {
-        let model = PaulincheAppModel()
-        defer { model.stop() }
-        let gate = ImportGate()
-        let task = try await start(model, gate: gate, url: url)
-        await gate.finish(url, title: "Imported")
-        await task.value
-        XCTAssertEqual(model.state.song.title, "Imported")
-        XCTAssertFalse(model.isDocumentEdited)
+    func testBothFormatsFailWithoutReplacingSongAndUnlockEditing() async throws {
+        for hippel in [false, true] {
+            let model = PaulincheAppModel()
+            defer { model.stop() }
+            let original = model.song
+            let gate = ImportGate()
+            let task = try await start(model, gate: gate, url: url, hippel: hippel)
+            await gate.fail(url)
+            await task.value
+            XCTAssertFalse(model.isImportingModule)
+            XCTAssertNil(model.moduleImportTask)
+            XCTAssertEqual(model.song, original)
+            model.setSongTempo(original.tempo + 1)
+            XCTAssertEqual(model.song.tempo, original.tempo + 1)
+        }
     }
 }
 
@@ -121,5 +162,9 @@ private actor ImportGate {
 
     func finish(_ url: URL, title: String) {
         requests.removeValue(forKey: url)?.resume(returning: PaulincheSong(title: title))
+    }
+
+    func fail(_ url: URL) {
+        requests.removeValue(forKey: url)?.resume(throwing: CocoaError(.fileReadCorruptFile))
     }
 }

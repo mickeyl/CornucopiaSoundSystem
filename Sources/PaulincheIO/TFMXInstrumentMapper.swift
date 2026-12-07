@@ -110,7 +110,7 @@ enum TFMXInstrumentMapper {
     }
 
     // swiftlint:disable:next function_body_length
-    static func map(trace: TFMXSongTrace, notes: [TFMXNoteInstance]) -> Result {
+    static func map(trace: TFMXSongTrace, notes: [TFMXNoteInstance]) throws -> Result {
         let memory = trace.memory
         var streams: [Stream] = []
         var streamIndex: [Stream: Int] = [:]
@@ -138,6 +138,7 @@ enum TFMXInstrumentMapper {
         // runs a little off TFMX's: their envelopes stay in step.
         let seconds = trace.ticks.map { 2.5 / Double(TFMXSongBuilder.beatsPerMinute(tickSeconds: $0.seconds)) }
         for (index, note) in notes.enumerated() {
+            try Task.checkCancellation()
             let states = trace.states[note.voice]
             let start = note.start, end = note.stop, release = note.release
             guard start < end, states[start].dma else { continue }
@@ -222,6 +223,7 @@ enum TFMXInstrumentMapper {
         for numbers in Dictionary(grouping: streams.indices, by: { streamMacro[$0] }).values {
             let ordered = numbers.sorted { (streams[$0].bytes.count, -$0) > (streams[$1].bytes.count, -$1) }
             for (position, number) in ordered.enumerated() {
+                try Task.checkCancellation()
                 guard let needed = streamNeeded[number], !continuedStreams.contains(number) else { continue }
                 let bytes = streams[number].bytes
                 let count = min(needed, bytes.count)
@@ -247,6 +249,7 @@ enum TFMXInstrumentMapper {
             let numbers = streamsOfMacro[macro]!.sorted { byStream[$0]!.count > byStream[$1]!.count || (byStream[$0]!.count == byStream[$1]!.count && $0 < $1) }
             var noteCount = 0, variantCount = 0, frameCount = 0
             for (streamNumber, number) in numbers.enumerated() {
+                try Task.checkCancellation()
                 let members = byStream[number]!
                 let variants = envelopeVariants(members)
                 approximated += variants.reduce(0) { sum, variant in

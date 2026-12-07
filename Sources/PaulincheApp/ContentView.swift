@@ -41,9 +41,11 @@ struct ContentView: View {
                 DropOverlay()
             }
         }
+        .disabled(model.isImportingModule)
         .background(Color(nsColor: .windowBackgroundColor))
         .onDrop(of: SupportedSongFile.dropContentTypes, isTargeted: $isDropTargeted) { providers in
-            handleDrop(providers)
+            guard !model.isImportingModule else { return false }
+            return handleDrop(providers)
         }
         .onChange(of: model.instrumentEditorOpenRequestID) { _, requestID in
             guard requestID != nil else { return }
@@ -66,6 +68,21 @@ struct ContentView: View {
             Text("The current song has unsaved edits. Opening or importing another file will discard those changes.")
         }
         .sheet(isPresented: Binding(
+            get: { model.isImportingModule },
+            set: { if !$0 { model.cancelModuleImport() } }
+        )) {
+            ModuleImportProgressView(fileName: model.importingModuleFileName ?? "", cancel: model.cancelModuleImport)
+                .disabled(false)
+        }
+        .sheet(isPresented: $model.isShowingWhatsNew) {
+            WhatsNewView()
+                .onAppear { WhatsNewHistory(defaults: .standard).markSeen(AppVersion.current) }
+        }
+        .task { presentUnseenReleaseIfPossible() }
+        .onChange(of: model.isImportingModule) { _, busy in
+            if !busy { presentUnseenReleaseIfPossible() }
+        }
+        .sheet(isPresented: Binding(
             get: { model.isShowingAbout },
             set: { model.isShowingAbout = $0 }
         )) {
@@ -83,82 +100,95 @@ struct ContentView: View {
         ), arrowEdge: .top) {
             TargetLabReportPopover(model: model)
         }
-        .toolbar {
-            ToolbarItemGroup(placement: .navigation) {
-                WindowToolbarToggle(
-                    title: "Library Sidebar",
-                    systemImage: "sidebar.leading",
-                    isOn: Binding(
-                        get: { model.isLeftSidebarVisible },
-                        set: { model.isLeftSidebarVisible = $0 }
-                    ),
-                    help: "Show or hide the library, arrangement, and instruments sidebar"
-                )
+        .toolbar { editorToolbar }
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var editorToolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .navigation) {
+            WindowToolbarToggle(
+                title: "Library Sidebar",
+                systemImage: "sidebar.leading",
+                isOn: Binding(
+                    get: { model.isLeftSidebarVisible },
+                    set: { model.isLeftSidebarVisible = $0 }
+                ),
+                help: "Show or hide the library, arrangement, and instruments sidebar"
+            )
+        }
+
+        ToolbarItemGroup(placement: .principal) {
+            WindowToolbarButton(title: "Open Project", systemImage: "folder") {
+                model.openProjectWithPanel()
             }
 
-            ToolbarItemGroup(placement: .principal) {
-                WindowToolbarButton(title: "Open Project", systemImage: "folder") {
-                    model.openProjectWithPanel()
-                }
-
-                WindowToolbarButton(title: "Save Project", systemImage: "square.and.arrow.down") {
-                    model.saveCurrentProject()
-                }
-
-                WindowToolbarButton(title: "Song Settings", systemImage: "slider.horizontal.3") {
-                    openWindow(id: PaulincheWindowID.songSettings)
-                }
-
-                Menu {
-                    Button("Import Module...") {
-                        model.importModuleWithPanel()
-                    }
-
-                    Button("Import Samples From Module...") {
-                        model.showSampleImportAssistant()
-                    }
-
-                    Button("Slice Audio Into Instruments...") {
-                        openWindow(id: PaulincheWindowID.waveformSliceEditor)
-                    }
-
-                    Button("Import AU Instrument...") {
-                        openWindow(id: PaulincheWindowID.auStudio)
-                    }
-                } label: {
-                    Label("Import", systemImage: "tray.and.arrow.down")
-                        .labelStyle(.iconOnly)
-                }
-                .help("Import modules, samples, or sliced audio")
-                .accessibilityLabel("Import")
-                .controlSize(.large)
-
-                WindowToolbarButton(title: "Check OCS Target", systemImage: "checkmark.seal") {
-                    model.runTargetLabCheck()
-                }
+            WindowToolbarButton(title: "Save Project", systemImage: "square.and.arrow.down") {
+                model.saveCurrentProject()
             }
 
-            ToolbarItemGroup(placement: .primaryAction) {
-                WindowToolbarButton(title: "Keyboard Shortcuts", systemImage: "keyboard") {
-                    openWindow(id: PaulincheWindowID.keyboardShortcuts)
+            WindowToolbarButton(title: "Song Settings", systemImage: "slider.horizontal.3") {
+                openWindow(id: PaulincheWindowID.songSettings)
+            }
+
+            Menu {
+                Button("Import Module...") {
+                    model.importModuleWithPanel()
                 }
 
-                WindowToolbarButton(title: "\(visibleApplicationShortName) Help", systemImage: "questionmark.circle") {
-                    openWindow(id: PaulincheWindowID.help)
+                Button("Import Samples From Module...") {
+                    model.showSampleImportAssistant()
                 }
 
-                WindowToolbarToggle(
-                    title: "Inspector",
-                    systemImage: "sidebar.trailing",
-                    isOn: Binding(
-                        get: { model.isRightSidebarVisible },
-                        set: { model.isRightSidebarVisible = $0 }
-                    ),
-                    help: "Show or hide the inspector sidebar"
-                )
+                Button("Slice Audio Into Instruments...") {
+                    openWindow(id: PaulincheWindowID.waveformSliceEditor)
+                }
+
+                Button("Import AU Instrument...") {
+                    openWindow(id: PaulincheWindowID.auStudio)
+                }
+            } label: {
+                Label("Import", systemImage: "tray.and.arrow.down")
+                    .labelStyle(.iconOnly)
+            }
+            .help("Import modules, samples, or sliced audio")
+            .accessibilityLabel("Import")
+            .controlSize(.large)
+
+            WindowToolbarButton(title: "Check OCS Target", systemImage: "checkmark.seal") {
+                model.runTargetLabCheck()
             }
         }
+
+        ToolbarItemGroup(placement: .primaryAction) {
+            WindowToolbarButton(title: "Keyboard Shortcuts", systemImage: "keyboard") {
+                openWindow(id: PaulincheWindowID.keyboardShortcuts)
+            }
+
+            WindowToolbarButton(title: "\(visibleApplicationShortName) Help", systemImage: "questionmark.circle") {
+                openWindow(id: PaulincheWindowID.help)
+            }
+
+            WindowToolbarToggle(
+                title: "Inspector",
+                systemImage: "sidebar.trailing",
+                isOn: Binding(
+                    get: { model.isRightSidebarVisible },
+                    set: { model.isRightSidebarVisible = $0 }
+                ),
+                help: "Show or hide the inspector sidebar"
+            )
         }
+    }
+
+    private func presentUnseenReleaseIfPossible() {
+        guard !model.isImportingModule,
+              !model.isShowingAbout,
+              !model.isShowingSampleImportAssistant,
+              !model.isShowingReplaceSongConfirmation,
+              !WhatsNewHistory(defaults: .standard).hasSeen(AppVersion.current)
+        else { return }
+        model.isShowingWhatsNew = true
     }
 
     private func handleDrop(_ providers: [NSItemProvider]) -> Bool {

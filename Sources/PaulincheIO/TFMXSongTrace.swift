@@ -76,6 +76,7 @@ struct TFMXSongTrace {
         var heard: [VoiceState]?
         let silent = VoiceState(period: 428, volume: 0, dma: false, lc: 0, len: 1, blockLC: 0, blockBytes: 2, position: 0)
         while !replayer.ended, time < maximumSeconds {
+            try Task.checkCancellation()
             paula.blockLog = []
             paula.writeLog = []
             paula.mixLog = []

@@ -1,4 +1,4 @@
-.PHONY: help run build test ocs-tools-install ocs-tools-check ocs-check-raster-budget ocs-smoke-projects ocs-smoke-trace ocs-parity-projects ocs-parity-fixtures ocs-parity ocs-parity-showcase ocs-music-previews ocs-sketch ocs-project-trace ocs-project-run ocs-project-run-showcase clean
+.PHONY: help run build test release ocs-tools-install ocs-tools-check ocs-check-raster-budget ocs-smoke-projects ocs-smoke-trace ocs-parity-projects ocs-parity-fixtures ocs-parity ocs-parity-showcase ocs-music-previews ocs-sketch ocs-project-trace ocs-project-run ocs-project-run-showcase clean
 
 .DEFAULT_GOAL := help
 
@@ -37,6 +37,9 @@ help: ## Diese Übersicht anzeigen
 	@echo "  KICKSTART_ROM=$(KICKSTART_ROM)"
 	@echo "  BREW=$(BREW)"
 	@echo ""
+
+release: ## Signiertes und notarisiertes macOS-Release bauen (Apple Silicon, NOTARIZE-Profil)
+	$(PYTHON) Scripts/release-macos.py
 
 run: ## App bauen und starten (TRACE-Logging, öffnet Fenster)
 	Scripts/run-paulinche-app.sh

@@ -53,7 +53,7 @@ public enum HippelImporter {
         guard !timeline.events.isEmpty else { throw HippelImportError.emptySong }
         var title = resolvedTitle(embedded: "", fallback: fallbackTitle, generic: "Imported Hippel")
         if subSong > 0 { title += " (sub-song \(subSong + 1))" }
-        let result = HippelSongBuilder.build(module: module, subSong: subSong, timeline: timeline, title: title)
+        let result = try HippelSongBuilder.build(module: module, subSong: subSong, timeline: timeline, title: title)
         return Conversion(song: result.song, report: result.report, subSong: subSong, subSongCount: module.subSongs.count)
     }
 

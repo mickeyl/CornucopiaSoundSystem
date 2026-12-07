@@ -90,10 +90,10 @@ enum HippelSongBuilder {
         return seconds
     }
 
-    static func build(module: HippelModule, subSong: Int, timeline: HippelTimeline, title: String) -> Result {
+    static func build(module: HippelModule, subSong: Int, timeline: HippelTimeline, title: String) throws -> Result {
         let ticks = rowTicks(timeline)
         let spans = noteSpans(timeline, rowTicks: ticks)
-        let mapping = HippelInstrumentMapper.map(module, horizons: spans.mapValues { $0.keys.map(\.ticks).max() ?? 1 },
+        let mapping = try HippelInstrumentMapper.map(module, horizons: spans.mapValues { $0.keys.map(\.ticks).max() ?? 1 },
                                                  ticksPerRow: timeline.ticksPerRow, triggerNotes: triggerNotes(timeline),
                                                  noteSpans: spans)
         let start = module.subSongs[subSong].startPosition
@@ -102,6 +102,7 @@ enum HippelSongBuilder {
                                                                      startPosition: start)
         let channelCount = module.voiceCount
         for channel in 0..<channelCount {
+            try Task.checkCancellation()
             let transpose = module.positions.indices.contains(start) ? Int(module.positions[start][channel].noteTranspose) : 0
             writer.write(channel: channel, initialTranspose: transpose)
         }

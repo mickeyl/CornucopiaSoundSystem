@@ -142,7 +142,7 @@ enum HippelInstrumentMapper {
     /// that start it; `noteSpans` how many of them last how many ticks.
     static func map(_ module: HippelModule, horizons: [HippelProgramKey: Int], ticksPerRow: Int,
                     triggerNotes: [HippelProgramKey: [Int: Int]] = [:],
-                    noteSpans: [HippelProgramKey: [HippelNoteSpan: Int]] = [:]) -> Result {
+                    noteSpans: [HippelProgramKey: [HippelNoteSpan: Int]] = [:]) throws -> Result {
         var ids = HippelDeterministicIDs()
         var instruments: [Instrument] = []
         var owners: [[HippelProgramKey]] = []
@@ -206,6 +206,7 @@ enum HippelInstrumentMapper {
         }
 
         for program in horizons.keys.sorted() {
+            try Task.checkCancellation()
             let horizon = max(1, horizons[program] ?? 1)
             let trace = HippelVoiceTracer.trace(module, program: program, note: traceNote, tickCount: horizon)
             tracedVolumes[program] = trace.ticks.map(\.volume)

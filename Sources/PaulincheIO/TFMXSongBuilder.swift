@@ -111,7 +111,7 @@ enum TFMXSongBuilder {
     }
 
     // swiftlint:disable:next function_body_length
-    static func build(trace: TFMXSongTrace, title: String) -> Result {
+    static func build(trace: TFMXSongTrace, title: String) throws -> Result {
         let seven = trace.sevenVoices
         let channelCount = seven ? 7 : 4
         let (notes, lead) = instances(trace)
@@ -139,7 +139,7 @@ enum TFMXSongBuilder {
             row + 1 < rowCount ? rowTicks[row + 1] - rowTicks[row] : (row > 0 ? rowTicks[row] - rowTicks[row - 1] : 6)
         }
 
-        let mapping = TFMXInstrumentMapper.map(trace: trace, notes: notes)
+        let mapping = try TFMXInstrumentMapper.map(trace: trace, notes: notes)
         var grid = Array(repeating: Array(repeating: PatternCell(), count: channelCount), count: rowCount)
         var displaced = 0, delayed = 0, early = 0, late = 0, silencing = 0
         for (index, note) in notes.enumerated() {

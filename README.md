@@ -13,6 +13,34 @@ it still goes by its working title, Paulinche.
 
 ![Splash artwork](Sources/PaulincheApp/Resources/splash-app.png)
 
+## Install
+
+Version 1.1.0 and later are distributed as signed, notarized apps for Apple Silicon
+and macOS 26 Tahoe or later:
+
+```sh
+brew install --cask mickeyl/formulae/cornucopia-sound-system
+```
+
+Or download `CornucopiaSoundSystem-1.1.0-macos-arm64.zip` from
+[GitHub Releases](https://github.com/mickeyl/CornucopiaSoundSystem/releases),
+unzip it and move `Cornucopia.app` into Applications. Playback, editing and import
+work without installing Homebrew libraries or the hardware daemon. Hardware
+integration additionally needs the CompleteControl daemon.
+
+To uninstall the app, run `brew uninstall --cask cornucopia-sound-system`.
+Project files are kept. `--zap` additionally removes the app's preferences.
+
+### Build a distributable app
+
+`make release` builds the optimized app, bundles its runtime libraries from
+Homebrew's macOS 26 bottles, checks their deployment floor, signs with Developer
+ID, notarizes using the `NOTARIZE` keychain profile, staples the ticket and writes
+`.build/release-dist/CornucopiaSoundSystem-<version>-macos-arm64.zip`.
+It does not publish to GitHub. Run `python3 Scripts/release-macos.py --help` for
+signing and output overrides. The release bundle uses
+`media.vanille.CornucopiaSoundSystem`; development builds keep their separate ID.
+
 ## Why
 
 Trackers shaped how a whole generation made music: four Paula channels, a
@@ -244,6 +272,8 @@ swift test
 Keep `bo_traps.mod` in the smoke set because it exercises unsigned 15-sample MOD import, high periods, and sample loops.
 
 ### Hippel modules
+
+The Hippel and TFMX importers were contributed by Martin "The Equalizer" Leissler. Both conversions run outside the UI thread, with a cancellable import dialog. Editing and transport are paused until completion; cancelling or failing an import keeps the current song and its undo history.
 
 Jochen Hippel's Amiga music imports from TFMX modules (`.hip`, replay code and data in one file) and COSO modules (`.hipc`); the Amiga naming (`hip.Title`, `hipc.Title`, `hip7.Title`) works too. Hippel instruments are programs rather than samples: a volume sequence and a frequency sequence that start samples, step through transposes, loop and add vibrato. The importer replays each program the song uses (a port of NostalgicPlayer's Hippel player, MIT) and builds:
 

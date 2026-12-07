@@ -1,1 +1,6 @@
-"TFMX import cancelled because the current song changed." = "TFMX import cancelled because the current song changed.";
+"Importing module..." = "Importing module…";
+"The song is being converted. Editing and playback will be available when the import finishes." = "The song is being converted. Editing and playback will be available when the import finishes.";
+"Cancel Import" = "Cancel Import";
+"Module import cancelled." = "Module import cancelled.";
+"Module import cancelled because the current song changed." = "Module import cancelled because the current song changed.";
+"Module import failed: %@" = "Module import failed: %@";

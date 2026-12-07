@@ -1,7 +1,7 @@
 import Foundation
 
 enum AppVersion {
-    static let current = "0.8.0"
+    static let current = "1.1.0"
 
     static var displayString: String {
         guard let build else { return version }

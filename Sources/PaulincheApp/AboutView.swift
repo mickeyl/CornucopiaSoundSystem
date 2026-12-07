@@ -40,6 +40,11 @@ struct AboutView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
+                Text(ContributorCredits.hippelAndTFMX)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
                 HStack {
                     Spacer()
                     Button("Done") {

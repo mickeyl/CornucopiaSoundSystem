@@ -121,7 +121,7 @@ public enum TFMXImporter {
         }
         var name = title.isEmpty ? (module.text.split(separator: "\n").first.map(String.init) ?? "Imported TFMX") : title
         if subSong > 0 { name += " (sub-song \(subSong + 1))" }
-        let result = TFMXSongBuilder.build(trace: trace, title: name)
+        let result = try TFMXSongBuilder.build(trace: trace, title: name)
         return Conversion(song: result.song, report: result.report, subSong: subSong, subSongCount: module.subSongs.count,
                           leadSeconds: result.leadSeconds)
     }

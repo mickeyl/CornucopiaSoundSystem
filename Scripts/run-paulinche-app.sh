@@ -13,7 +13,7 @@ for log_path in "$paulinche_log" "$paulinche_middleware_log"; do
     fi
 done
 
-marketing_version="0.8.0"
+marketing_version="1.1.0"
 build_number="$(git rev-list --count HEAD)"
 git_short_hash="$(git rev-parse --short HEAD)"
 if [[ ! "$build_number" =~ ^[0-9]+$ ]]; then
@@ -56,7 +56,7 @@ esac
 
 swift build -c "$build_config" --product PaulincheApp
 
-app_bundle="$repo_root/.build/Paulinche.app"
+app_bundle="${PAULINCHE_APP_BUNDLE:-$repo_root/.build/Paulinche.app}"
 old_app_bundle="$repo_root/.build/PaulincheApp.app"
 contents="$app_bundle/Contents"
 macos="$contents/MacOS"
@@ -99,6 +99,7 @@ set_plist_value() {
         || /usr/libexec/PlistBuddy -c "Add :$key $type $value" "$plist"
 }
 
+set_plist_value "CFBundleIdentifier" "string" "${PAULINCHE_BUNDLE_IDENTIFIER:-media.vanille.PaulincheApp.dev}"
 set_plist_value "CFBundleShortVersionString" "string" "$marketing_version"
 set_plist_value "CFBundleVersion" "string" "$build_number"
 set_plist_value "PaulincheGitShortHash" "string" "$git_short_hash"
@@ -205,6 +206,13 @@ find "$resources" -name Info.plist -type f -print0 | while IFS= read -r -d '' em
 done
 
 /usr/bin/codesign --force --sign - --deep "$app_bundle" >/dev/null
+
+# Release packaging shares the document declarations and resource assembly,
+# but must not change the running development app or its logging environment.
+if [[ "${PAULINCHE_PACKAGE_ONLY:-0}" == "1" ]]; then
+    printf '%s\n' "$app_bundle"
+    exit 0
+fi
 
 /bin/rm -f "$paulinche_log" "$paulinche_middleware_log"
 export LOGLEVEL=TRACE

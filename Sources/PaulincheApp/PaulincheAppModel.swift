@@ -248,6 +248,7 @@ final class PaulincheAppModel {
             )
         }
         set {
+            guard !isImportingModule else { return }
             PaulinchePerformanceDiagnostics.measureAndReport("StateSetter", thresholdMs: 4) {
                 var changed = false
                 var referencePositionChanged = false
@@ -357,14 +358,17 @@ final class PaulincheAppModel {
     @ObservationIgnored private var instrumentEditorFocusObserver: NSObjectProtocol?
     var instrumentEditorOpenRequestID: UUID?
     var pendingSongOpen: PendingSongOpen?
-    /// The TFMX conversion running in the background, if any.
-    @ObservationIgnored private var tfmxImportRequest: UUID?
-    @ObservationIgnored private(set) var tfmxImportTask: Task<Void, Never>?
+    private(set) var importingModuleFileName: String?
+    var isImportingModule: Bool { importingModuleFileName != nil }
+    var isShowingWhatsNew = false
+    @ObservationIgnored private var moduleImportRequest: UUID?
+    @ObservationIgnored private(set) var moduleImportTask: Task<Void, Never>?
     // Injected in lifecycle tests so conversion completion can be controlled.
     @ObservationIgnored var tfmxSongLoader: @Sendable (URL) async throws -> PaulincheSong = { url in
-        try await Task.detached(priority: .userInitiated) {
-            try TFMXImporter.importSong(from: url)
-        }.value
+        try await ModuleImportWorker.load { try TFMXImporter.importSong(from: url) }
+    }
+    @ObservationIgnored var hippelSongLoader: @Sendable (URL) async throws -> PaulincheSong = { url in
+        try await ModuleImportWorker.load { try HippelImporter.importSong(from: url) }
     }
     var pendingSliceEditorAudioLoad: PendingSliceEditorAudioLoad?
     var recentSongs: [RecentSongItem]
@@ -953,14 +957,15 @@ final class PaulincheAppModel {
     private var redoStack: [CommandUndoSnapshot] = []
     private let maxUndoLevels = 128
 
-    var canUndo: Bool { !undoStack.isEmpty }
-    var canRedo: Bool { !redoStack.isEmpty }
+    var canUndo: Bool { !isImportingModule && !undoStack.isEmpty }
+    var canRedo: Bool { !isImportingModule && !redoStack.isEmpty }
 
     var canTransposeFocusedPatternNotes: Bool {
         focusedTrackerArea == .pattern && hasFocusedPatternNotes
     }
 
     func undo() {
+        guard !isImportingModule else { return }
         endContinuousSampleEdit()
         endContinuousWavetableEdit()
         endContinuousWavetableParameterEdit()
@@ -970,6 +975,7 @@ final class PaulincheAppModel {
     }
 
     func redo() {
+        guard !isImportingModule else { return }
         endContinuousSampleEdit()
         endContinuousWavetableEdit()
         endContinuousWavetableParameterEdit()
@@ -997,6 +1003,7 @@ final class PaulincheAppModel {
     }
 
     private func captureManualUndoSnapshot() {
+        guard !isImportingModule else { return }
         endContinuousSampleEdit()
         endContinuousWavetableEdit()
         endContinuousWavetableParameterEdit()
@@ -1004,6 +1011,7 @@ final class PaulincheAppModel {
     }
 
     private func appendUndoSnapshot() {
+        guard !isImportingModule else { return }
         undoStack.append(currentUndoSnapshot())
         if undoStack.count > maxUndoLevels {
             undoStack.removeFirst(undoStack.count - maxUndoLevels)
@@ -1073,6 +1081,7 @@ final class PaulincheAppModel {
     }
 
     func execute(_ command: PaulincheCommandID, payload: PaulincheCommandPayload = .none) {
+        guard !isImportingModule else { return }
         PaulinchePerformanceDiagnostics.measure("CommandExecute") {
             logger.trace("execute command=\(command.rawValue) payload=\(payload.logDescription)")
             if command == .toggleAuditionVoiceMode {
@@ -1641,6 +1650,7 @@ final class PaulincheAppModel {
     }
 
     private func startInstrumentLibraryPreview(_ instrument: Instrument, looped: Bool) {
+        guard !isImportingModule else { return }
         guard !looped || instrument.supportsLoopedPreview else {
             stopInstrumentLibraryPreview()
             statusMessage = "Library sample has no loop"
@@ -2295,6 +2305,7 @@ final class PaulincheAppModel {
     }
 
     func handleTrackerKeyboardEvent(_ event: NSEvent) -> Bool {
+        guard !isImportingModule else { return false }
         guard shouldHandleTrackerKeyboardEvent(event) else { return false }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let semanticFlags = flags.subtracting([.numericPad, .function])
@@ -6184,49 +6195,58 @@ final class PaulincheAppModel {
     }
 
     private func importHippelImmediately(from url: URL) {
-        do {
-            let song = try PaulinchePerformanceDiagnostics.measure("ImportHippel") {
-                try HippelImporter.importSong(from: url)
-            }
-            load(song: song, formatLabel: SupportedSongFile.module(.hippel).windowFormatLabel, projectURL: nil)
-            statusMessage = "Imported \(url.lastPathComponent): \(AppUnitFormatter.integer(song.patterns.count, unit: "patterns")), \(AppUnitFormatter.integer(song.playableInstrumentCount, unit: "instruments"))"
-            addRecentSong(url: url, kind: .hippel)
-        } catch {
-            statusMessage = "Import failed: \(error)"
-        }
+        importChipModuleImmediately(from: url, format: .hippel, loader: hippelSongLoader)
     }
 
-    /// Converting a TFMX song plays it through once, which takes a moment:
-    /// it runs off the main actor, and only the latest request loads.
     private func importTFMXImmediately(from url: URL) {
+        importChipModuleImmediately(from: url, format: .tfmx, loader: tfmxSongLoader)
+    }
+
+    private func importChipModuleImmediately(
+        from url: URL,
+        format: SupportedSongFile.ModuleFormat,
+        loader: @escaping @Sendable (URL) async throws -> PaulincheSong
+    ) {
+        stopForSongReplacement()
+        endContinuousSampleEdit()
+        endContinuousWavetableEdit()
+        endContinuousWavetableParameterEdit()
         let request = UUID()
         let revisionBeforeImport = songRevision
-        let loader = tfmxSongLoader
-        tfmxImportRequest = request
-        statusMessage = "Converting \(url.lastPathComponent)..."
-        tfmxImportTask = Task { @MainActor [weak self] in
+        moduleImportRequest = request
+        importingModuleFileName = url.lastPathComponent
+        statusMessage = String(localized: "Importing module...", table: "Import", bundle: .module)
+        moduleImportTask = Task { @MainActor [weak self] in
             let result: Result<PaulincheSong, Error>
             do {
                 result = .success(try await loader(url))
             } catch {
                 result = .failure(error)
             }
-            guard let self, !Task.isCancelled, tfmxImportRequest == request else { return }
-            tfmxImportRequest = nil
-            tfmxImportTask = nil
+            guard let self, !Task.isCancelled, moduleImportRequest == request else { return }
+            moduleImportRequest = nil
+            moduleImportTask = nil
+            importingModuleFileName = nil
             guard songRevision == revisionBeforeImport else {
-                statusMessage = String(localized: "TFMX import cancelled because the current song changed.", table: "Import", bundle: .module)
+                statusMessage = String(localized: "Module import cancelled because the current song changed.", table: "Import", bundle: .module)
                 return
             }
             switch result {
                 case let .success(song):
-                    load(song: song, formatLabel: SupportedSongFile.module(.tfmx).windowFormatLabel, projectURL: nil)
+                    let kind = SupportedSongFile.module(format)
+                    load(song: song, formatLabel: kind.windowFormatLabel, projectURL: nil)
                     statusMessage = "Imported \(url.lastPathComponent): \(AppUnitFormatter.integer(song.patterns.count, unit: "patterns")), \(AppUnitFormatter.integer(song.playableInstrumentCount, unit: "instruments"))"
-                    addRecentSong(url: url, kind: .tfmx)
+                    addRecentSong(url: url, kind: kind.recentKind)
                 case let .failure(error):
-                    statusMessage = "Import failed: \(error)"
+                    statusMessage = String(localized: "Module import failed: \(String(describing: error))", table: "Import", bundle: .module)
             }
         }
+    }
+
+    func cancelModuleImport() {
+        guard isImportingModule else { return }
+        invalidateModuleImport()
+        statusMessage = String(localized: "Module import cancelled.", table: "Import", bundle: .module)
     }
 
     func openProject(from url: URL) {
@@ -6614,6 +6634,7 @@ final class PaulincheAppModel {
     }
 
     func handle(_ event: ControlSurfaceEvent, from surface: SurfaceID = .kontrol) {
+        guard !isImportingModule else { return }
         var event = event
         if isFixedVelocityEnabled {
             switch event {
@@ -8499,6 +8520,7 @@ final class PaulincheAppModel {
     }
 
     private func startInstrumentPreview(_ instrument: Instrument, looped: Bool) {
+        guard !isImportingModule else { return }
         guard !looped || instrument.supportsLoopedPreview else {
             stopInstrumentPreview()
             return
@@ -8894,6 +8916,7 @@ final class PaulincheAppModel {
     }
 
     private func beginPlayback(countInBeats: Int) {
+        guard !isImportingModule else { return }
         guard prepareReferenceVideoForPlayback() else { return }
         PaulinchePerformanceDiagnostics.measureAndReport("Play", thresholdMs: 20) {
             patternPreviewStopTask?.cancel()
@@ -9112,6 +9135,7 @@ final class PaulincheAppModel {
     }
 
     func performTransportCommand(_ command: PaulincheCommandID) {
+        guard !isImportingModule else { return }
         switch command {
             case .transportPlay:
                 performPlayCommand(startAtCursor: false)
@@ -9197,6 +9221,7 @@ final class PaulincheAppModel {
     }
 
     func runFromStart() {
+        guard !isImportingModule else { return }
         guard prepareReferenceVideoForPlayback() else { return }
         patternPreviewStopTask?.cancel()
         patternPreviewStopTask = nil
@@ -9241,6 +9266,7 @@ final class PaulincheAppModel {
     }
 
     func playSelectedPattern(looped: Bool) {
+        guard !isImportingModule else { return }
         guard state.song.orders.indices.contains(state.cursor.order) else { return }
         guard prepareReferenceVideoForPlayback() else { return }
         patternPreviewStopTask?.cancel()
@@ -9498,7 +9524,7 @@ final class PaulincheAppModel {
     }
 
     private func requestSongOpen(_ pending: PendingSongOpen) {
-        invalidateTFMXImport()
+        invalidateModuleImport()
         if isDocumentEdited {
             pendingSongOpen = pending
             isShowingReplaceSongConfirmation = true
@@ -9508,7 +9534,7 @@ final class PaulincheAppModel {
     }
 
     private func performSongOpen(_ pending: PendingSongOpen) {
-        invalidateTFMXImport()
+        invalidateModuleImport()
         // A TFMX song keeps its samples in a file of their own beside it.
         var urls = [pending.url]
         if pending.kind == .module(.tfmx), let samples = TFMXImporter.sampleURL(for: pending.url) { urls.append(samples) }
@@ -9546,7 +9572,7 @@ final class PaulincheAppModel {
     }
 
     private func stopForSongReplacement() {
-        invalidateTFMXImport()
+        invalidateModuleImport()
         patternPreviewStopTask?.cancel()
         patternPreviewStopTask = nil
         playbackPositionTask?.cancel()
@@ -9564,10 +9590,11 @@ final class PaulincheAppModel {
         state.playback.isPaused = false
     }
 
-    private func invalidateTFMXImport() {
-        tfmxImportRequest = nil
-        tfmxImportTask?.cancel()
-        tfmxImportTask = nil
+    private func invalidateModuleImport() {
+        moduleImportRequest = nil
+        moduleImportTask?.cancel()
+        moduleImportTask = nil
+        importingModuleFileName = nil
     }
 
     private func startPlaybackPositionUpdates() {

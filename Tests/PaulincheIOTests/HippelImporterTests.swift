@@ -3,6 +3,20 @@ import PaulincheCore
 @testable import PaulincheIO
 
 final class HippelImporterTests: XCTestCase {
+    func testConversionHonoursCancellation() async throws {
+        let data = makeCOSO()
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try HippelImporter.convert(data)
+        }
+        do {
+            _ = try await task.value
+            XCTFail("Expected cancellation")
+        } catch is CancellationError {
+            // Expected: the replay stops before completing the conversion.
+        }
+    }
+
     func testRecognisesHippelFileNames() {
         XCTAssertTrue(HippelImporter.hasHippelFileName(URL(fileURLWithPath: "/music/hip.Cybernoid II")))
         XCTAssertTrue(HippelImporter.hasHippelFileName(URL(fileURLWithPath: "/music/Astaroth.hipc")))

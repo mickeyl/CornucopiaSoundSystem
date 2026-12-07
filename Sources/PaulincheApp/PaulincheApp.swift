@@ -55,6 +55,7 @@ struct PaulincheApp: App {
 
         Window("Song Settings", id: PaulincheWindowID.songSettings) {
             SongSettingsView(model: model)
+                .disabled(model.isImportingModule)
                 .paulincheWindowPersistence(identifier: PaulincheWindowID.songSettings, title: "Song Settings")
                 .preferredColorScheme(selectedAppearance.colorScheme)
         }
@@ -65,6 +66,7 @@ struct PaulincheApp: App {
 
         Window("Instrument Editor", id: PaulincheWindowID.instrumentEditor) {
             InstrumentEditorView(model: model)
+                .disabled(model.isImportingModule)
                 .frame(minWidth: 760, minHeight: 620)
                 .paulincheWindowPersistence(identifier: PaulincheWindowID.instrumentEditor, title: "Instrument Editor")
                 .preferredColorScheme(selectedAppearance.colorScheme)
@@ -75,6 +77,7 @@ struct PaulincheApp: App {
 
         Window("AU Studio", id: PaulincheWindowID.auStudio) {
             AUStudioView(model: model)
+                .disabled(model.isImportingModule)
                 .paulincheWindowPersistence(identifier: PaulincheWindowID.auStudio, title: "AU Studio")
                 .preferredColorScheme(selectedAppearance.colorScheme)
         }
@@ -84,6 +87,7 @@ struct PaulincheApp: App {
 
         Window("Audio Slice Editor", id: PaulincheWindowID.waveformSliceEditor) {
             WaveformSliceEditorView(model: model)
+                .disabled(model.isImportingModule)
                 .frame(minWidth: 980, minHeight: 680)
                 .paulincheWindowPersistence(identifier: PaulincheWindowID.waveformSliceEditor, title: "Audio Slice Editor")
                 .preferredColorScheme(selectedAppearance.colorScheme)
@@ -94,6 +98,7 @@ struct PaulincheApp: App {
 
         Window(VideoStrings.text("Reference Video"), id: PaulincheWindowID.referenceVideo) {
             ReferenceVideoView(model: model)
+                .disabled(model.isImportingModule)
                 .paulincheWindowPersistence(identifier: PaulincheWindowID.referenceVideo, title: VideoStrings.text("Reference Video"))
                 .preferredColorScheme(selectedAppearance.colorScheme)
         }
@@ -123,6 +128,13 @@ struct PaulincheApp: App {
             // standard-menu replacements share one transparent Group.
             Group {
                 CommandGroup(replacing: .help) {
+                    Button(String(localized: "What's New", table: "WhatsNew", bundle: .module)) {
+                        presentMainWindow()
+                        model.isShowingWhatsNew = true
+                    }
+                    .disabled(model.isImportingModule)
+                    Divider()
+
                     Button("Keyboard Shortcuts") {
                         openWindow(id: PaulincheWindowID.keyboardShortcuts)
                     }

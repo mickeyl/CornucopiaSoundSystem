@@ -304,6 +304,7 @@ enum HippelTrackReader {
         // earlier, because its tracks are shorter, starts the song again like
         // the player does; one that would wrap later is cut there.
         while !ended {
+            try Task.checkCancellation()
             guard tick < maximumSpeedTicks else { throw HippelImportError.truncated("song never wraps") }
             for channel in voices.indices {
                 if try readRow(channel: channel) { continue }
