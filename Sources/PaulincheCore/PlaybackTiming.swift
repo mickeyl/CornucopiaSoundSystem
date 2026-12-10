@@ -86,6 +86,49 @@ public enum PlaybackTiming {
         return ocsRowSeconds(speed: ticks)
     }
 
+    // MARK: - Target clock
+
+    /// Seconds one tick lasts as the song's sound target counts it. A SID
+    /// song counts player calls of the C64 frame, which is a hair faster than
+    /// 50 Hz and knows no tempo.
+    public static func tickSeconds(soundTarget: SoundTarget, tempo: Int, groove: [Int]) -> Double {
+        switch soundTarget {
+            case .amigaOCS:
+                groove.isEmpty ? hostTickSeconds(tempo: tempo) : 1 / palFrameRate
+            case .commodoreSID:
+                1 / SIDTargetProfile.c64PAL.playerCallsPerSecond
+        }
+    }
+
+    public static func tickSeconds(of song: PaulincheSong) -> Double {
+        tickSeconds(soundTarget: song.soundTarget, tempo: song.tempo, groove: song.groove)
+    }
+
+    /// Playback duration for one streamed row on the song's sound target.
+    public static func playbackRowSeconds(
+        soundTarget: SoundTarget,
+        tempo: Int,
+        baseSpeed: Int,
+        groove: [Int],
+        rowStreamIndex: Int
+    ) -> Double {
+        switch soundTarget {
+            case .amigaOCS:
+                return playbackRowSeconds(tempo: tempo, baseSpeed: baseSpeed, groove: groove, rowStreamIndex: rowStreamIndex)
+            case .commodoreSID:
+                let ticks = effectiveTicksPerRow(baseSpeed: baseSpeed, groove: groove, rowStreamIndex: rowStreamIndex)
+                return Double(ticks) / SIDTargetProfile.c64PAL.playerCallsPerSecond
+        }
+    }
+
+    /// The rate of the clock a target's player runs on, for tempo readouts.
+    public static func playerFrameRate(soundTarget: SoundTarget) -> Double {
+        switch soundTarget {
+            case .amigaOCS: palFrameRate
+            case .commodoreSID: SIDTargetProfile.c64PAL.playerCallsPerSecond
+        }
+    }
+
     // MARK: - OCS clock (VBlank, speed only)
 
     /// OCS row duration in seconds: `speed` frames at the video field rate.

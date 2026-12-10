@@ -792,7 +792,8 @@ private struct SongPositionSummary: View {
     private var effectiveGrooveTempo: String {
         let bpm = PlaybackTiming.ocsBeatsPerMinute(
             baseSpeed: model.song.speed,
-            groove: model.song.groove
+            groove: model.song.groove,
+            frameRate: PlaybackTiming.playerFrameRate(soundTarget: model.song.soundTarget)
         )
         return "≈" + AppUnitFormatter.decimal(bpm, fractionDigits: 0, unit: "BPM")
     }

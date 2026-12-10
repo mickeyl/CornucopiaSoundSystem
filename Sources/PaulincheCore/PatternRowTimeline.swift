@@ -5,6 +5,7 @@ import Foundation
 public struct PatternRowTimeline: Equatable, Sendable {
     public let rowCount: Int
 
+    private let soundTarget: SoundTarget
     private let tempo: Int
     private let baseSpeed: Int
     private let groove: [Int]
@@ -12,6 +13,7 @@ public struct PatternRowTimeline: Equatable, Sendable {
 
     public init(rowCount: Int, song: PaulincheSong) {
         self.rowCount = max(0, rowCount)
+        self.soundTarget = song.soundTarget
         self.tempo = song.tempo
         self.baseSpeed = song.speed
         self.groove = song.groove
@@ -21,6 +23,7 @@ public struct PatternRowTimeline: Equatable, Sendable {
         starts.append(0)
         for row in 0..<self.rowCount {
             starts.append(starts[starts.count - 1] + Self.rowDuration(
+                soundTarget: song.soundTarget,
                 tempo: song.tempo,
                 baseSpeed: song.speed,
                 groove: song.groove,
@@ -96,6 +99,7 @@ public struct PatternRowTimeline: Equatable, Sendable {
 
     private func duration(ofRow row: Int) -> Double {
         Self.rowDuration(
+            soundTarget: soundTarget,
             tempo: tempo,
             baseSpeed: baseSpeed,
             groove: groove,
@@ -104,12 +108,14 @@ public struct PatternRowTimeline: Equatable, Sendable {
     }
 
     private static func rowDuration(
+        soundTarget: SoundTarget,
         tempo: Int,
         baseSpeed: Int,
         groove: [Int],
         rowStreamIndex: Int
     ) -> Double {
         PlaybackTiming.playbackRowSeconds(
+            soundTarget: soundTarget,
             tempo: tempo,
             baseSpeed: baseSpeed,
             groove: groove,

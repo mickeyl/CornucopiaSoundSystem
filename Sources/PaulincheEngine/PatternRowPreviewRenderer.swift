@@ -35,6 +35,10 @@ public enum PatternRowPreviewRenderer {
         options: Options = Options()
     ) -> [Float] {
         guard song.orders.indices.contains(order) else { return [] }
+        // This renders through the Paula voices. A SID row needs the player
+        // kernel and the chip; until its audition exists it stays silent
+        // rather than sounding like something the target cannot do.
+        guard song.soundTarget == .amigaOCS else { return [] }
         // Pattern-loop mode keeps the renderer alive past the pattern's last
         // row — the wrapped rows are event-suppressed, so the tail of a
         // last-row audition rings out instead of being cut at the song end.

@@ -12,6 +12,9 @@ public struct SIDCompiledProgram: Equatable, Sendable {
     }
 
     public struct Instrument: Equatable, Sendable {
+        /// Index into the song's instrument list; the host reports playing
+        /// notes with it. The 6510 player never sees it.
+        public var sourceInstrumentIndex: Int
         public var attackDecay: UInt8
         public var sustainRelease: UInt8
         public var pulseWidth: UInt16

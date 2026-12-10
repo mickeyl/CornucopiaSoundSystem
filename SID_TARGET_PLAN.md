@@ -1,7 +1,7 @@
 # SID Target Implementation Plan
 
 **Date:** 2026-12-09, revised 2026-12-10  
-**Status:** Implementation contract. Phases 0 to 4 are done and Phase 5 has its vertical slice; the license is decided (GPL from version 2.0 on). Next is Phase 6. See the dated "Phase N outcomes" sections.  
+**Status:** Implementation contract. Phases 0 to 6 are done; the license is decided (GPL from version 2.0 on). Next is Phase 7. See the dated "Phase N outcomes" sections.  
 **Audience:** A fresh implementation context. Read this file together with `AGENTS.md` before editing.
 
 ## Mission
@@ -720,6 +720,23 @@ Exit criteria:
 - Start, stop, pause/resume, arrangement/pattern loop, mute/solo and metronome work.
 - OCS golden PCM fixture remains unchanged.
 - Performance smoke shows no new main-audio-thread stalls.
+
+#### Phase 6 outcomes (2026-12-10)
+
+Files: `SIDHostTransport` (Core); `SIDSongRenderer`, `SIDVoiceActivityMeter`, `RealtimeSongRendering`, `SIDPlaybackError` (Engine). Tests: `SIDHostTransportTests`, `SIDPlaybackTimingTests` (Core); `SIDSongRendererTests`, `SIDVoiceActivityMeterTests`, `SIDRealtimePlaybackTests` (Engine).
+
+- **Backend choice.** `RealtimePlaybackEngine.play` picks the renderer by `song.soundTarget`: `RealtimeSongRenderer` for OCS, `SIDSongRenderer<ResidfpChip>` for SID. The render cycle is one generic function, so each backend runs its own statically bound copy; the protocol `RealtimeSongRendering` is only used as an existential once per cycle. The OCS loop body is unchanged and the golden PCM test still passes.
+- **Host transport lives in the kernel, as a default-neutral option.** `SIDHostTransport` (start order, end order, loop mode) and a start row. Its default is the exported player's endless whole arrangement, and a test compares the two write for write; the five VICE parity fixtures pass unchanged. Loop off ends the song after the last order of the range (`isFinished`), arrangement loop wraps inside the range, pattern loop stays on the current order and follows jumps and breaks, all as on the OCS host. Range and loop mode may change while the song plays. A start inside a pattern recalls the instrument columns before it and keeps the groove phase. One deliberate difference from the OCS host: a pattern break that wraps the range keeps its row, as the 6510 player does.
+- **Reference clock.** `SIDCallTransport.hostLoops` counts host loop wraps; the renderer restarts `referenceElapsedSeconds` and `referenceOrigin` when it changes, never on `Bxx`.
+- **Live edits.** `updateSong` compiles on the calling thread (1.1 ms for 64 patterns of 64 rows) and hands the audio thread a finished program; `SIDPlayerKernel.replaceProgram` keeps position and sounding notes where the new tables still hold them. An edit that does not compile leaves the last good program playing. The engine keeps the last four programs alive so the audio thread never frees one. Not carried over: a changed chip model takes effect at the next Play, and a voice whose instrument moved to another table slot plays the new occupant until its next trigger.
+- **Mute and solo** are the write mask of Phase 5, driven by the channel mix; meters and reported tones follow it.
+- **Meters are activity meters.** `SIDVoiceActivityMeter` follows gate and ADSR from the register writes (nominal attack times, exponential fall), scaled by master volume; waveform, pulse width and filter do not enter. One voice at full sustain reads 0.7. The sample voice reads 0 until it is rendered.
+- **Level.** Three voices at full sustain peak at about 0.58 of full scale out of reSIDfp, for both chip models, with a DC mean below 0.02. The renderer halves that, so the default master gain of 2 returns the chip's own level and leaves the soft clip to filter resonance.
+- **Timing.** `PlaybackTiming.tickSeconds(of:)`, `playbackRowSeconds(soundTarget:…)` and `playerFrameRate(soundTarget:)` make count-in beats, `PlaybackTimelineBuilder`, `PatternRowTimeline`, the pattern-preview stop time, the audition arpeggio clock and the groove BPM readout follow the C64 frame (19,656 cycles) for SID songs. OCS values are unchanged. reSIDfp's resampler runs about 0.03 % slow against the nominal ratio (see "Phase 1 outcomes"), so a three-minute song ends some 50 ms after its timeline says; position always comes from the kernel, so display and sound stay together.
+- **Cost.** A 512-frame block at 44.1 kHz takes 0.72 ms on average with the 6581 and 0.52 ms with the 8580 (budget 11.6 ms), worst block 4.1 ms on the very first one. The first chip of a model costs about 110 ms for its filter tables; the app builds one off the main thread when a SID project opens and when Play is pressed (`RealtimePlaybackEngine.prewarm(for:)`).
+- **In the app.** A SID project opens, plays, stops at its end and shows moving meters and position; checked with the launch automation on `sid-parity-modulation`.
+
+Left for Phase 7: row and cell audition stay silent for SID songs (`PatternRowPreviewRenderer` returns nothing) until an audition path through kernel and chip exists; Song Settings still shows its OCS timing readout and the tempo field for SID songs; there is still no way to create a SID project in the app.
 
 ### Phase 7 — SID project/instrument UI and hardware degradation
 

@@ -47,7 +47,7 @@ public enum PlaybackTimelineBuilder {
             let streamIndex = modulation.rowStreamIndex(order: orderIndex, repetition: repetition, row: rowIndex)
                 ?? rowStreamIndex
             var duration = PlaybackTiming.playbackRowSeconds(
-                tempo: tempo, baseSpeed: speed, groove: song.groove, rowStreamIndex: streamIndex
+                soundTarget: song.soundTarget, tempo: tempo, baseSpeed: speed, groove: song.groove, rowStreamIndex: streamIndex
             )
             if let sampleRate, sampleRate > 0 {
                 duration = Double(max(1, Int(duration * sampleRate))) / sampleRate

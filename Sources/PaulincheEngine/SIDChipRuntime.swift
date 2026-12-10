@@ -17,7 +17,8 @@ public struct SIDChipRuntime<Chip: SIDChipEmulation> {
 
     private var kernel: SIDPlayerKernel
     public private(set) var chip: Chip
-    private var call = SIDPlayerCallBuffer()
+    /// The call that is playing: its writes and where the song stood.
+    public private(set) var call = SIDPlayerCallBuffer()
     private let cyclesPerCall: Int
     /// Cycles of the current call the chip has run; equal to `cyclesPerCall`
     /// when the next call is due.
@@ -30,15 +31,24 @@ public struct SIDChipRuntime<Chip: SIDChipEmulation> {
     private var sampleIndex = 0
 
     /// Where the song stood in the call that is playing.
-    public private(set) var transport = SIDCallTransport()
+    public var transport: SIDCallTransport { call.transport }
+    /// True once a host transport without loop has played its last call to
+    /// the end. From then on the runtime hands out silence.
+    public private(set) var isFinished = false
     /// Player calls begun so far.
     public private(set) var callsBegun = 0
     /// Bit per chip voice that is silenced on the host. A monitor aid only:
     /// the player state runs on and nothing of it reaches an export.
     public var mutedVoices: UInt8 = 0
 
-    public init(program: SIDCompiledProgram, chip: Chip, sampleRate: Double) {
-        kernel = SIDPlayerKernel(program: program)
+    public init(
+        program: SIDCompiledProgram,
+        chip: Chip,
+        sampleRate: Double,
+        hostTransport: SIDHostTransport = SIDHostTransport(),
+        startRow: Int = 0
+    ) {
+        kernel = SIDPlayerKernel(program: program, hostTransport: hostTransport, startRow: startRow)
         self.chip = chip
         self.chip.reset()
         cyclesPerCall = program.profile.cyclesPerPlayerCall
@@ -50,8 +60,34 @@ public struct SIDChipRuntime<Chip: SIDChipEmulation> {
         samples = [Float](repeating: 0, count: capacity)
     }
 
+    public var hostTransport: SIDHostTransport {
+        get { kernel.hostTransport }
+        set { kernel.hostTransport = newValue }
+    }
+
+    /// The row that is playing, or the start row before the first call.
+    public var position: (order: Int, row: Int) {
+        callsBegun == 0 ? kernel.position : (call.transport.order, call.transport.row)
+    }
+
+    /// Fraction of the playing call the chip has run.
+    public var callProgress: Double {
+        Double(min(cycleInCall, cyclesPerCall)) / Double(cyclesPerCall)
+    }
+
+    public func note(ofVoice index: Int) -> SIDVoiceNote? {
+        kernel.note(ofVoice: index)
+    }
+
+    /// Continues the song on an edited program. The program must come
+    /// compiled; this runs on the audio thread.
+    public mutating func replaceProgram(_ program: SIDCompiledProgram) {
+        kernel.replaceProgram(program)
+    }
+
     public mutating func nextSample() -> Float {
         while sampleIndex == sampleCount {
+            guard !isFinished else { return 0 }
             runChip()
         }
         let sample = samples[sampleIndex]
@@ -65,8 +101,11 @@ public struct SIDChipRuntime<Chip: SIDChipEmulation> {
         if cycleInCall >= cyclesPerCall {
             // A delay that reaches past its call must not lose the write.
             applyWrites(dueAt: Int.max)
+            guard !kernel.isFinished else {
+                isFinished = true
+                return
+            }
             kernel.advancePlayerCall(into: &call)
-            transport = call.transport
             callsBegun += 1
             cycleInCall = 0
             nextWrite = 0

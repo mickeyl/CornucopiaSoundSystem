@@ -135,5 +135,9 @@ Three deliberate faults in an exported `player.asm`, each caught:
 - The sample voice has no driver. Its cells steer the song but produce no
   writes on either side.
 - Only the PAL profile exists.
+- The proof covers the player's own transport: the whole arrangement, looped.
+  Start position, play range and loop modes of the editor (`SIDHostTransport`)
+  exist on the host only; a host test holds their default to this transport,
+  write for write.
 - The gap is exact where the trace build calls the player. A host program that
   calls `play` across a badline or with sprites on those lines stretches it.

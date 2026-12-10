@@ -29,16 +29,15 @@ struct MetronomeClickVoice {
 }
 
 /// The musical beat of a song: four rows, at the row length the song really
-/// plays (tempo and speed, or the PAL frame clock while a groove is active).
+/// plays (tempo and speed, the PAL frame clock while a groove is active, or
+/// the C64 frame clock of a SID song).
 public enum MetronomeBeat {
     public static let rowsPerBeat = 4
     public static let beatsPerBar = 4
 
     public static func seconds(of song: PaulincheSong) -> Double {
-        let tickSeconds = song.groove.isEmpty
-            ? PlaybackTiming.hostTickSeconds(tempo: song.tempo)
-            : 1 / PlaybackTiming.palFrameRate
-        return PlaybackTiming.ticksPerBeat(baseSpeed: song.speed, groove: song.groove, rowsPerBeat: rowsPerBeat) * tickSeconds
+        PlaybackTiming.ticksPerBeat(baseSpeed: song.speed, groove: song.groove, rowsPerBeat: rowsPerBeat)
+            * PlaybackTiming.tickSeconds(of: song)
     }
 }
 

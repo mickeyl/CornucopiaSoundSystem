@@ -6985,9 +6985,7 @@ final class PaulincheAppModel {
     /// Keeps the audition arpeggio's step clock on the song's effect tick.
     /// Cheap enough to call per note-on; pushes only on actual changes.
     private func syncAuditionArpeggioClock() {
-        let seconds = state.song.groove.isEmpty
-            ? PlaybackTiming.hostTickSeconds(tempo: state.song.tempo)
-            : 1.0 / PlaybackTiming.palFrameRate
+        let seconds = PlaybackTiming.tickSeconds(of: state.song)
         guard seconds != lastPushedArpeggioTickSeconds else { return }
         lastPushedArpeggioTickSeconds = seconds
         auditionEngine.setArpeggioTickSeconds(seconds)
@@ -8904,8 +8902,14 @@ final class PaulincheAppModel {
     }
 
     func renderPreview() {
-        let audio = OfflineRenderer.render(song: state.song, options: OfflineRenderOptions(sampleRate: 8_000, maxSeconds: 1))
-        statusMessage = "Rendered \(audio.count) preview frames"
+        let frameCount = switch state.song.soundTarget {
+            case .amigaOCS:
+                OfflineRenderer.render(song: state.song, options: OfflineRenderOptions(sampleRate: 8_000, maxSeconds: 1)).count
+            case .commodoreSID:
+                // One second of player calls.
+                (try? SIDOfflineRenderer.render(song: state.song, sampleRate: 44_100, callLimit: 50))?.count ?? 0
+        }
+        statusMessage = "Rendered \(frameCount) preview frames"
     }
 
     func toggleMetronome() {
@@ -8947,6 +8951,7 @@ final class PaulincheAppModel {
             // are cheap once cached but expensive on first evaluation, and the
             // control-surface render primes the hardware scene mapper.
             prewarmPlaybackUI()
+            prewarmSoundTarget(of: stateSong)
 
             // Capture the start position before yielding — the user may move
             // the cursor during the warm-up delay, but playback should start
@@ -8982,6 +8987,16 @@ final class PaulincheAppModel {
                     countInBeats: countInBeats
                 )
             }
+        }
+    }
+
+    /// Moves the one-time setup of a SID song's chip emulation off the main
+    /// thread, ahead of the first Play.
+    private func prewarmSoundTarget(of song: PaulincheSong) {
+        guard song.soundTarget == .commodoreSID else { return }
+        let playbackEngine = playbackEngine
+        Task.detached(priority: .userInitiated) {
+            playbackEngine.prewarm(for: song)
         }
     }
 
@@ -9412,15 +9427,10 @@ final class PaulincheAppModel {
 
     private func selectedPatternDurationSeconds(order: Int) -> Double {
         guard state.song.orders.indices.contains(order) else { return 0.5 }
-        let previewSong = PaulincheSong(
-            title: state.song.title,
-            channelCount: state.song.channelCount,
-            tempo: state.song.tempo,
-            speed: state.song.speed,
-            orders: [state.song.orders[order]],
-            patterns: state.song.patterns,
-            instruments: state.song.instruments
-        )
+        // A copy keeps the sound target and the groove, which both set the
+        // row length.
+        var previewSong = state.song
+        previewSong.orders = [state.song.orders[order]]
         return PlaybackTimelineBuilder.build(song: previewSong, maxSeconds: 30).last?.endTime ?? 0.5
     }
 
@@ -9447,6 +9457,7 @@ final class PaulincheAppModel {
         } else {
             state = PaulincheAppState(song: song, selectedInstrument: song.firstPlayableInstrumentIndex)
         }
+        prewarmSoundTarget(of: song)
         synchronizeReferenceVideoPreview()
         focusedTrackerArea = .pattern
         undoStack.removeAll()

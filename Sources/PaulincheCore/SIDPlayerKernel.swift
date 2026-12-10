@@ -31,7 +31,7 @@ public struct SIDPlayerKernel: Sendable {
         var vibratoRising = true
     }
 
-    private let program: SIDCompiledProgram
+    private var program: SIDCompiledProgram
     private var voices = [Voice](repeating: Voice(), count: SIDVoiceLayout.chipVoiceCount)
     private var order = 0
     private var repeatsDone = 0
@@ -48,15 +48,76 @@ public struct SIDPlayerKernel: Sendable {
     private var filterOwner = -1
     private var filterCutoff = 0
     private var selectedSample: UInt8 = 0
+    /// Host loops closed so far: pattern-loop wraps and wraps of the played
+    /// range.
+    private var hostLoops = 0
 
-    public init(program: SIDCompiledProgram) {
+    /// May change while the song plays. A position outside a new range
+    /// resolves the next time the song leaves its order.
+    public var hostTransport: SIDHostTransport
+    /// True once a host transport without loop has run off its range. The
+    /// exported player never ends.
+    public private(set) var isFinished = false
+
+    public init(program: SIDCompiledProgram, hostTransport: SIDHostTransport = SIDHostTransport(), startRow: Int = 0) {
         self.program = program
+        self.hostTransport = hostTransport
         self.speed = Int(program.speed)
+        guard !program.orders.isEmpty else { return }
+        order = firstOrder
+        row = min(max(0, startRow), program.patterns[program.orders[order].pattern].rowCount - 1)
+        // Starting inside a pattern keeps its groove phase, as on the OCS host.
+        rowStreamIndex = row
+        recallInstruments(beforeOrder: order, row: row)
+    }
+
+    /// The row the next player call plays or continues.
+    public var position: (order: Int, row: Int) { (order, row) }
+
+    public func note(ofVoice index: Int) -> SIDVoiceNote? {
+        guard voices.indices.contains(index), voices[index].isSounding else { return nil }
+        return SIDVoiceNote(
+            midiNote: Int(voices[index].midiNote),
+            instrumentIndex: program.instruments[Int(voices[index].instrument) - 1].sourceInstrumentIndex,
+            gateHeld: voices[index].gateHeld
+        )
+    }
+
+    /// Swaps the program under the running song after a live edit. Position
+    /// and sounding notes carry over where the new tables still hold them.
+    public mutating func replaceProgram(_ newProgram: SIDCompiledProgram) {
+        program = newProgram
+        speed = Int(program.speed)
+        guard !program.orders.isEmpty else { return }
+        order = min(order, program.orders.count - 1)
+        row = min(row, program.patterns[program.orders[order].pattern].rowCount - 1)
+        if pendingJumpOrder >= program.orders.count { pendingJumpOrder = -1 }
+        if Int(selectedSample) > program.samples.count { selectedSample = 0 }
+
+        for index in voices.indices {
+            if Int(voices[index].selectedInstrument) > program.instruments.count {
+                voices[index].selectedInstrument = 0
+            }
+            guard voices[index].isSounding else { continue }
+            guard Int(voices[index].instrument) <= program.instruments.count else {
+                voices[index] = Voice(selectedInstrument: voices[index].selectedInstrument)
+                continue
+            }
+            let instrument = program.instruments[Int(voices[index].instrument) - 1]
+            voices[index].step = min(voices[index].step, UInt8(instrument.steps.count - 1))
+            voices[index].stepCalls = 0
+            if instrument.vibratoStep == 0 { voices[index].vibratoOffset = 0 }
+        }
+        if filterOwner >= 0 {
+            let owner = voices[filterOwner]
+            let stillClaims = owner.isSounding && program.instruments[Int(owner.instrument) - 1].claimsFilter
+            if !stillClaims { filterOwner = -1 }
+        }
     }
 
     public mutating func advancePlayerCall(into output: inout SIDPlayerCallBuffer) {
         output.reset()
-        guard !program.orders.isEmpty else { return }
+        guard !program.orders.isEmpty, !isFinished else { return }
         let pattern = program.patterns[program.orders[order].pattern]
 
         for index in voices.indices { voices[index].triggered = false }
@@ -71,6 +132,7 @@ public struct SIDPlayerKernel: Sendable {
         output.transport.tick = tick
         output.transport.rowTicks = rowTicks
         output.transport.pass = pass
+        output.transport.hostLoops = hostLoops
 
         for index in voices.indices where voices[index].isSounding && !voices[index].triggered {
             advanceProgram(ofVoice: index)
@@ -328,25 +390,69 @@ public struct SIDPlayerKernel: Sendable {
             // A jump to the current or an earlier order closes a pass, just
             // like running off the end of the arrangement.
             if jumpOrder <= order { pass += 1 }
-            enter(order: jumpOrder, row: max(0, breakRow))
+            leaveOrder(for: jumpOrder, row: max(0, breakRow))
         } else if breakRow >= 0 {
-            enterNextOrder(row: breakRow)
+            leaveOrder(for: order + 1, row: breakRow)
         } else if row + 1 < rowCount {
             row += 1
+        } else if hostTransport.loopMode == .pattern {
+            // The loop stays on whatever order the song is in, so it follows
+            // jumps and breaks, as on the OCS host.
+            row = 0
+            hostLoops += 1
         } else if repeatsDone + 1 < Int(program.orders[order].repeatCount) {
             // Only a pattern that ends on its own is repeated; jumps and
             // breaks leave the slot.
             repeatsDone += 1
             row = 0
         } else {
-            enterNextOrder(row: 0)
+            leaveOrder(for: order + 1, row: 0)
         }
     }
 
-    private mutating func enterNextOrder(row: Int) {
-        let next = order + 1
-        if next >= program.orders.count { pass += 1 }
-        enter(order: next >= program.orders.count ? 0 : next, row: row)
+    private var firstOrder: Int {
+        min(max(0, hostTransport.startOrder), program.orders.count - 1)
+    }
+
+    private var endOrder: Int {
+        min(max(hostTransport.endOrderExclusive ?? program.orders.count, firstOrder + 1), program.orders.count)
+    }
+
+    /// Enters `target`, or wraps to the start of the played range when the
+    /// target lies behind its end. The row survives the wrap, as it does in
+    /// the exported player.
+    private mutating func leaveOrder(for target: Int, row: Int) {
+        guard target >= endOrder else {
+            enter(order: target, row: row)
+            return
+        }
+        guard hostTransport.loopMode == .arrangement else {
+            isFinished = true
+            return
+        }
+        pass += 1
+        hostLoops += 1
+        enter(order: firstOrder, row: row)
+    }
+
+    /// Instrument columns ahead of a start position still select instruments,
+    /// so a song started in its middle plays the notes that rely on them.
+    private mutating func recallInstruments(beforeOrder targetOrder: Int, row targetRow: Int) {
+        for index in 0...targetOrder {
+            let pattern = program.patterns[program.orders[index].pattern]
+            let rowLimit = index == targetOrder ? targetRow : pattern.rowCount
+            for row in 0..<rowLimit {
+                for channel in 0..<SIDVoiceLayout.channelCount {
+                    let instrument = pattern.cell(row: row, channel: channel).instrument
+                    guard instrument != 0 else { continue }
+                    if channel == SIDVoiceLayout.sampleVoiceChannel {
+                        selectedSample = instrument
+                    } else {
+                        voices[channel].selectedInstrument = instrument
+                    }
+                }
+            }
+        }
     }
 
     private mutating func enter(order newOrder: Int, row newRow: Int) {

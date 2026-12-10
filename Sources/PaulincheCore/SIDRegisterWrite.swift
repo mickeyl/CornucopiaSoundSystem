@@ -51,6 +51,9 @@ public struct SIDCallTransport: Codable, Equatable, Sendable {
     public var rowTicks: Int = 0
     /// Completed runs through the arrangement before this call.
     public var pass: Int = 0
+    /// Loops of the host transport closed before this call; see
+    /// `SIDHostTransport`.
+    public var hostLoops: Int = 0
     /// Bit per chip voice that got a note in this call.
     public var triggeredVoices: UInt8 = 0
     /// Notes in this call that found no instrument to play.

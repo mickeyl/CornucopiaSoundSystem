@@ -148,6 +148,7 @@ public enum SIDProgramCompiler {
             }
 
             return SIDCompiledProgram.Instrument(
+                sourceInstrumentIndex: index,
                 attackDecay: UInt8(truncatingIfNeeded: (sid.adsr.attack << 4) | (sid.adsr.decay & 0x0f)),
                 sustainRelease: UInt8(truncatingIfNeeded: (sid.adsr.sustain << 4) | (sid.adsr.release & 0x0f)),
                 pulseWidth: UInt16(truncatingIfNeeded: sid.pulseWidth),

@@ -3,19 +3,7 @@ import PaulincheCore
 /// Renders a compiled SID program to mono samples through the same runtime
 /// the realtime path uses.
 public enum SIDOfflineRenderer {
-    public enum RenderError: Error, CustomStringConvertible {
-        case compilationFailed([SIDCompileIssue])
-        case chipUnavailable(sampleRate: Double)
-
-        public var description: String {
-            switch self {
-                case let .compilationFailed(issues):
-                    "the song does not compile for the SID target: " + issues.map { "\($0.kind)" }.joined(separator: "; ")
-                case let .chipUnavailable(sampleRate):
-                    "the chip emulation cannot run at \(sampleRate) Hz"
-            }
-        }
-    }
+    public typealias RenderError = SIDPlaybackError
 
     /// Renders one run through the arrangement of a SID song with reSIDfp.
     /// A song that never ends its arrangement is cut at `callLimit` calls.

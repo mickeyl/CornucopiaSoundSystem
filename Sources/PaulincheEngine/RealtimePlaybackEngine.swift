@@ -65,8 +65,24 @@ public final class RealtimePlaybackEngine: @unchecked Sendable {
     private let snapshotLock = NSLock()
     private let engineSetupLock = NSLock()
     private var sourceNode: AVAudioSourceNode?
-    private var activeRenderer: RealtimeSongRenderer?
-    /// Installed together with `activeRenderer`, then owned by the audio thread.
+    /// The renderer of the playing song. It is chosen once, when the song
+    /// starts, by the song's sound target.
+    private enum Backend {
+        case paula(RealtimeSongRenderer)
+        case sid(SIDSongRenderer<ResidfpChip>)
+
+        /// For work done once per render cycle or on the control side; the
+        /// per-sample loop runs on the concrete type.
+        var renderer: any RealtimeSongRendering {
+            switch self {
+                case let .paula(renderer): renderer
+                case let .sid(renderer): renderer
+            }
+        }
+    }
+
+    private var activeBackend: Backend?
+    /// Installed together with `activeBackend`, then owned by the audio thread.
     /// Once its finite sample span ends, rendering continues with the song in
     /// the same source-node callback and, if necessary, the same output buffer.
     private var activeCountIn: RealtimeCountInRenderer?
@@ -74,6 +90,13 @@ public final class RealtimePlaybackEngine: @unchecked Sendable {
     /// voices intact while the always-hot source node emits silence.
     private var paused = false
     private var pendingSong: PaulincheSong?
+    /// A SID song edit, already compiled: the audio thread only swaps it in.
+    private var pendingSIDProgram: SIDCompiledProgram?
+    /// The programs handed to the audio thread last. Holding them here means
+    /// the audio thread never drops the last reference to one, which would
+    /// free its tables inside a render cycle.
+    private var retainedSIDPrograms: [SIDCompiledProgram] = []
+    private static let retainedSIDProgramCount = 4
     private var pendingStereoSeparation: Double?
     private var pendingWavetableHeadroom: Double?
     private var pendingMasterGain: Double?
@@ -112,7 +135,7 @@ public final class RealtimePlaybackEngine: @unchecked Sendable {
 
     public var isPaused: Bool {
         controlLock.lock()
-        let value = paused && activeRenderer != nil
+        let value = paused && activeBackend != nil
         controlLock.unlock()
         return value
     }
@@ -126,6 +149,15 @@ public final class RealtimePlaybackEngine: @unchecked Sendable {
     /// spin-up cost. Call this once at app start to move that cost to launch.
     public func prewarm(startHost: Bool = true) {
         try? ensureEngineRunning(startHost: startHost)
+    }
+
+    /// Sets up what a song's sound target needs before its first note. The
+    /// first chip emulation of a model computes its filter tables, which
+    /// takes about a tenth of a second; every later one reuses them. Call it
+    /// off the main thread when a SID song is opened.
+    public func prewarm(for song: PaulincheSong) {
+        guard song.soundTarget == .commodoreSID else { return }
+        _ = ResidfpChip(model: song.sidSettings.chipModel, profile: .c64PAL, sampleRate: sampleRate)
     }
 
     public func play(
@@ -143,26 +175,38 @@ public final class RealtimePlaybackEngine: @unchecked Sendable {
     ) throws {
         stop()
 
-        // Only the Paula renderer exists so far. Feeding it a SID song would
-        // play its sample voice through Paula and its chip voices as silence.
-        guard song.soundTarget == .amigaOCS else {
-            throw RealtimePlaybackEngineError.unsupportedSoundTarget(song.soundTarget)
+        // Building a SID renderer compiles the song and sets up the chip
+        // emulation; both belong here, ahead of the audio thread.
+        let backend: Backend = switch song.soundTarget {
+            case .amigaOCS:
+                .paula(RealtimeSongRenderer(
+                    song: song,
+                    sampleRate: sampleRate,
+                    startOrder: startOrder,
+                    startRow: startRow,
+                    endOrderExclusive: endOrderExclusive,
+                    loopMode: loopMode,
+                    stereoSeparation: stereoSeparation,
+                    wavetableHeadroom: wavetableHeadroom,
+                    mutedChannels: mutedChannels,
+                    soloedChannels: soloedChannels
+                ))
+            case .commodoreSID:
+                .sid(try SIDSongRenderer(
+                    song: song,
+                    sampleRate: sampleRate,
+                    startOrder: startOrder,
+                    startRow: startRow,
+                    endOrderExclusive: endOrderExclusive,
+                    loopMode: loopMode,
+                    mutedChannels: mutedChannels,
+                    soloedChannels: soloedChannels
+                ))
         }
+        let renderer = backend.renderer
 
         setMasterGain(masterGain)
 
-        let renderer = RealtimeSongRenderer(
-            song: song,
-            sampleRate: sampleRate,
-            startOrder: startOrder,
-            startRow: startRow,
-            endOrderExclusive: endOrderExclusive,
-            loopMode: loopMode,
-            stereoSeparation: stereoSeparation,
-            wavetableHeadroom: wavetableHeadroom,
-            mutedChannels: mutedChannels,
-            soloedChannels: soloedChannels
-        )
         let countIn = countInBeats > 0
             ? RealtimeCountInRenderer(sampleRate: sampleRate, beatSeconds: MetronomeBeat.seconds(of: song), beats: countInBeats)
             : nil
@@ -173,7 +217,7 @@ public final class RealtimePlaybackEngine: @unchecked Sendable {
         controlLock.lock()
         renderer.isMetronomeEnabled = metronomeEnabled
         pendingMetronomeEnabled = nil
-        activeRenderer = renderer
+        activeBackend = backend
         activeCountIn = countIn
         controlLock.unlock()
     }
@@ -204,7 +248,21 @@ public final class RealtimePlaybackEngine: @unchecked Sendable {
 
     public func updateSong(_ song: PaulincheSong) {
         controlLock.lock()
-        pendingSong = song
+        let backend = activeBackend
+        if case .sid = backend {} else { pendingSong = song }
+        controlLock.unlock()
+
+        guard case let .sid(renderer) = backend else { return }
+        // An edit that does not compile keeps the last good program playing.
+        guard let program = SIDProgramCompiler.compile(song: song).program else { return }
+        controlLock.lock()
+        if case let .sid(current) = activeBackend, current === renderer {
+            pendingSIDProgram = program
+            retainedSIDPrograms.append(program)
+            if retainedSIDPrograms.count > Self.retainedSIDProgramCount {
+                retainedSIDPrograms.removeFirst()
+            }
+        }
         controlLock.unlock()
     }
 
@@ -230,10 +288,12 @@ public final class RealtimePlaybackEngine: @unchecked Sendable {
 
     public func stop() {
         controlLock.lock()
-        activeRenderer = nil
+        activeBackend = nil
         activeCountIn = nil
         paused = false
         pendingSong = nil
+        pendingSIDProgram = nil
+        retainedSIDPrograms = []
         pendingStereoSeparation = nil
         pendingWavetableHeadroom = nil
         pendingMasterGain = nil
@@ -260,7 +320,7 @@ public final class RealtimePlaybackEngine: @unchecked Sendable {
         guard !currentSnapshot().isFinished else { return false }
 
         controlLock.lock()
-        guard activeRenderer != nil else {
+        guard activeBackend != nil else {
             controlLock.unlock()
             return false
         }
@@ -279,7 +339,7 @@ public final class RealtimePlaybackEngine: @unchecked Sendable {
     @discardableResult
     public func resume() throws -> Bool {
         controlLock.lock()
-        let canResume = paused && activeRenderer != nil
+        let canResume = paused && activeBackend != nil
         controlLock.unlock()
         guard canResume else { return false }
 
@@ -332,58 +392,12 @@ public final class RealtimePlaybackEngine: @unchecked Sendable {
                 guard let self, let renderState = self.renderStateForRenderCycle() else {
                     return Self.renderSilence(into: audioBufferList)
                 }
-                let renderer = renderState.renderer
-                let countIn = renderState.countIn
-                let buffers = UnsafeMutableAudioBufferListPointer(audioBufferList)
-                let gain = Float(self.activeMasterGain)
-                let capturesWaveform = self.waveformCapture.beginCapture()
-                defer {
-                    if capturesWaveform {
-                        self.waveformCapture.endCapture()
-                    }
+                switch renderState.backend {
+                    case let .paula(renderer):
+                        self.render(renderer, countIn: renderState.countIn, frameCount: Int(frameCount), into: audioBufferList)
+                    case let .sid(renderer):
+                        self.render(renderer, countIn: renderState.countIn, frameCount: Int(frameCount), into: audioBufferList)
                 }
-                let leftBuffer = buffers.count >= 2 ? buffers[0].mData?.assumingMemoryBound(to: Float.self) : nil
-                let rightBuffer = buffers.count >= 2 ? buffers[1].mData?.assumingMemoryBound(to: Float.self) : nil
-                let interleavedBuffer = buffers.count < 2 ? buffers.first?.mData?.assumingMemoryBound(to: Float.self) : nil
-                let interleavedChannels = buffers.first.map { max(1, Int($0.mNumberChannels)) } ?? 1
-                renderer.beginMeteringInterval()
-                for frame in 0..<Int(frameCount) {
-                    var left: Float
-                    var right: Float
-                    var rendersSong = false
-                    if let click = countIn?.nextSample() {
-                        left = click
-                        right = click
-                    } else {
-                        rendersSong = true
-                        let sample = renderer.renderStereoOne()
-                        left = Self.softClip(sample.left * gain)
-                        right = Self.softClip(sample.right * gain)
-                    }
-                    if capturesWaveform {
-                        self.waveformCapture.write(left: left, right: right)
-                    }
-                    if rendersSong {
-                        let click = renderer.nextMetronomeSample()
-                        left = max(-1, min(1, left + click))
-                        right = max(-1, min(1, right + click))
-                    }
-                    if buffers.count >= 2 {
-                        leftBuffer?[frame] = left
-                        rightBuffer?[frame] = right
-                    } else if let output = interleavedBuffer {
-                        let baseIndex = frame * interleavedChannels
-                        output[baseIndex] = left
-                        if interleavedChannels > 1 {
-                            output[baseIndex + 1] = right
-                        }
-                    }
-                }
-                self.publishSnapshot(
-                    from: renderer,
-                    blocking: false,
-                    isCountingIn: countIn?.isActive == true
-                )
                 return noErr
             }
             sourceNode = node
@@ -395,19 +409,80 @@ public final class RealtimePlaybackEngine: @unchecked Sendable {
         }
     }
 
+    /// One render cycle on the audio thread. Generic so that each backend gets
+    /// its own copy with the renderer's calls bound statically.
+    private func render<Renderer: RealtimeSongRendering>(
+        _ renderer: Renderer,
+        countIn: RealtimeCountInRenderer?,
+        frameCount: Int,
+        into audioBufferList: UnsafeMutablePointer<AudioBufferList>
+    ) {
+        let buffers = UnsafeMutableAudioBufferListPointer(audioBufferList)
+        let gain = Float(self.activeMasterGain)
+        let capturesWaveform = self.waveformCapture.beginCapture()
+        defer {
+            if capturesWaveform {
+                self.waveformCapture.endCapture()
+            }
+        }
+        let leftBuffer = buffers.count >= 2 ? buffers[0].mData?.assumingMemoryBound(to: Float.self) : nil
+        let rightBuffer = buffers.count >= 2 ? buffers[1].mData?.assumingMemoryBound(to: Float.self) : nil
+        let interleavedBuffer = buffers.count < 2 ? buffers.first?.mData?.assumingMemoryBound(to: Float.self) : nil
+        let interleavedChannels = buffers.first.map { max(1, Int($0.mNumberChannels)) } ?? 1
+        renderer.beginMeteringInterval()
+        for frame in 0..<frameCount {
+            var left: Float
+            var right: Float
+            var rendersSong = false
+            if let click = countIn?.nextSample() {
+                left = click
+                right = click
+            } else {
+                rendersSong = true
+                let sample = renderer.renderStereoOne()
+                left = Self.softClip(sample.left * gain)
+                right = Self.softClip(sample.right * gain)
+            }
+            if capturesWaveform {
+                self.waveformCapture.write(left: left, right: right)
+            }
+            if rendersSong {
+                let click = renderer.nextMetronomeSample()
+                left = max(-1, min(1, left + click))
+                right = max(-1, min(1, right + click))
+            }
+            if buffers.count >= 2 {
+                leftBuffer?[frame] = left
+                rightBuffer?[frame] = right
+            } else if let output = interleavedBuffer {
+                let baseIndex = frame * interleavedChannels
+                output[baseIndex] = left
+                if interleavedChannels > 1 {
+                    output[baseIndex + 1] = right
+                }
+            }
+        }
+        self.publishSnapshot(
+            from: renderer,
+            blocking: false,
+            isCountingIn: countIn?.isActive == true
+        )
+    }
+
     /// Runs on the audio render thread. Falls back to a silent cycle instead of
     /// blocking when the control lock is contended.
     private struct RenderState {
-        var renderer: RealtimeSongRenderer
+        var backend: Backend
         var countIn: RealtimeCountInRenderer?
     }
 
     private func renderStateForRenderCycle() -> RenderState? {
         guard controlLock.try() else { return nil }
-        let renderer = activeRenderer
+        let backend = activeBackend
         let countIn = activeCountIn
         let isPaused = paused
         let song = pendingSong
+        let sidProgram = pendingSIDProgram
         let stereoSeparation = pendingStereoSeparation
         let wavetableHeadroom = pendingWavetableHeadroom
         let masterGain = pendingMasterGain
@@ -416,6 +491,7 @@ public final class RealtimePlaybackEngine: @unchecked Sendable {
         let metronome = pendingMetronomeEnabled
         let playbackRange = pendingPlaybackRange
         pendingSong = nil
+        pendingSIDProgram = nil
         pendingStereoSeparation = nil
         pendingWavetableHeadroom = nil
         pendingMasterGain = nil
@@ -425,9 +501,14 @@ public final class RealtimePlaybackEngine: @unchecked Sendable {
         pendingPlaybackRange = nil
         controlLock.unlock()
 
-        guard let renderer else { return nil }
-        if let song {
-            renderer.updateSong(song)
+        guard let backend else { return nil }
+        let renderer = backend.renderer
+        switch backend {
+            case let .paula(paula):
+                // A song of another target has no meaning to these voices.
+                if let song, song.soundTarget == .amigaOCS { paula.updateSong(song) }
+            case let .sid(sid):
+                if let sidProgram { sid.updateProgram(sidProgram) }
         }
         if let stereoSeparation {
             renderer.setStereoSeparation(stereoSeparation)
@@ -454,7 +535,7 @@ public final class RealtimePlaybackEngine: @unchecked Sendable {
         if let playbackRange {
             renderer.setPlaybackRange(startOrder: playbackRange.startOrder, endOrderExclusive: playbackRange.endOrderExclusive)
         }
-        return isPaused ? nil : RenderState(renderer: renderer, countIn: countIn)
+        return isPaused ? nil : RenderState(backend: backend, countIn: countIn)
     }
 
     private static func renderSilence(into audioBufferList: UnsafeMutablePointer<AudioBufferList>) -> OSStatus {
@@ -467,7 +548,7 @@ public final class RealtimePlaybackEngine: @unchecked Sendable {
     }
 
     private func publishSnapshot(
-        from renderer: RealtimeSongRenderer,
+        from renderer: some RealtimeSongRendering,
         blocking: Bool,
         isCountingIn: Bool = false
     ) {
