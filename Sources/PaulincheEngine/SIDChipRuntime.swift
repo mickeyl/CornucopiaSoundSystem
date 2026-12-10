@@ -81,6 +81,11 @@ public struct SIDChipRuntime<Chip: SIDChipEmulation> {
 
     /// Continues the song on an edited program. The program must come
     /// compiled; this runs on the audio thread.
+    /// See `SIDPlayerKernel.playHostCell(_:onVoice:)`.
+    public mutating func playHostCell(_ cell: SIDCompiledProgram.Cell, onVoice index: Int) {
+        kernel.playHostCell(cell, onVoice: index)
+    }
+
     public mutating func replaceProgram(_ program: SIDCompiledProgram) {
         kernel.replaceProgram(program)
     }

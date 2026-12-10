@@ -572,6 +572,7 @@ final class PaulincheAppModel {
             playbackEngine.setMasterGain(clampedValue)
             patternGatePreviewEngine.setMasterGain(clampedValue)
             auditionEngine.setMasterGain(clampedValue)
+            sidAuditionEngine.setMasterGain(clampedValue)
             performancePadAuditionEngine.setMasterGain(clampedValue)
             instrumentPreviewEngine.setMasterGain(clampedValue)
             instrumentLibraryPreviewEngine.setMasterGain(clampedValue)
@@ -704,6 +705,7 @@ final class PaulincheAppModel {
     /// KEY MODE remain genuinely independent, including while both are held.
     private let performancePadAuditionEngine: InstrumentAuditionEngine
     private let auditionEngine: InstrumentAuditionEngine
+    private let sidAuditionEngine: SIDAuditionEngine
     private let instrumentPreviewEngine: InstrumentAuditionEngine
     private let instrumentLibraryPreviewEngine: InstrumentAuditionEngine
     private var controlSurface: PaulincheControlSurfacePort?
@@ -798,6 +800,7 @@ final class PaulincheAppModel {
         self.patternGatePreviewEngine = RealtimePlaybackEngine(host: audioHost)
         self.performancePadAuditionEngine = InstrumentAuditionEngine(host: audioHost)
         self.auditionEngine = InstrumentAuditionEngine(host: audioHost)
+        self.sidAuditionEngine = SIDAuditionEngine(host: audioHost)
         self.instrumentPreviewEngine = InstrumentAuditionEngine(host: audioHost)
         self.instrumentLibraryPreviewEngine = InstrumentAuditionEngine(host: audioHost)
         self.stateSong = state.song
@@ -912,6 +915,7 @@ final class PaulincheAppModel {
         refreshMenuProjection()
 
         auditionEngine.setMasterGain(masterGainStorage)
+        sidAuditionEngine.setMasterGain(masterGainStorage)
         instrumentPreviewEngine.setMasterGain(masterGainStorage)
         instrumentLibraryPreviewEngine.setMasterGain(masterGainStorage)
         performancePadAuditionEngine.setMasterGain(masterGainStorage)
@@ -933,6 +937,7 @@ final class PaulincheAppModel {
         let auditionEngine = auditionEngine
         let instrumentPreviewEngine = instrumentPreviewEngine
         let instrumentLibraryPreviewEngine = instrumentLibraryPreviewEngine
+        let sidAuditionEngine = sidAuditionEngine
         Task.detached(priority: .utility) {
             playbackEngine.prewarm(startHost: false)
             patternGatePreviewEngine.prewarm(startHost: false)
@@ -940,6 +945,7 @@ final class PaulincheAppModel {
             auditionEngine.prewarm(startHost: false)
             instrumentPreviewEngine.prewarm(startHost: false)
             instrumentLibraryPreviewEngine.prewarm(startHost: true)
+            sidAuditionEngine.prewarm()
         }
     }
 
@@ -4274,6 +4280,7 @@ final class PaulincheAppModel {
 
         patternAuditionNoteOffTasks[note.midiNote]?.cancel()
         let resolvedInstrument = beatSyncResolved(instrument)
+        sidAuditionNoteOn(note, instrument: resolvedInstrument)
         if let trackerVolume {
             try? auditionEngine.noteOn(
                 note,
@@ -4294,6 +4301,7 @@ final class PaulincheAppModel {
         patternAuditionNoteOffTasks[note.midiNote] = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(timing.auditionDurationMilliseconds))
             self?.auditionEngine.noteOff(note)
+            self?.sidAuditionNoteOff(note)
             self?.patternAuditionNoteOffTasks[note.midiNote] = nil
         }
     }
@@ -4307,6 +4315,7 @@ final class PaulincheAppModel {
         // reset() keeps the engine hot so the next pad strike or step audition
         // after a transport stop does not pay the AVAudioEngine spin-up cost.
         auditionEngine.reset()
+        sidAuditionEngine.reset()
         performancePadAuditionEngine.reset()
     }
 
@@ -4338,6 +4347,10 @@ final class PaulincheAppModel {
     /// — every effect, the groove phase, and the instrument memory of the
     /// rows before it — and play the buffer as a one-shot audition voice.
     private func auditionRenderedRow(row: Int, soloChannel: Int?) {
+        guard state.song.soundTarget != .commodoreSID else {
+            auditionSIDRow(row: row, soloChannel: soloChannel)
+            return
+        }
         let buffer = PatternRowPreviewRenderer.render(
             song: state.song,
             order: state.cursor.order,
@@ -4368,6 +4381,37 @@ final class PaulincheAppModel {
             self?.auditionEngine.noteOff(note, voiceID: .patternRowPreview)
             self?.rowPreviewNoteOffTask = nil
         }
+    }
+
+    /// A SID row has no rendered buffer to play. Its notes go to the chip
+    /// audition instead, one audition voice per chip voice of the row.
+    private func auditionSIDRow(row: Int, soloChannel: Int?) {
+        guard let patternIndex = currentPatternIndex else { return }
+        let channels = soloChannel.map { [$0] } ?? Array(0..<SIDVoiceLayout.chipVoiceCount)
+        for channel in channels {
+            guard let target = patternAuditionTarget(patternIndex: patternIndex, row: row, channel: channel) else {
+                continue
+            }
+            auditionPatternNote(target)
+        }
+    }
+
+    /// SID instruments sound through the chip audition. The Paula audition
+    /// engine ignores them, so call sites hand a note to both.
+    private func sidAuditionNoteOn(_ note: Note, instrument: Instrument?, voiceID: AuditionVoiceID? = nil) {
+        guard case let .sid(sid)? = instrument,
+              let index = state.song.instruments.firstIndex(where: { $0.id == sid.id })
+        else { return }
+        sidAuditionEngine.updateSong(state.song)
+        sidAuditionEngine.noteOn(
+            midiNote: note.midiNote,
+            instrumentIndex: index,
+            noteID: voiceID?.rawValue ?? note.midiNote
+        )
+    }
+
+    private func sidAuditionNoteOff(_ note: Note, voiceID: AuditionVoiceID? = nil) {
+        sidAuditionEngine.noteOff(noteID: voiceID?.rawValue ?? note.midiNote)
     }
 
     private struct PatternAuditionTarget {
@@ -4787,6 +4831,7 @@ final class PaulincheAppModel {
         // editor closes lives in the preview engine, whose noteOff routing
         // just went away with the editor.
         stopInstrumentPreview()
+        sidAuditionEngine.reset()
         refreshProjection()
     }
 
@@ -4865,6 +4910,7 @@ final class PaulincheAppModel {
         }
         state.song.sidSettings = settings
         refreshRealtimeSongIfPlaying()
+        sidAuditionEngine.updateSong(state.song)
         noteProjectionChanged()
     }
 
@@ -4886,6 +4932,8 @@ final class PaulincheAppModel {
         }
         state.song.instruments[index] = .sid(instrument)
         refreshRealtimeSongIfPlaying()
+        // A held audition note follows the edit.
+        sidAuditionEngine.updateSong(state.song)
         noteProjectionChanged()
     }
 
@@ -6812,6 +6860,7 @@ final class PaulincheAppModel {
         )
 
         stopInstrumentShortcutAudition()
+        sidAuditionNoteOn(note, instrument: instrument, voiceID: .instrumentShortcut)
         do {
             try auditionEngine.noteOn(
                 note,
@@ -6836,6 +6885,7 @@ final class PaulincheAppModel {
                   self.instrumentShortcutAuditionNote == note
             else { return }
             self.auditionEngine.noteOff(note, voiceID: .instrumentShortcut)
+            self.sidAuditionNoteOff(note, voiceID: .instrumentShortcut)
             self.instrumentShortcutAuditionNote = nil
             self.instrumentShortcutAuditionTask = nil
         }
@@ -6846,6 +6896,7 @@ final class PaulincheAppModel {
         instrumentShortcutAuditionTask = nil
         if let note = instrumentShortcutAuditionNote {
             auditionEngine.noteOff(note, voiceID: .instrumentShortcut)
+            sidAuditionNoteOff(note, voiceID: .instrumentShortcut)
         }
         instrumentShortcutAuditionNote = nil
     }
@@ -6976,6 +7027,7 @@ final class PaulincheAppModel {
                     return true
                 case let .noteOff(note):
                     auditionEngine.noteOff(note)
+                    sidAuditionNoteOff(note)
                     return true
                 case .button, .performancePad, .mainEncoder, .encoder, .encoderTouch, .encoderDoubleTouch, .strip, .midiExpression:
                     return false
@@ -7001,6 +7053,7 @@ final class PaulincheAppModel {
                 return true
             case let .noteOff(note):
                 auditionEngine.noteOff(note)
+                sidAuditionNoteOff(note)
                 MIDIRecordingBridge.handle(
                     .noteOff(channel: 0, note: note, velocity: 0),
                     state: &state,
@@ -7046,6 +7099,7 @@ final class PaulincheAppModel {
 
     private func auditionRecordingMIDIEvent(note: Note, velocity: UInt8) {
         syncAuditionArpeggioClock()
+        sidAuditionNoteOn(note, instrument: recordingContextInstrument())
         do {
             try auditionEngine.noteOn(note, velocity: velocity, instrument: beatSyncResolved(recordingContextInstrument()))
         } catch {
@@ -7095,6 +7149,7 @@ final class PaulincheAppModel {
         switch event {
             case let .noteOn(note, velocity):
                 syncAuditionArpeggioClock()
+                sidAuditionNoteOn(note, instrument: selectedSongInstrument())
                 do {
                     try auditionEngine.noteOn(note, velocity: velocity, instrument: beatSyncResolved(selectedSongInstrument()))
                 } catch {
@@ -7102,6 +7157,7 @@ final class PaulincheAppModel {
                 }
             case let .noteOff(note):
                 auditionEngine.noteOff(note)
+                sidAuditionNoteOff(note)
             case .button, .performancePad, .mainEncoder, .encoder, .encoderTouch, .encoderDoubleTouch, .strip, .midiExpression:
                 break
         }
@@ -7126,6 +7182,7 @@ final class PaulincheAppModel {
                 // audition engine; without forwarding, its release never
                 // arrives there and the voice rings forever.
                 auditionEngine.noteOff(note)
+                sidAuditionNoteOff(note)
                 return true
             case let .encoder(index: encoderIndex, delta):
                 return !handleInstrumentEditorEncoder(index: encoderIndex, delta: delta, instrumentIndex: index)
@@ -7198,6 +7255,12 @@ final class PaulincheAppModel {
     private func auditionInstrumentEditorNoteOn(_ note: Note, velocity: UInt8, at index: Int) {
         guard state.song.instruments.indices.contains(index) else { return }
         let instrument = state.song.instruments[index]
+        // The preview engine and its playhead belong to the sample and
+        // wavetable editors; a SID instrument plays on the chip audition.
+        if case .sid = instrument {
+            sidAuditionNoteOn(note, instrument: instrument)
+            return
+        }
         do {
             instrumentPreviewStopTask?.cancel()
             instrumentPreviewStopTask = nil
@@ -9074,8 +9137,10 @@ final class PaulincheAppModel {
     private func prewarmSoundTarget(of song: PaulincheSong) {
         guard song.soundTarget == .commodoreSID else { return }
         let playbackEngine = playbackEngine
+        let sidAuditionEngine = sidAuditionEngine
         Task.detached(priority: .userInitiated) {
             playbackEngine.prewarm(for: song)
+            sidAuditionEngine.updateSong(song)
         }
     }
 
@@ -9483,6 +9548,7 @@ final class PaulincheAppModel {
         let sources = [
             playbackEngine.consumeWaveformSnapshot(frameCount: frameCount),
             auditionEngine.consumeWaveformSnapshot(frameCount: frameCount),
+            sidAuditionEngine.consumeWaveformSnapshot(frameCount: frameCount),
             performancePadAuditionEngine.consumeWaveformSnapshot(frameCount: frameCount),
             instrumentPreviewEngine.consumeWaveformSnapshot(frameCount: frameCount),
             instrumentLibraryPreviewEngine.consumeWaveformSnapshot(frameCount: frameCount),

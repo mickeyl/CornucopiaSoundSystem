@@ -52,6 +52,10 @@ public struct SIDPlayerKernel: Sendable {
     /// range.
     private var hostLoops = 0
 
+    /// Host-only notes from outside the pattern data, as an audition plays
+    /// them. The exported player has no counterpart.
+    private var hostCells = [SIDCompiledProgram.Cell?](repeating: nil, count: SIDVoiceLayout.chipVoiceCount)
+
     /// May change while the song plays. A position outside a new range
     /// resolves the next time the song leaves its order.
     public var hostTransport: SIDHostTransport
@@ -83,6 +87,21 @@ public struct SIDPlayerKernel: Sendable {
         )
     }
 
+    /// Plays `cell` on a chip voice at the next player call, as if the row
+    /// under the play head had held it. A release that arrives before its
+    /// note has played joins that note instead of replacing it, so a key
+    /// tapped within one call still sounds.
+    public mutating func playHostCell(_ cell: SIDCompiledProgram.Cell, onVoice index: Int) {
+        guard hostCells.indices.contains(index), Int(cell.instrument) <= program.instruments.count else { return }
+        guard cell.note == SIDCompiledProgram.Cell.noNote, var pending = hostCells[index] else {
+            hostCells[index] = cell
+            return
+        }
+        pending.effect = cell.effect
+        pending.argument = cell.argument
+        hostCells[index] = pending
+    }
+
     /// Swaps the program under the running song after a live edit. Position
     /// and sounding notes carry over where the new tables still hold them.
     public mutating func replaceProgram(_ newProgram: SIDCompiledProgram) {
@@ -97,6 +116,9 @@ public struct SIDPlayerKernel: Sendable {
         for index in voices.indices {
             if Int(voices[index].selectedInstrument) > program.instruments.count {
                 voices[index].selectedInstrument = 0
+            }
+            if let cell = hostCells[index], Int(cell.instrument) > program.instruments.count {
+                hostCells[index] = nil
             }
             guard voices[index].isSounding else { continue }
             guard Int(voices[index].instrument) <= program.instruments.count else {
@@ -125,6 +147,11 @@ public struct SIDPlayerKernel: Sendable {
         if tick == 0 {
             decodeRow(of: pattern, into: &output, filterClaimedNow: &filterClaimedNow)
             rowTicks = program.groove.isEmpty ? speed : Int(program.groove[rowStreamIndex % program.groove.count])
+        }
+        for index in hostCells.indices {
+            guard let cell = hostCells[index] else { continue }
+            hostCells[index] = nil
+            decodeChipCell(cell, voice: index, into: &output, filterClaimedNow: &filterClaimedNow)
         }
         output.transport.order = order
         output.transport.pattern = program.orders[order].pattern
