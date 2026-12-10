@@ -261,7 +261,7 @@ Channel 3 of a SID song plays sample instruments. It is specified now so that no
 
 ### Contract shape
 
-- The kernel does not emit sample values as register writes. A player call carries at most one `SIDSampleCommand` in its transport metadata: start (sample index, timer latch) or stop. The sample stream itself is a deterministic function of that command: one value every `latch + 1` cycles from the trigger point.
+- The kernel does not emit sample values as register writes. A player call carries at most one `SIDSampleCommand` in its transport metadata: start (sample index, note; the timer latch follows from the note through the generated table) or stop. The sample stream itself is a deterministic function of that command: one value every `latch + 1` cycles from the trigger point.
 - Parity compares two things separately: the ordered player writes with all sample-stream `$D418` writes removed, and the sample stream as a sequence of values plus its period.
 - Supported on channel 3 in v1: note trigger, instrument selection, note off and `ECx` note cut. Every other effect on channel 3 is a hard error.
 - A cell on channels 0 to 2 that references a sample instrument, and a cell on channel 3 that references a SID instrument, are rejected by the editing commands and are Target Lab errors.
@@ -570,6 +570,34 @@ Exit criteria:
 - Produces explicit unsupported-feature errors rather than silent drops.
 - No audio integration is required yet.
 
+#### Phase 3 outcomes (2026-12-10)
+
+Files, all in `PaulincheCore`: `SIDTargetProfile`, `SIDFrequencyTable`, `SIDCompiledProgram`, `SIDProgramCompiler` with `SIDCompileIssue`, `SIDRegisterWrite` (registers, write, call buffer, transport), `SIDPlayerKernel`, `SIDPlaybackReference`. Tests: `SIDFrequencyTableTests`, `SIDProgramCompilerTests`, `SIDPlayerKernelTests`.
+
+**Pitch (question 2).** Pitch is an integer count of 1/256 semitones above MIDI note 0. `SIDFrequencyTable` holds 192 entries: the octave MIDI 84 to 95 at 1/16 semitone, generated from the profile clock. Conversion takes `pitch >> 4`, splits it into octave and entry, and shifts the entry: right with round-to-nearest below the reference octave, left by one above it. No multiplication, no floating point, the same numbers on both sides. Pitches clamp to `0...maximumPitch`; on PAL the highest note is MIDI 106. Composition order in v0: tracker note, then the step's relative offset or absolute note, then vibrato, then clamp. Slides and arpeggio add their terms in the documented order when they arrive.
+
+**Vibrato, pulse sweep, filter sweep.** All three are additions and comparisons only. Vibrato: after `delayCalls`, add or subtract `step` per call; the first leg lasts `halfPeriodCalls / 2` calls, every later leg `halfPeriodCalls`. Pulse sweep: move by `speed` per call, clamp at the bound reached and reverse. Filter sweep: move by `speed` toward `target`, clamp there. A program does not advance in the call that triggers its note.
+
+**Write order (question 3), frozen as player ABI v0.**
+
+1. Trigger preamble, only for voices that got a note in this call, in voice order. With `short300`: attack/decay = 0, sustain/release = 0, control = `$08`. With `off`: control = the first step's value without the gate.
+2. With `short300` and at least one triggered voice: the 300-cycle gap, carried as `delayCyclesBefore` on the next write.
+3. Canonical group, written on every call: per voice frequency low, frequency high, pulse low, pulse high, attack/decay, sustain/release, control; then `$15`, `$16`, `$17`, `$18`. A voice that never played writes zeros.
+
+That is 25 writes on a plain call and at most 34. The position in the list is the order; there is no separate substep field.
+
+**Row and order flow (question 5).** A row lasts `speed` calls, or the groove step of its position in the row stream. `Fxx` below `$20` takes effect on its own row; the groove overrides it while present. `OrderEntry.repeatCount` is honoured: only a pattern that ends on its own is repeated, `Bxx` and `Dxx` leave the slot. `Bxx` targets must exist (compile error otherwise); `Dxx` is decoded from decimal digits at compile time and clamped to the target pattern at run time. After the last order the song wraps to order 0. The transport counts passes: running off the end and a `Bxx` to the current or an earlier order each close one. `traceOnePass` ends there.
+
+**Instrument memory.** The instrument column selects the instrument of the next note. The sounding note keeps the instrument it was triggered with. A note on a voice without a selected instrument is counted in `droppedTriggers`, not played.
+
+**Filter ownership** as specified above, with one addition: a note that retriggers the owning voice with an instrument without a filter program ends the ownership.
+
+**Supported effects in v0:** `Fxx` (1 to 31), `Bxx`, `Dxx`, `I00` note off. Every other command, the volume column, `Fxx` at or above `$20` and `F00` are compile errors with pattern, row and channel.
+
+**Sample voice.** Channel 3 compiles; a note yields `SIDSampleCommand.start(sample, midiNote)` and a note off `.stop` in the call's transport. The timer latch follows from the note through the Phase 8 table. The compiler reports the "not rendered yet" warning and the 8580 warning.
+
+**Not yet covered:** the kernel copies an instrument record per voice per call, which retains its step array. That is free of allocation but not of reference counting; Phase 5 measures it and flattens the step storage if the audio thread shows it.
+
 ### Phase 4 — minimal original 6510 player and early parity harness
 
 This phase intentionally comes before host/UI scale-out.
@@ -734,11 +762,11 @@ Follow `AGENTS.md`; do not run broad checks for documentation-only edits.
 These are deliberately spike-owned rather than solved on paper:
 
 1. Exact zero-page and memory layout for the 6510 player — owner: Phase 0/4.
-2. Exact fixed-point representation for pitch slides and vibrato — owner: Phase 3 before implementing those effects.
-3. Exact canonical write ordering within each voice group — owner: Phase 3/4; freeze before fixtures multiply.
+2. ~~Exact fixed-point representation for pitch slides and vibrato~~ — resolved for pitch and vibrato, see "Phase 3 outcomes". Slides take the same 1/256-semitone domain; their per-call rates are defined with the effects in Phase 8.
+3. ~~Exact canonical write ordering within each voice group~~ — frozen as player ABI v0, see "Phase 3 outcomes".
 7. Sample voice: base sample rate and its upper limit, the exact tolerance of the hard-restart gap under an active NMI, and whether the handler needs a stable-timing variant — owner: Phase 8, before the driver is written.
 4. Whether explicit per-step filter tables replace or augment the initial linear sweep — owner: after Phase 4, before factory content.
-5. Whether `OrderEntry.repeatCount` is supported in the first SID export or initially rejected — decide in Phase 3; do not copy the OCS gap accidentally.
+5. ~~Whether `OrderEntry.repeatCount` is supported in the first SID export~~ — supported, see "Phase 3 outcomes".
 6. Exact public license outcome if the owner chooses GPL-2.0-or-later rather than the recommended GPL-3.0-or-later — owner: Phase 0 licensing commit.
 
 Resolve each in the owning phase and write the decision back into this file before scaling implementation.
