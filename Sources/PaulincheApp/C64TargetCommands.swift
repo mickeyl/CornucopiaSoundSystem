@@ -17,5 +17,9 @@ struct C64TargetCommands: View {
         Button(SIDStrings.text("Export and Play in C64 Emulator…")) {
             model.exportC64TestProjectWithPanel(opensEmulator: true)
         }
+
+        Button(SIDStrings.text("Export SID File…")) {
+            model.exportSIDFileWithPanel()
+        }
     }
 }

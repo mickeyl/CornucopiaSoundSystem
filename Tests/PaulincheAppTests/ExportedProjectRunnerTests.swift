@@ -46,6 +46,23 @@ final class ExportedProjectRunnerTests: XCTestCase {
         XCTAssertEqual(failures, 0)
     }
 
+    func testARunThatEndsWellSaysSo() async throws {
+        let url = try project(makefile: "sid:\n\t@touch built\n")
+        let runner = ExportedProjectRunner()
+        let finished = expectation(description: "success reported")
+        var failures = 0
+
+        try runner.run(target: "sid", in: url) {
+            finished.fulfill()
+        } onFailure: { _ in
+            failures += 1
+        }
+        await fulfillment(of: [finished], timeout: 10)
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.appendingPathComponent("built").path))
+        XCTAssertEqual(failures, 0)
+    }
+
     func testAProjectWithoutMakefileIsRefused() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("paulinche-runner-missing")
         XCTAssertThrowsError(try ExportedProjectRunner().run(target: "run", in: url) { _ in })

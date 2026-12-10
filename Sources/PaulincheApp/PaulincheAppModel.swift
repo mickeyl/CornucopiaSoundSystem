@@ -744,6 +744,9 @@ final class PaulincheAppModel {
     @ObservationIgnored private var continuousWavetableParameterEditTask: Task<Void, Never>?
     @ObservationIgnored private var continuousSIDSettingsEditTask: Task<Void, Never>?
     @ObservationIgnored let exportedProjectRunner = ExportedProjectRunner()
+    /// Builds `.sid` files; apart from the runner above so that a build does
+    /// not end the emulator a song is playing in.
+    @ObservationIgnored let sidFileBuildRunner = ExportedProjectRunner()
     private var patternWaveformLaneRefreshTick = 0
     /// FIXED VEL: incoming keybed notes are forced to full velocity before any
     /// recording/audition path sees them. Input policy, deliberately client-side.

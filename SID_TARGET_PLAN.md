@@ -1,7 +1,7 @@
 # SID Target Implementation Plan
 
 **Date:** 2026-12-09, revised 2026-12-10  
-**Status:** Implementation contract. Phases 0 to 7 are done; the license is decided (GPL from version 2.0 on). Phase 8 is in progress: the export plays in VICE from the app, the contract v1 effects are in, four demo songs are bundled, the C64 target check estimates call cost and memory, the sample voice plays on host and target, a factory library of 50 chip instruments is in and patterns are stored packed. Phase 8 is complete but for the listening checks only the owner can make; Phases 9 and 10 are optional and not started. See the dated "Phase N outcomes" sections.  
+**Status:** Implementation contract. Phases 0 to 7 are done; the license is decided (GPL from version 2.0 on). Phase 8 is in progress: the export plays in VICE from the app, the contract v1 effects are in, four demo songs are bundled, the C64 target check estimates call cost and memory, the sample voice plays on host and target, a factory library of 50 chip instruments is in and patterns are stored packed. Phase 8 is complete but for the listening checks only the owner can make. Phase 9 is done: a song exports as a `.sid` file. Phase 10 is optional and not started. See the dated "Phase N outcomes" sections.  
 **Audience:** A fresh implementation context. Read this file together with `AGENTS.md` before editing.
 
 ## Mission
@@ -872,6 +872,18 @@ Deliverables:
 - Validation in a SID player/emulator.
 
 Only start this after `.prg` parity exists. PSID packaging without a proven player is not progress.
+
+#### Phase 9 outcomes (2026-12-10)
+
+**The file.** `make sid` in an exported project builds `build/song.sid`: the 124-byte version 2 header (`SIDFileHeader`, written by the host as `sid-header.bin`) in front of the C64 image, which `sidfile.asm` (MIT) assembles as a program file, load address and all. One song, frame speed, PAL, the song's chip model; title from the song, cut to 32 Latin-1 characters; author and release are `<?>` until the song model has such fields.
+
+**Two kinds.** A song without samples is a PSID: init at `$1000`, play at `$1003`, nothing but the proven player image. A song with samples is an RSID, because its timer interrupt needs the real machine: the image starts at `$0FA0` with an init that switches the KERNAL out, points the NMI vector at `$FFFA` to the player, takes the frame from a raster interrupt on line `$FB` (the line of `standalone.asm`, clear of badlines) and returns. `SIDTestProjectExporter.sidFileInitAddress` is the one place that address is defined; the Makefile hands it to the assembler.
+
+**Validation.** `make check-sid` plays the file in `vsid` with VICE's register dump and compares the writes with the reference trace, up to 400 player calls: all registers in order for a PSID; all but the volume register for an RSID, where the sample voice owns it and its writes are counted. All eight fixtures, the four demo songs and the factory tour pass (ten PSID, three RSID). Pulse Runner and Digi Break were also rendered with `sidplayfp` (libsidplayfp), the other engine players are built on: both sound, Digi Break from its first bar of sampled drums on.
+
+**Reach.** Target menu "Export SID File…" (builds in the caches through a second `ExportedProjectRunner`, so a playing emulator is left alone, then writes the file where the save panel says) and `make sid-file PROJECT=… [OUTPUT=…]`, which also runs the check. Both need 64tass, as playing in VICE does.
+
+Not done: author and release fields in the song, a start page for players that relocate their driver (the header leaves it open, which the format allows), NTSC, and more than one song per file.
 
 ### Phase 10 — HVSC Trace Lab, explicitly optional
 

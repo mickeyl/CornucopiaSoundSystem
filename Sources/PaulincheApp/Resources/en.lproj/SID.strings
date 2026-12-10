@@ -173,3 +173,7 @@
 "Chords" = "Chords";
 "Drums" = "Drums";
 "Effects" = "Effects";
+"Export SID File" = "Export SID File";
+"Export SID File…" = "Export SID File…";
+"Building %@" = "Building %@";
+"SID file build failed (exit %lld): %@" = "SID file build failed (exit %lld): %@";

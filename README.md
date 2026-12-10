@@ -147,7 +147,10 @@ The four C64 songs each show one side of the SID target:
   stabs, and a looped choir tone that is held, cut and stopped.
 
 All four match the 6510 player write for write over the whole song in VICE.
-Play one on the emulated C64 with **Target > Play in C64 Emulator**. Their
+Play one on the emulated C64 with **Target > Play in C64 Emulator**, or write
+it as a `.sid` file for SID players with **Target > Export SID File…** (a PSID,
+or an RSID when the song uses samples; `make sid-file PROJECT=…` from the
+shell, which also checks the file in `vsid`). Their
 generator lives in `Studies/SIDDemos`.
 
 **Vector Flight** is the four-channel OCS study (38.4 seconds). Its arpeggio now runs a resonant filter/ring-modulation

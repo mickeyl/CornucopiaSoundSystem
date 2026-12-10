@@ -32,14 +32,66 @@ extension PaulincheAppModel {
         exportC64TestProject(to: url, opensEmulator: opensEmulator)
     }
 
+    /// Builds the song's `.sid` file in the caches, which takes the
+    /// assembler, and copies it to where the user wants it.
+    func exportSIDFileWithPanel() {
+        guard song.soundTarget == .commodoreSID else { return }
+        let panel = NSSavePanel()
+        panel.title = SIDStrings.text("Export SID File")
+        if let type = UTType(filenameExtension: "sid") { panel.allowedContentTypes = [type] }
+        panel.nameFieldStringValue = "\(exportBaseName).sid"
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
+
+        let projectURL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Paulinche", isDirectory: true)
+            .appendingPathComponent("C64 SID File", isDirectory: true)
+            .appendingPathComponent(c64TestProjectFileName)
+        do {
+            try FileManager.default.createDirectory(at: projectURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try SIDTestProjectExporter.export(song: song, to: projectURL)
+        } catch let SIDTestProjectExporter.ExportError.compilationFailed(issues) {
+            statusMessage = SIDStrings.text("C64 check failed: \(SIDCompileIssueDescription.summary(of: issues))")
+            return
+        } catch {
+            statusMessage = SIDStrings.text("C64 export failed: \("\(error)")")
+            return
+        }
+        do {
+            try sidFileBuildRunner.run(target: "sid", in: projectURL) { [weak self] in
+                self?.finishSIDFileExport(from: projectURL, to: destination)
+            } onFailure: { [weak self] failure in
+                self?.statusMessage = SIDStrings.text(
+                    "SID file build failed (exit \(Int(failure.exitStatus))): \(failure.reason)"
+                )
+            }
+            statusMessage = SIDStrings.text("Building \(destination.lastPathComponent)")
+        } catch {
+            statusMessage = SIDStrings.text("C64 export failed: \("\(error)")")
+        }
+    }
+
+    /// The save panel has asked about replacing a file of that name.
+    private func finishSIDFileExport(from projectURL: URL, to destination: URL) {
+        let built = projectURL.appendingPathComponent(SIDTestProjectExporter.sidFilePath)
+        do {
+            try Data(contentsOf: built).write(to: destination, options: [.atomic])
+            statusMessage = SIDStrings.text("Exported \(destination.lastPathComponent)")
+        } catch {
+            statusMessage = SIDStrings.text("C64 export failed: \("\(error)")")
+        }
+    }
+
     func stopC64Emulator() {
         exportedProjectRunner.stop()
     }
 
-    private var c64TestProjectFileName: String {
+    private var exportBaseName: String {
         let trimmedTitle = song.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let baseName = trimmedTitle.isEmpty ? "Untitled" : trimmedTitle.replacingOccurrences(of: "/", with: "-")
-        return "\(baseName).sid-test"
+        return trimmedTitle.isEmpty ? "Untitled" : trimmedTitle.replacingOccurrences(of: "/", with: "-")
+    }
+
+    private var c64TestProjectFileName: String {
+        "\(exportBaseName).sid-test"
     }
 
     private func exportC64TestProject(to url: URL, opensEmulator: Bool) {

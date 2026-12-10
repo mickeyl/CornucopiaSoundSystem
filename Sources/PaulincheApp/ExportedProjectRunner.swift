@@ -30,6 +30,7 @@ final class ExportedProjectRunner {
     func run(
         target: String,
         in projectURL: URL,
+        onSuccess: (@MainActor () -> Void)? = nil,
         onFailure: @escaping @MainActor (Failure) -> Void
     ) throws {
         guard FileManager.default.fileExists(atPath: projectURL.appendingPathComponent("Makefile").path) else {
@@ -53,8 +54,12 @@ final class ExportedProjectRunner {
         process.standardError = log
         process.terminationHandler = { finished in
             try? log.close()
-            // A run this runner ended itself is no failure.
-            guard finished.terminationReason == .exit, finished.terminationStatus != 0 else { return }
+            // A run this runner ended itself is neither a failure nor done.
+            guard finished.terminationReason == .exit else { return }
+            guard finished.terminationStatus != 0 else {
+                if let onSuccess { Task { @MainActor in onSuccess() } }
+                return
+            }
             let failure = Failure(exitStatus: finished.terminationStatus, reason: Self.lastLine(of: logURL))
             Task { @MainActor in onFailure(failure) }
         }

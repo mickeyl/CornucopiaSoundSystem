@@ -107,9 +107,9 @@ final class SIDTestProjectExporterTests: XCTestCase {
 
         let files = try FileManager.default.contentsOfDirectory(atPath: outputURL.path).sorted()
         XCTAssertEqual(files, [
-            "Makefile", "README.md", "parity.py", "player.asm", "reference-trace.txt",
-            "run-emulator.sh", "showcase-text.asm", "showcase.asm", "song-config.asm", "song-data.asm",
-            "standalone.asm", "test-project.json",
+            "Makefile", "README.md", "check-sid-file.py", "parity.py", "player.asm", "reference-trace.txt",
+            "run-emulator.sh", "showcase-text.asm", "showcase.asm", "sid-header.bin", "sidfile.asm",
+            "song-config.asm", "song-data.asm", "standalone.asm", "test-project.json",
         ])
         XCTAssertEqual(manifest.playerABI, 0)
         XCTAssertEqual(manifest.loadAddress, 0x1000)

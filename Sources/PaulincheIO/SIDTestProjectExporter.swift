@@ -41,6 +41,8 @@ public enum SIDTestProjectExporter {
         /// to cost; `make parity` prints how far the measurement lies from it.
         public var estimatedWorstCallCycles: Int
         public var warnings: [String]
+        /// "PSID", or "RSID" for a song with samples.
+        public var sidFileKind: String
     }
 
     public static let playerABI = 0
@@ -50,19 +52,28 @@ public enum SIDTestProjectExporter {
     /// Calls traced beyond the first pass, so the wrap to the start of the
     /// arrangement is part of every comparison.
     public static let callsBeyondFirstPass = 32
+    /// Where the init of a `.sid` file with samples lies: in front of the
+    /// player, far enough for the frame interrupt it sets up.
+    public static let sidFileInitAddress = loadAddress - 0x60
+    public static let sidFileHeaderName = "sid-header.bin"
+    /// The file `make sid` builds, relative to the project.
+    public static let sidFilePath = "build/song.sid"
 
     private static let resources = [
         ("SIDPlayer", "asm", "player.asm"),
         ("SIDStandalone", "asm", "standalone.asm"),
         ("SIDShowcase", "asm", "showcase.asm"),
         ("sid_parity", "py", "parity.py"),
+        ("SIDFile", "asm", "sidfile.asm"),
+        ("sid_file_check", "py", "check-sid-file.py"),
     ]
 
     @discardableResult
     public static func export(
         song: PaulincheSong,
         to outputURL: URL,
-        profile: SIDTargetProfile = .c64PAL
+        profile: SIDTargetProfile = .c64PAL,
+        sidFileInfo: SIDFileHeader.Info? = nil
     ) throws -> Manifest {
         let compilation = SIDProgramCompiler.compile(song: song, profile: profile)
         guard let program = compilation.program else {
@@ -88,7 +99,8 @@ public enum SIDTestProjectExporter {
             softCallCycleBudget: profile.softCallCycleBudget,
             hardCallCycleBudget: profile.hardCallCycleBudget,
             estimatedWorstCallCycles: SIDCallCostEstimator.estimate(program: program, trace: trace).max() ?? 0,
-            warnings: compilation.warnings.map { "\($0.kind)" }
+            warnings: compilation.warnings.map { "\($0.kind)" },
+            sidFileKind: program.samples.isEmpty ? "PSID" : "RSID"
         )
 
         let fileManager = FileManager.default
@@ -112,6 +124,8 @@ public enum SIDTestProjectExporter {
             to: stagingURL.appendingPathComponent("showcase-text.asm")
         )
         try writeText(SIDReferenceTraceText.text(of: trace, samples: program.samples), to: stagingURL.appendingPathComponent("reference-trace.txt"))
+        try sidFileHeader(song: song, program: program, info: sidFileInfo)
+            .write(to: stagingURL.appendingPathComponent(sidFileHeaderName), options: [.atomic])
         try writeText(makefile(manifest: manifest, profile: profile), to: stagingURL.appendingPathComponent("Makefile"))
         try writeText(readme(manifest: manifest), to: stagingURL.appendingPathComponent("README.md"))
         let runScriptURL = stagingURL.appendingPathComponent("run-emulator.sh")
@@ -127,6 +141,17 @@ public enum SIDTestProjectExporter {
         }
         try fileManager.moveItem(at: stagingURL, to: outputURL)
         return manifest
+    }
+
+    /// A song with samples needs the machine's timer interrupt and so its
+    /// own init, which makes the file an RSID.
+    static func sidFileHeader(song: PaulincheSong, program: SIDCompiledProgram, info: SIDFileHeader.Info?) -> Data {
+        SIDFileHeader.data(
+            info: info ?? SIDFileHeader.Info(title: song.title),
+            chipModel: song.sidSettings.chipModel,
+            initAddress: program.samples.isEmpty ? loadAddress : sidFileInitAddress,
+            playAddress: program.samples.isEmpty ? loadAddress + 3 : nil
+        )
     }
 
     private static func writeText(_ text: String, to url: URL) throws {
@@ -210,7 +235,7 @@ public enum SIDTestProjectExporter {
         \t--frame-cycles $(FRAME_CYCLES) --soft-budget $(SOFT_BUDGET) --hard-budget $(HARD_BUDGET) \\
         \t--estimated-worst $(ESTIMATED_WORST)
 
-        .PHONY: all plain run run-plain parity parity-showcase clean
+        .PHONY: all plain sid check-sid run run-plain parity parity-showcase clean
 
         all: $(BUILD)/song.prg
 
@@ -225,6 +250,20 @@ public enum SIDTestProjectExporter {
         \t@test -n "$(ASSEMBLER)" || { echo "Missing 64tass. Install it (brew install tass64) or set ASSEMBLER=/path/to/64tass." >&2; exit 127; }
         \t@mkdir -p $(BUILD)
         \t$(ASSEMBLER) $(ASFLAGS) $(MODE) -o $@ -L $(BUILD)/$*.lst standalone.asm
+
+        sid: $(BUILD)/song.sid
+
+        $(BUILD)/sidimage.prg: sidfile.asm player.asm song-config.asm song-data.asm
+        \t@test -n "$(ASSEMBLER)" || { echo "Missing 64tass. Install it (brew install tass64) or set ASSEMBLER=/path/to/64tass." >&2; exit 127; }
+        \t@mkdir -p $(BUILD)
+        \t$(ASSEMBLER) $(ASFLAGS) -D TRACE=0 -D SIDFILE_INIT=\(sidFileInitAddress) -o $@ -L $(BUILD)/sidimage.lst sidfile.asm
+
+        $(BUILD)/song.sid: \(sidFileHeaderName) $(BUILD)/sidimage.prg
+        \tcat \(sidFileHeaderName) $(BUILD)/sidimage.prg > $@
+
+        check-sid: $(BUILD)/song.sid
+        \t$(PYTHON) check-sid-file.py --sid-file $< --reference reference-trace.txt \\
+        \t\t--frame-cycles $(FRAME_CYCLES) --dump $(BUILD)/dump-sid.txt
 
         run: $(BUILD)/song.prg
         \t./run-emulator.sh $<
@@ -257,6 +296,8 @@ public enum SIDTestProjectExporter {
         | `make plain`, `make run-plain` | the same song behind a blank screen: the smallest program around the player |
         | `make parity` | runs the trace build headless and compares every SID register write with `reference-trace.txt` |
         | `make parity-showcase` | the same comparison with the display on |
+        | `make sid` | `build/song.sid`, the song as a `.sid` file for SID players (\(manifest.sidFileKind)) |
+        | `make check-sid` | plays that file in `vsid` and compares its register writes with `reference-trace.txt` |
 
         `run-emulator.sh` finds `x64sc` on the `PATH` or in a VICE folder under `/Applications`; `VICE_BIN=/path/to/x64sc` names another one. It starts reSID with the song's chip (\(manifest.chipModel)); `SID_ENGINE_MODEL=256` plays it on a 6581, `257` on an 8580.
 
@@ -272,6 +313,7 @@ public enum SIDTestProjectExporter {
         - `standalone.asm`: BASIC stub and frame loop around the player; `TRACE=1` builds the bounded parity program, `SHOWCASE=1` adds the display.
         - `showcase.asm`: the display (MIT license); `showcase-text.asm`: its texts for this song, generated.
         - `song-config.asm`, `song-data.asm`: the song, generated.
+        - `sidfile.asm`: the C64 image of the `.sid` file (MIT license); `sid-header.bin`: its header with title, author and release, generated. A song with samples becomes an RSID, which sets up its own frame interrupt; any other a PSID.
         - `reference-trace.txt`: what the host player kernel writes, one player call per line: \(manifest.traceCalls) calls, of which the first \(manifest.onePassCalls) are one run through the arrangement.
         - `parity.py`: the comparator.
 
