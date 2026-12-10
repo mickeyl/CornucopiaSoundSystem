@@ -22,7 +22,7 @@ struct SongSettingsView: View {
                     }
                 }
 
-                EditorCard(title: "Default Tempo") {
+                EditorCard(title: isSIDSong ? SIDStrings.text("Default Speed") : "Default Tempo") {
                     let groove = model.song.groove
                     let grooveIsActive = !groove.isEmpty
 
@@ -39,19 +39,23 @@ struct SongSettingsView: View {
                         }
                     }
 
-                    tempoControl.disabled(grooveIsActive)
+                    if !isSIDSong {
+                        tempoControl.disabled(grooveIsActive)
+                    }
                     speedControl.disabled(grooveIsActive)
 
                     if !grooveIsActive {
-                        Text("Tempo and speed are the song's starting values; pattern `Fxx` effects still override them per row.")
+                        Text(LocalizedStringKey(defaultTempoNote))
                             .font(.caption)
                             .foregroundStyle(.tertiary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
 
-                EditorCard(title: "Playback") {
-                    playbackModeControl
+                if !isSIDSong {
+                    EditorCard(title: "Playback") {
+                        playbackModeControl
+                    }
                 }
 
                 EditorCard(title: "Groove") {
@@ -59,7 +63,16 @@ struct SongSettingsView: View {
                 }
 
                 EditorCard(title: "Resulting Timing") {
-                    timingReadout
+                    if isSIDSong {
+                        SIDTimingReadout(speed: model.song.speed, groove: model.song.groove)
+                    } else {
+                        timingReadout
+                    }
+                }
+
+                if isSIDSong {
+                    SIDChipSettingsCard(model: model)
+                    SIDIdleFilterCard(model: model)
                 }
             }
             .padding(Design.Spacing.xxl)
@@ -72,6 +85,22 @@ struct SongSettingsView: View {
             // open, undo) but do not clobber an in-progress edit.
             if titleDraft != newValue { titleDraft = newValue }
         }
+    }
+
+    private var isSIDSong: Bool {
+        model.song.soundTarget == .commodoreSID
+    }
+
+    private var defaultTempoNote: String {
+        isSIDSong
+            ? SIDStrings.text("Speed is the number of player calls a row lasts; `F01` to `F1F` in a pattern change it from that row on.")
+            : "Tempo and speed are the song's starting values; pattern `Fxx` effects still override them per row."
+    }
+
+    private var grooveNote: String {
+        isSIDSong
+            ? SIDStrings.text("Row lengths cycle through these call counts. This gives an average tempo between two speeds, and swing. A groove overrides `Fxx` speed changes while active.")
+            : "Row lengths cycle through these tick counts. The steps are whole 50 Hz frames, so the sequence gives an average tempo between two speeds — and swing — without a CIA timer. A groove overrides `Fxx` speed changes while active."
     }
 
     private var playbackModeControl: some View {
@@ -139,7 +168,7 @@ struct SongSettingsView: View {
                     ),
                     in: 1...31
                 ) {
-                    Text(AppUnitFormatter.integer(model.song.speed, unit: "ticks"))
+                    Text(AppUnitFormatter.integer(model.song.speed, unit: isSIDSong ? SIDStrings.text("calls") : "ticks"))
                         .font(Design.Typography.value)
                         .foregroundStyle(.secondary)
                         .frame(width: 84, alignment: .trailing)
@@ -228,7 +257,7 @@ struct SongSettingsView: View {
             .buttonStyle(.bordered)
             .controlSize(.small)
 
-            Text("Row lengths cycle through these tick counts. The steps are whole 50 Hz frames, so the sequence gives an average tempo between two speeds — and swing — without a CIA timer. A groove overrides `Fxx` speed changes while active.")
+            Text(LocalizedStringKey(grooveNote))
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .fixedSize(horizontal: false, vertical: true)

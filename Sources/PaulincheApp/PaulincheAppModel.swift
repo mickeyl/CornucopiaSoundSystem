@@ -739,6 +739,7 @@ final class PaulincheAppModel {
     /// High-resolution hardware encoder streams form one undoable gesture.
     @ObservationIgnored private var continuousWavetableParameterInstrumentID: UUID?
     @ObservationIgnored private var continuousWavetableParameterEditTask: Task<Void, Never>?
+    @ObservationIgnored private var continuousSIDSettingsEditTask: Task<Void, Never>?
     private var patternWaveformLaneRefreshTick = 0
     /// FIXED VEL: incoming keybed notes are forced to full velocity before any
     /// recording/audition path sees them. Input policy, deliberately client-side.
@@ -1009,6 +1010,7 @@ final class PaulincheAppModel {
         endContinuousSampleEdit()
         endContinuousWavetableEdit()
         endContinuousWavetableParameterEdit()
+        endContinuousSIDSettingsEdit()
         appendUndoSnapshot()
     }
 
@@ -1071,6 +1073,23 @@ final class PaulincheAppModel {
         continuousWavetableParameterEditTask?.cancel()
         continuousWavetableParameterEditTask = nil
         continuousWavetableParameterInstrumentID = nil
+    }
+
+    private func captureContinuousSIDSettingsUndoSnapshot() {
+        if continuousSIDSettingsEditTask == nil {
+            appendUndoSnapshot()
+        }
+        continuousSIDSettingsEditTask?.cancel()
+        continuousSIDSettingsEditTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            self?.endContinuousSIDSettingsEdit()
+        }
+    }
+
+    private func endContinuousSIDSettingsEdit() {
+        continuousSIDSettingsEditTask?.cancel()
+        continuousSIDSettingsEditTask = nil
     }
 
     private func currentUndoSnapshot() -> CommandUndoSnapshot {
@@ -4827,6 +4846,45 @@ final class PaulincheAppModel {
         captureManualUndoSnapshot()
         state.song.playbackMode = mode
         statusMessage = "Set playback mode to \(mode.displayName)"
+        refreshRealtimeSongIfPlaying()
+        noteProjectionChanged()
+    }
+
+    /// The one funnel for the chip-wide settings of a SID song. A slider drag
+    /// arrives as `continuous` and becomes one undo step.
+    func setSIDSongSettings(continuous: Bool = false, _ mutate: (inout SIDSongSettings) -> Void) {
+        guard state.song.soundTarget == .commodoreSID else { return }
+        var settings = state.song.sidSettings
+        mutate(&settings)
+        settings = settings.normalized()
+        guard settings != state.song.sidSettings else { return }
+        if continuous {
+            captureContinuousSIDSettingsUndoSnapshot()
+        } else {
+            captureManualUndoSnapshot()
+        }
+        state.song.sidSettings = settings
+        refreshRealtimeSongIfPlaying()
+        noteProjectionChanged()
+    }
+
+    /// The one funnel for edits to a SID instrument.
+    func updateSIDInstrument(at index: Int, continuous: Bool = false, _ mutate: (inout SIDInstrument) -> Void) {
+        guard state.song.instruments.indices.contains(index),
+              case let .sid(previous) = state.song.instruments[index]
+        else { return }
+        var instrument = previous
+        mutate(&instrument)
+        instrument = instrument.normalized()
+        guard instrument != previous else { return }
+        if continuous {
+            // Grouping is keyed by instrument id and knows nothing about
+            // wavetables beyond its name.
+            captureContinuousWavetableParameterUndoSnapshot(at: index)
+        } else {
+            captureManualUndoSnapshot()
+        }
+        state.song.instruments[index] = .sid(instrument)
         refreshRealtimeSongIfPlaying()
         noteProjectionChanged()
     }

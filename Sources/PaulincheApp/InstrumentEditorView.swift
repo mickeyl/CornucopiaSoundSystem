@@ -58,8 +58,8 @@ struct InstrumentEditorView: View {
                             index: index,
                             wavetable: wavetable
                         )
-                    case .sid:
-                        SIDInstrumentEditorPlaceholderView()
+                    case let .sid(sid):
+                        SIDInstrumentEditorView(model: model, index: index, instrument: sid)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -95,8 +95,10 @@ struct InstrumentEditorView: View {
               model.song.instruments.indices.contains(index)
         else { return 560 }
         switch model.song.instruments[index] {
-            case .sample, .sid:
+            case .sample:
                 return 560
+            case .sid:
+                return 640
             case .wavetable:
                 return 780
         }
