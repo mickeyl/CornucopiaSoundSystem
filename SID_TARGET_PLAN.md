@@ -400,7 +400,7 @@ The 6510 player must be original project code. Do not port outSIDer's GPL-3.0-or
 
 Use explicit profile fields rather than informal raster language:
 
-- initial soft target: ≤ 1,500 cycles per player call worst case;
+- soft target: ≤ 2,200 cycles per player call worst case (1,500 until 2026-12-10; raised by owner decision after the Phase 4 measurements, see "Phase 8 outcomes");
 - initial hard maximum: ≤ 3,000 cycles per player call worst case;
 - measure with the display enabled and no sprites unless the export harness states otherwise;
 - include the 300-cycle hard-restart window in the worst-case accounting;
@@ -449,13 +449,13 @@ Unresolved product question: GPL third-party code effectively rules out Apple Ap
 
 Owner decision: CornucopiaSoundSystem 2.0 becomes GPL as a whole, so that it is license-compatible with libresidfp.
 
-Implemented as **GPL-3.0-or-later**, the default this plan recommended. The owner named "GPL" without a version; version 3 or later is what the tree now says and is the one point still to confirm before a public release. GPL-2.0-or-later would also be compatible with libresidfp and is a change of `LICENSE` and three paragraphs.
+Implemented as **GPL-3.0-or-later**, the default this plan recommended; the owner confirmed version 3 or later on 2026-12-10.
 
 - `LICENSE` is the unmodified GPL 3 text; `README.md` carries the copyright line, the "version 3 or later" grant and the note that versions up to 1.1.0 were MIT.
 - `Sources/CResidfp/libresidfp` keeps its own `COPYING` (GPL 2 text) and `AUTHORS`; `THIRD_PARTY_NOTICES.md` names tag, commit and authors; `Scripts/release-macos.py` copies both files into the app bundle next to the other notices.
 - **The 6510 player stays MIT.** `SIDPlayer.asm` and `SIDStandalone.asm` become part of every exported program. Their headers carry the full MIT text and say why: music exported with them must stay its author's to license. MIT code inside a GPL project is unproblematic.
-- **Open, owner's call:** the 68000 player that `OCSTestProjectExporter` writes into exported Amiga programs has no such carve-out. Under "GPL as a whole" exported OCS programs contain GPL player code. If exports are meant to be free of that, the OCS player needs the same MIT statement.
-- **Before a release:** GPL 3 section 6 wants the corresponding source offered with every binary. The download page must link the exact source revision next to the app. App Store distribution is not compatible with the GPL; direct distribution is.
+- **The exported 68000 player is MIT as well** (owner decision 2026-12-10). The assembly templates in `OCSTestProjectExporter` are written out with the MIT notice from `ExportedPlayerLicense` at the top of `asm/player.asm` and `asm/echo.asm`; `README.md` states it. Exported OCS programs therefore contain no GPL code.
+- **Before a release:** GPL 3 section 6 wants the corresponding source offered with every binary. The download page must link the exact source revision next to the app. App Store distribution is not compatible with the GPL; direct distribution is, and the owner confirmed that the app will not go to the App Store.
 - The version number itself is not bumped yet; that belongs to the release.
 
 ## Phased implementation plan

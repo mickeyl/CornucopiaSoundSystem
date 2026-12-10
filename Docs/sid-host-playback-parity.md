@@ -17,7 +17,7 @@ player call, it writes
   gap and nothing else.
 
 The few cycles between ordinary writes are not part of the contract. Cost is
-reported next to parity and judged against the profile's budget: 1,500 cycles
+reported next to parity and judged against the profile's budget: 2,200 cycles
 per call as target, 3,000 as limit. A call over the limit fails the run; calls
 over the target are counted in the result line.
 
@@ -102,9 +102,11 @@ What the numbers are made of, from the hard restart fixture:
 | Three voices triggered | 1,991 |
 
 The 25 canonical writes alone take about 210 cycles, the hard restart 320 to
-340 including its reset writes. The target of 1,500 holds for every call
-without a trigger and is exceeded when two or three voices trigger in one call
-with hard restart; the limit of 3,000 holds with a third to spare.
+340 including its reset writes. The target was 1,500 at first, which held for
+every call without a trigger and was exceeded when two or three voices trigger
+in one call with hard restart. It is 2,200 since 2026-12-10 (owner decision),
+about 35 raster lines, which every measured call meets; the limit of 3,000
+holds with a third to spare.
 
 The first working version of the player took 2,695 cycles for the same worst
 call. What brought it down, in order of effect:

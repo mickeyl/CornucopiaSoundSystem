@@ -14,12 +14,14 @@ public struct SIDTargetProfile: Equatable, Sendable {
         Double(clockHz) / Double(cyclesPerPlayerCall)
     }
 
-    /// PAL C64: 312 raster lines of 63 cycles at 985,248 Hz.
+    /// PAL C64: 312 raster lines of 63 cycles at 985,248 Hz. The soft budget
+    /// is about 35 raster lines; a call that hard restarts all three voices
+    /// measures 1,991 cycles.
     public static let c64PAL = SIDTargetProfile(
         id: "c64-pal",
         clockHz: 985_248,
         cyclesPerPlayerCall: 312 * 63,
-        softCallCycleBudget: 1_500,
+        softCallCycleBudget: 2_200,
         hardCallCycleBudget: 3_000
     )
 }

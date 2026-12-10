@@ -322,6 +322,8 @@ public enum OCSTestProjectExporter {
         traceFileName: String = "paulinche.trace"
     ) -> String {
         """
+        \(ExportedPlayerLicense.assemblyHeader)
+        ;
         ; Paulinche OCS player harness
         ; Generated target: \(package.profile.title)
         ; Song: \(package.songTitle)
@@ -3250,6 +3252,8 @@ public enum OCSTestProjectExporter {
 
     private static func echoAssembly() -> String {
         """
+        \(ExportedPlayerLicense.assemblyHeader)
+        ;
         ; Tiny startup status command for the generated AmigaDOS test volume.
         ; It deliberately does not parse arguments; it only proves that our
         ; generated C: directory is active before the player binary starts.

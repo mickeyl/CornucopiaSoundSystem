@@ -125,6 +125,9 @@ final class OCSTestProjectExporterTests: XCTestCase {
         }
 
         let playerASM = try String(contentsOf: outputURL.appendingPathComponent("asm/player.asm"), encoding: .utf8)
+        // Player code inside an exported program is MIT, not GPL like the app.
+        XCTAssertTrue(playerASM.hasPrefix("; This file is part of an exported program."))
+        XCTAssertTrue(playerASM.contains("; SPDX-License-Identifier: MIT"))
         XCTAssertTrue(playerASM.contains("Paulinche_Init"))
         XCTAssertTrue(playerASM.contains("Paulinche_Tick"))
         XCTAssertTrue(playerASM.contains("Paulinche_Stop"))

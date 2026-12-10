@@ -397,6 +397,10 @@ the MIT License.
   become part of every exported C64 program. They are licensed under the MIT
   License printed in their headers, not under the GPL, so music exported with
   them stays its author's to license.
+- The 68000 player that the OCS exporter writes into exported Amiga programs
+  (the assembly templates in `Sources/PaulincheIO/OCSTestProjectExporter.swift`,
+  written out as `asm/player.asm` and `asm/echo.asm`) is under the same MIT
+  License for the same reason. The exported files carry the notice.
 - `Sources/CResidfp/libresidfp` is libresidfp 1.3.0, the reSIDfp SID
   emulation by Dag Lem, Antti S. Lankila, Ken Händel and Leandro Nini,
   licensed under the GNU General Public License, version 2 or later. See
