@@ -8,22 +8,32 @@ private struct SteadyChip: SIDChipEmulation {
     static let sample: Int16 = 16_384
 
     let cyclesPerSample: Double
+    let level: Int16
+    /// Silent until the player has written its volume register, so a test
+    /// sees whether a chip that took over received the player's state.
+    private var hasVolume = false
     private var phase = 0.0
 
-    init(sampleRate: Double) {
+    init(sampleRate: Double, level: Int16 = SteadyChip.sample) {
         cyclesPerSample = Double(SIDTargetProfile.c64PAL.clockHz) / sampleRate
+        self.level = level
     }
 
-    mutating func reset() {}
+    mutating func reset() {
+        hasVolume = false
+    }
 
-    mutating func write(register: UInt8, value: UInt8) {}
+    mutating func write(register: UInt8, value: UInt8) {
+        guard register == 0x18 else { return }
+        hasVolume = true
+    }
 
     mutating func clock(cycles: Int, into buffer: UnsafeMutableBufferPointer<Int16>) -> Int {
         phase += Double(cycles)
         var produced = 0
         while phase >= cyclesPerSample {
             phase -= cyclesPerSample
-            buffer[produced] = Self.sample
+            buffer[produced] = hasVolume ? level : 0
             produced += 1
         }
         return produced
@@ -102,7 +112,8 @@ final class SIDSongRendererTests: XCTestCase {
 
     func testOutputIsTheChipAtHalfScaleOnBothSides() throws {
         let renderer = try renderer(song())
-        let samples = render(renderer, samples: 64)
+        // The player reaches its volume write some cycles into the first call.
+        let samples = render(renderer, samples: callSamples).suffix(64)
 
         XCTAssertTrue(samples.allSatisfy { $0.left == 0.25 && $0.right == 0.25 })
     }
@@ -220,6 +231,21 @@ final class SIDSongRendererTests: XCTestCase {
 
         XCTAssertEqual(renderer.position.row, 4)
         XCTAssertTrue(renderer.activeTones.contains { $0.channel == 1 && $0.midiNote == Note(.e, octave: 4).midiNote })
+    }
+
+    func testAChipThatTakesOverKeepsThePositionAndReceivesThePlayerState() throws {
+        let song = song(speed: 1, rows: 8)
+        let renderer = try renderer(song, loopMode: .arrangement)
+        render(renderer, samples: 3 * callSamples)
+
+        renderer.updateProgram(
+            try XCTUnwrap(SIDProgramCompiler.compile(song: song).program),
+            chip: SteadyChip(sampleRate: sampleRate, level: 8_192)
+        )
+        let samples = render(renderer, samples: 2 * callSamples)
+
+        XCTAssertEqual(renderer.position.row, 5)
+        XCTAssertEqual(samples.last?.left, 0.125)
     }
 
     func testTheRealChipPlaysTheSameSamplesAsTheOfflineRender() throws {

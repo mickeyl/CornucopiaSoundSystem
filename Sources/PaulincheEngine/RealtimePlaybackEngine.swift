@@ -92,6 +92,10 @@ public final class RealtimePlaybackEngine: @unchecked Sendable {
     private var pendingSong: PaulincheSong?
     /// A SID song edit, already compiled: the audio thread only swaps it in.
     private var pendingSIDProgram: SIDCompiledProgram?
+    /// Travels with `pendingSIDProgram` when an edit changed the chip model.
+    private var pendingSIDChip: ResidfpChip?
+    /// The model of the chip the playing SID song runs on; control side.
+    private var activeSIDChipModel: SIDChipModel?
     /// The programs handed to the audio thread last. Holding them here means
     /// the audio thread never drops the last reference to one, which would
     /// free its tables inside a render cycle.
@@ -219,6 +223,7 @@ public final class RealtimePlaybackEngine: @unchecked Sendable {
         pendingMetronomeEnabled = nil
         activeBackend = backend
         activeCountIn = countIn
+        activeSIDChipModel = song.soundTarget == .commodoreSID ? song.sidSettings.chipModel : nil
         controlLock.unlock()
     }
 
@@ -256,7 +261,20 @@ public final class RealtimePlaybackEngine: @unchecked Sendable {
         // An edit that does not compile keeps the last good program playing.
         guard let program = SIDProgramCompiler.compile(song: song).program else { return }
         controlLock.lock()
+        let needsChip = activeSIDChipModel != program.chipModel
+        controlLock.unlock()
+        // Built here, never on the audio thread. Dropping the old chip there
+        // is accepted: it happens once per deliberate model switch.
+        let chip = needsChip
+            ? ResidfpChip(model: program.chipModel, profile: program.profile, sampleRate: sampleRate)
+            : nil
+        guard !needsChip || chip != nil else { return }
+        controlLock.lock()
         if case let .sid(current) = activeBackend, current === renderer {
+            if let chip {
+                pendingSIDChip = chip
+                activeSIDChipModel = program.chipModel
+            }
             pendingSIDProgram = program
             retainedSIDPrograms.append(program)
             if retainedSIDPrograms.count > Self.retainedSIDProgramCount {
@@ -293,6 +311,8 @@ public final class RealtimePlaybackEngine: @unchecked Sendable {
         paused = false
         pendingSong = nil
         pendingSIDProgram = nil
+        pendingSIDChip = nil
+        activeSIDChipModel = nil
         retainedSIDPrograms = []
         pendingStereoSeparation = nil
         pendingWavetableHeadroom = nil
@@ -356,6 +376,14 @@ public final class RealtimePlaybackEngine: @unchecked Sendable {
 
     public func currentLevels() -> [Double] {
         currentSnapshot().levels
+    }
+
+    /// The chip model the playing SID song renders with; nil when no SID
+    /// song plays.
+    var playingSIDChipModel: SIDChipModel? {
+        controlLock.lock()
+        defer { controlLock.unlock() }
+        return activeSIDChipModel
     }
 
     public func currentSnapshot() -> RealtimePlaybackSnapshot {
@@ -483,6 +511,7 @@ public final class RealtimePlaybackEngine: @unchecked Sendable {
         let isPaused = paused
         let song = pendingSong
         let sidProgram = pendingSIDProgram
+        let sidChip = pendingSIDChip
         let stereoSeparation = pendingStereoSeparation
         let wavetableHeadroom = pendingWavetableHeadroom
         let masterGain = pendingMasterGain
@@ -492,6 +521,7 @@ public final class RealtimePlaybackEngine: @unchecked Sendable {
         let playbackRange = pendingPlaybackRange
         pendingSong = nil
         pendingSIDProgram = nil
+        pendingSIDChip = nil
         pendingStereoSeparation = nil
         pendingWavetableHeadroom = nil
         pendingMasterGain = nil
@@ -508,7 +538,7 @@ public final class RealtimePlaybackEngine: @unchecked Sendable {
                 // A song of another target has no meaning to these voices.
                 if let song, song.soundTarget == .amigaOCS { paula.updateSong(song) }
             case let .sid(sid):
-                if let sidProgram { sid.updateProgram(sidProgram) }
+                if let sidProgram { sid.updateProgram(sidProgram, chip: sidChip) }
         }
         if let stereoSeparation {
             renderer.setStereoSeparation(stereoSeparation)

@@ -64,6 +64,29 @@ final class SIDRealtimePlaybackTests: XCTestCase {
         XCTAssertTrue(engine.isPlaying)
     }
 
+    func testAChangedChipModelTakesOverWhilePlaying() async throws {
+        let engine = RealtimePlaybackEngine()
+        defer { engine.stop() }
+        var song = try fixtureSong("sid-parity-modulation")
+        song.sidSettings.chipModel = .mos6581
+
+        try engine.play(song: song, loopMode: .arrangement)
+        try await Task.sleep(for: .milliseconds(150))
+        let before = engine.currentSnapshot()
+
+        song.sidSettings.chipModel = .csg8580
+        engine.updateSong(song)
+        try await Task.sleep(for: .milliseconds(250))
+        _ = engine.consumeMeterSnapshot()
+        try await Task.sleep(for: .milliseconds(150))
+
+        let after = engine.consumeMeterSnapshot()
+        XCTAssertTrue(engine.isPlaying)
+        XCTAssertGreaterThan(after.referenceElapsedSeconds, before.referenceElapsedSeconds + 0.2)
+        XCTAssertGreaterThan(after.levels.max() ?? 0, 0)
+        XCTAssertEqual(engine.playingSIDChipModel, .csg8580)
+    }
+
     func testASIDSongThatDoesNotCompileDoesNotStart() throws {
         let engine = RealtimePlaybackEngine()
         defer { engine.stop() }

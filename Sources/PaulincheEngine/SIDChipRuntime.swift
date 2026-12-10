@@ -85,6 +85,14 @@ public struct SIDChipRuntime<Chip: SIDChipEmulation> {
         kernel.replaceProgram(program)
     }
 
+    /// Continues on another chip, as a changed chip model needs. The player
+    /// writes every register on every call, so the new chip holds the full
+    /// state one call later; envelopes start over.
+    public mutating func replaceChip(_ newChip: Chip) {
+        chip = newChip
+        chip.reset()
+    }
+
     public mutating func nextSample() -> Float {
         while sampleIndex == sampleCount {
             guard !isFinished else { return 0 }

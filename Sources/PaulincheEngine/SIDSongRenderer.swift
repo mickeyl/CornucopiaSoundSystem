@@ -134,10 +134,11 @@ public final class SIDSongRenderer<Chip: SIDChipEmulation>: @unchecked Sendable 
     }
 
     /// Continues the song on an edited program. Called on the audio thread,
-    /// so the program arrives compiled. The chip model stays what the chip
-    /// was built as until playback starts again.
-    public func updateProgram(_ program: SIDCompiledProgram) {
+    /// so the program arrives compiled, and a changed chip model arrives
+    /// with a chip that is already built.
+    public func updateProgram(_ program: SIDCompiledProgram, chip: Chip? = nil) {
         runtime.replaceProgram(program)
+        if let chip { runtime.replaceChip(chip) }
     }
 
     private func beginCall() {
