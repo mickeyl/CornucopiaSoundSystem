@@ -16,7 +16,22 @@ public struct SIDPlayerKernel: Sendable {
         /// The instrument of the sounding note, latched at its trigger so a
         /// later instrument column cannot swap tables under a running note.
         var instrument: UInt8 = 0
+        /// The note as the pattern wrote it; a portamento moves towards it.
         var midiNote: UInt8 = 0
+        /// Where the voice is now, in 1/256 semitones: the note, moved by
+        /// slides and portamento.
+        var pitch = 0
+        var effect = SIDEffectOpcode.none
+        var effectArgument: UInt8 = 0
+        var arpeggioSemitones = 0
+        var arpeggioPhase = 0
+        var portamentoRate: UInt8 = 0
+        /// Speed and depth nibbles of the last vibrato effect.
+        var vibratoMemory: UInt8 = 0
+        var effectVibratoPhase = 0
+        var effectVibratoOffset = 0
+        /// Note + 1 a note delay holds back, 0 for none.
+        var delayedNote: UInt8 = 0
         /// False until the first note; an idle voice writes zeros.
         var isSounding = false
         var gateHeld = false
@@ -161,6 +176,9 @@ public struct SIDPlayerKernel: Sendable {
         output.transport.pass = pass
         output.transport.hostLoops = hostLoops
 
+        for index in voices.indices {
+            runEffect(ofVoice: index, into: &output, filterClaimedNow: &filterClaimedNow)
+        }
         for index in voices.indices where voices[index].isSounding && !voices[index].triggered {
             advanceProgram(ofVoice: index)
         }
@@ -185,13 +203,14 @@ public struct SIDPlayerKernel: Sendable {
             if channel == SIDVoiceLayout.sampleVoiceChannel {
                 decodeSampleCell(cell, into: &output)
             } else {
+                latchEffect(of: cell, voice: channel)
                 decodeChipCell(cell, voice: channel, into: &output, filterClaimedNow: &filterClaimedNow)
             }
             switch cell.effect {
                 case .setSpeed: speed = Int(cell.argument)
                 case .positionJump: pendingJumpOrder = Int(cell.argument)
                 case .patternBreak: pendingBreakRow = Int(cell.argument)
-                case .none, .noteOff: break
+                default: break
             }
         }
     }
@@ -204,27 +223,120 @@ public struct SIDPlayerKernel: Sendable {
     ) {
         if cell.instrument != 0 { voices[index].selectedInstrument = cell.instrument }
         if cell.note != SIDCompiledProgram.Cell.noNote {
+            let retargets = cell.effect == .portamento || cell.effect == .legato
             if voices[index].selectedInstrument == 0 {
                 output.transport.droppedTriggers &+= 1
-            } else {
-                trigger(voice: index, midiNote: cell.note - 1)
-                output.transport.triggeredVoices |= 1 << UInt8(index)
-                let instrument = program.instruments[Int(voices[index].instrument) - 1]
-                if instrument.claimsFilter {
-                    filterOwner = index
-                    filterCutoff = Int(instrument.filterCutoff)
-                    filterClaimedNow = true
-                } else if filterOwner == index {
-                    // The owning note ended with this trigger.
-                    filterOwner = -1
+            } else if cell.effect == .noteDelay {
+                voices[index].delayedNote = cell.note
+            } else if retargets, voices[index].isSounding {
+                voices[index].midiNote = cell.note - 1
+                if cell.effect == .legato {
+                    voices[index].pitch = SIDFrequencyTable.pitch(midiNote: Int(cell.note) - 1)
                 }
+            } else {
+                startNote(cell.note - 1, voice: index, into: &output, filterClaimedNow: &filterClaimedNow)
             }
         }
-        if cell.effect == .noteOff {
-            voices[index].gateHeld = false
-            // A released owner gives the filter back; an older filtered
-            // voice does not inherit it.
-            if filterOwner == index { filterOwner = -1 }
+        if cell.effect == .noteOff { release(voice: index) }
+    }
+
+    private mutating func startNote(
+        _ midiNote: UInt8,
+        voice index: Int,
+        into output: inout SIDPlayerCallBuffer,
+        filterClaimedNow: inout Bool
+    ) {
+        trigger(voice: index, midiNote: midiNote)
+        output.transport.triggeredVoices |= 1 << UInt8(index)
+        let instrument = program.instruments[Int(voices[index].instrument) - 1]
+        if instrument.claimsFilter {
+            filterOwner = index
+            filterCutoff = Int(instrument.filterCutoff)
+            filterClaimedNow = true
+        } else if filterOwner == index {
+            // The owning note ended with this trigger.
+            filterOwner = -1
+        }
+    }
+
+    private mutating func release(voice index: Int) {
+        voices[index].gateHeld = false
+        // A released owner gives the filter back; an older filtered voice
+        // does not inherit it.
+        if filterOwner == index { filterOwner = -1 }
+    }
+
+    // MARK: Pattern effects
+
+    /// Takes the row's effect over for its calls. What the previous row's
+    /// effect added to the pitch for the moment ends with that row.
+    private mutating func latchEffect(of cell: SIDCompiledProgram.Cell, voice index: Int) {
+        // A vibrato that begins starts at the centre; one that carries on
+        // from the row before keeps its place, also under a new note.
+        if cell.effect == .vibrato, voices[index].effect != .vibrato {
+            voices[index].effectVibratoPhase = 0
+        }
+        voices[index].effect = cell.effect.isVoiceEffect ? cell.effect : .none
+        voices[index].effectArgument = cell.argument
+        voices[index].delayedNote = 0
+        voices[index].arpeggioSemitones = 0
+        voices[index].arpeggioPhase = 0
+        switch voices[index].effect {
+            case .portamento:
+                if cell.argument != 0 { voices[index].portamentoRate = cell.argument }
+            case .vibrato:
+                let memory = voices[index].vibratoMemory
+                let speed = cell.argument & 0xf0 != 0 ? cell.argument & 0xf0 : memory & 0xf0
+                let depth = cell.argument & 0x0f != 0 ? cell.argument & 0x0f : memory & 0x0f
+                voices[index].vibratoMemory = speed | depth
+            default:
+                break
+        }
+        if voices[index].effect != .vibrato { voices[index].effectVibratoOffset = 0 }
+    }
+
+    private mutating func runEffect(
+        ofVoice index: Int,
+        into output: inout SIDPlayerCallBuffer,
+        filterClaimedNow: inout Bool
+    ) {
+        let argument = Int(voices[index].effectArgument)
+        let rateUnits = SIDEffectScale.pitchUnitsPerRateStep
+        switch voices[index].effect {
+            case .arpeggio:
+                voices[index].arpeggioSemitones = switch voices[index].arpeggioPhase {
+                    case 0: 0
+                    case 1: argument >> 4
+                    default: argument & 0x0f
+                }
+                voices[index].arpeggioPhase = (voices[index].arpeggioPhase + 1) % 3
+            case .slideUp where tick > 0:
+                voices[index].pitch = min(program.frequencyTable.maximumPitch, voices[index].pitch + argument * rateUnits)
+            case .slideDown where tick > 0:
+                voices[index].pitch = max(0, voices[index].pitch - argument * rateUnits)
+            case .portamento where tick > 0:
+                let target = SIDFrequencyTable.pitch(midiNote: Int(voices[index].midiNote))
+                let rate = Int(voices[index].portamentoRate) * rateUnits
+                if voices[index].pitch < target {
+                    voices[index].pitch = min(target, voices[index].pitch + rate)
+                } else {
+                    voices[index].pitch = max(target, voices[index].pitch - rate)
+                }
+            case .vibrato where tick > 0:
+                let speed = Int(voices[index].vibratoMemory >> 4)
+                let depth = Int(voices[index].vibratoMemory & 0x0f)
+                let phase = (voices[index].effectVibratoPhase + speed) % SIDEffectScale.vibratoPhases
+                voices[index].effectVibratoPhase = phase
+                voices[index].effectVibratoOffset = SIDEffectScale.vibratoTriangle(phase: phase)
+                    * depth * SIDEffectScale.pitchUnitsPerVibratoStep
+            case .noteCut where tick == argument:
+                release(voice: index)
+            case .noteDelay where tick == argument && voices[index].delayedNote != 0:
+                let note = voices[index].delayedNote - 1
+                voices[index].delayedNote = 0
+                startNote(note, voice: index, into: &output, filterClaimedNow: &filterClaimedNow)
+            default:
+                break
         }
     }
 
@@ -244,6 +356,7 @@ public struct SIDPlayerKernel: Sendable {
         voices[index].instrument = voices[index].selectedInstrument
         let instrument = program.instruments[Int(voices[index].instrument) - 1]
         voices[index].midiNote = midiNote
+        voices[index].pitch = SIDFrequencyTable.pitch(midiNote: Int(midiNote))
         voices[index].isSounding = true
         voices[index].gateHeld = true
         voices[index].triggered = true
@@ -365,8 +478,13 @@ public struct SIDPlayerKernel: Sendable {
             }
             let instrument = program.instruments[Int(voices[index].instrument) - 1]
             let step = instrument.steps[Int(voices[index].step)]
-            let note = step.isAbsolute ? Int(step.pitch) : Int(voices[index].midiNote) + Int(step.pitch)
-            let pitch = SIDFrequencyTable.pitch(midiNote: note) + voices[index].vibratoOffset
+            // An absolute step is a fixed pitch: it ignores the note and
+            // with it whatever slides and arpeggios did to the note.
+            let stepPitch = step.isAbsolute
+                ? SIDFrequencyTable.pitch(midiNote: Int(step.pitch))
+                : voices[index].pitch
+                    + SIDFrequencyTable.pitch(midiNote: Int(step.pitch) + voices[index].arpeggioSemitones)
+            let pitch = stepPitch + voices[index].vibratoOffset + voices[index].effectVibratoOffset
             let frequency = program.frequencyTable.frequency(forPitch: pitch)
             let pulseWidth = voices[index].pulseWidth
             if instrument.filterRouted { routing |= 1 << UInt8(index) }

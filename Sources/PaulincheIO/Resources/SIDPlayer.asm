@@ -47,6 +47,18 @@
 SID             = $d400
 SAMPLE_CHANNEL  = 3
 EFFECT_NOTE_OFF = 4
+; Effects a chip voice carries through the calls of its row. The numbers are
+; SIDEffectOpcode's.
+FX_ARPEGGIO     = 5
+FX_SLIDE_UP     = 6
+FX_SLIDE_DOWN   = 7
+FX_PORTAMENTO   = 8
+FX_VIBRATO      = 9
+FX_CUT          = 10
+FX_DELAY        = 11
+FX_LEGATO       = 12
+; Phase of an effect vibrato that is not running.
+VIBRATO_RESTS   = $80
 STEP_SIZE       = 3
 ; Step pitches are stored with this offset so a note plus a negative relative
 ; step stays an unsigned byte.
@@ -172,7 +184,8 @@ play            lda #0
                 lda tick
                 bne +
                 jsr decode_row
-+
++               jsr run_effects
+
                 ldx #2
 -               lda v_sounding,x
                 beq +
@@ -223,6 +236,16 @@ _cell           cpx #SAMPLE_CHANNEL
                 beq +
                 sta v_selected,x
 +               iny
+                iny
+                ; A cell without a voice effect on a voice that carries none
+                ; has nothing to end and nothing to begin. Most cells are
+                ; like that, and the calls that decode a row are the longest.
+                lda (zp_ptr),y
+                cmp #FX_ARPEGGIO
+                bcs _latch
+                lda v_fx,x
+                bne _latch
+                dey
                 lda (zp_ptr),y
                 beq _effect
                 sty cell_offset
@@ -230,31 +253,46 @@ _cell           cpx #SAMPLE_CHANNEL
                 beq +
                 jsr trigger
 +               ldy cell_offset
+                bne _effect
+
+_latch          lda (zp_ptr),y
+                sta zp_tmp
+                iny
+                lda (zp_ptr),y
+                sta zp_tmp + 1
+                dey
+                dey
+                sty cell_offset
+                jsr latch_effect
+                ldy cell_offset
+                lda (zp_ptr),y
+                beq _effect
+                ldy v_selected,x
+                beq +
+                jsr start_note
++               ldy cell_offset
+
 _effect         iny
                 lda (zp_ptr),y
                 beq _next
                 cmp #EFFECT_NOTE_OFF
-                bne _global
+                bcc _global
+                bne _next
                 cpx #SAMPLE_CHANNEL
                 beq _next
-                lda #$fe
-                sta v_gate_mask,x
-                cpx filter_owner
-                bne _next
-                lda #$ff
-                sta filter_owner
+                jsr release
                 bne _next
                 ; The sample voice has no driver yet: its notes are skipped,
                 ; its effects still steer the song.
 _sample         iny
                 bne _effect
+                ; Opcodes 1 to 3 store their argument into the three bytes
+                ; that follow each other at effect_targets.
 _global         sta zp_tmp
                 iny
                 lda (zp_ptr),y
                 sty cell_offset
                 ldy zp_tmp
-                ; Opcodes 1 to 3 store their argument into the three bytes
-                ; that follow each other at effect_targets.
                 sta effect_targets - 1,y
                 ldy cell_offset
                 dey
@@ -273,10 +311,41 @@ _next           iny
                 sta row_ticks
                 rts
 
-; A = note + 1, X = voice, Y = instrument number.
+; A = note + 1, X = voice, Y = instrument number. The row's effect decides
+; whether the note triggers now, later, or only moves the pitch.
+start_note      pha
+                lda v_fx,x
+                cmp #FX_DELAY
+                bne +
+                pla
+                sta v_delay_note,x
+                rts
++               cmp #FX_PORTAMENTO
+                beq _retarget
+                cmp #FX_LEGATO
+                bne _trigger
+                ; A voice that never played has nothing to carry over.
+_retarget       lda v_sounding,x
+                beq _trigger
+                pla
+                sec
+                sbc #1
+                sta v_target,x
+                ldy v_fx,x
+                cpy #FX_LEGATO
+                bne +
+                sta v_note,x
+                lda #0
+                sta v_fine,x
+                inc v_dirty,x
++               rts
+_trigger        pla
+
+; A = note + 1, X = voice, Y = instrument number. X is kept.
 trigger         sec
                 sbc #1
                 sta v_note,x
+                sta v_target,x
                 tya
                 sta v_instrument,x
                 lda #1
@@ -292,9 +361,14 @@ trigger         sec
                 sta v_step,x
                 sta v_step_calls,x
                 sta v_pw_falling,x
-                sta v_vib_lo,x
-                sta v_vib_hi,x
                 sta v_vib_falling,x
+                sta v_fine,x
+                ; The bend starts at what an effect vibrato of this row holds,
+                ; which runs on under the new note; without one that is zero.
+                lda v_fxvib_lo,x
+                sta v_vib_lo,x
+                lda v_fxvib_hi,x
+                sta v_vib_hi,x
                 lda ins_pulse_lo,y
                 sta v_pw_lo,x
                 lda ins_pulse_hi,y
@@ -318,6 +392,328 @@ _no_claim       cpx filter_owner
                 bne +
                 lda #$ff
                 sta filter_owner
++               rts
+
+; X = voice. Shuts the gate; a released owner gives the filter back. Returns
+; with the zero flag clear.
+release         cpx filter_owner
+                bne +
+                lda #$ff
+                sta filter_owner
++               lda #$fe
+                sta v_gate_mask,x
+                rts
+
+; --- Pattern effects --------------------------------------------------------
+
+; X = voice, zp_tmp = effect, zp_tmp + 1 = argument. Takes the row's effect
+; over for its calls; what the last row's effect added to the pitch for the
+; moment ends with that row.
+latch_effect    lda zp_tmp + 1
+                sta v_fx_arg,x
+                lda #0
+                sta v_delay_note,x
+                sta v_arp_phase,x
+                ldy v_arp,x
+                beq +
+                sta v_arp,x
+                inc v_dirty,x
++               lda zp_tmp
+                cmp #FX_ARPEGGIO
+                bcs +
+                ; Song effects and the note off are the row's, not the voice's.
+                lda #0
++               sta v_fx,x
+                cmp #FX_VIBRATO
+                beq _vibrato
+                cmp #FX_PORTAMENTO
+                bne +
+                lda zp_tmp + 1
+                beq +
+                sta v_porta_rate,x
++               lda #VIBRATO_RESTS
+                sta v_fxvib_phase,x
+                lda v_fxvib_lo,x
+                ora v_fxvib_hi,x
+                beq _done
+                jmp clear_fxvib
+                ; A vibrato that begins starts at the centre; one that
+                ; carries on from the row before keeps its place. A nibble
+                ; of zero keeps the last speed or depth.
+_vibrato        lda v_fxvib_phase,x
+                bpl +
+                lda #0
+                sta v_fxvib_phase,x
++               lda zp_tmp + 1
+                and #$f0
+                bne +
+                lda v_vib_memory,x
+                and #$f0
++               sta zp_tmp
+                lda zp_tmp + 1
+                and #$0f
+                bne +
+                lda v_vib_memory,x
+                and #$0f
++               ora zp_tmp
+                sta v_vib_memory,x
+_done           rts
+
+; Voices in rising order, as the host kernel takes them: two delayed notes
+; that claim the filter in the same call must settle it the same way.
+run_effects     lda v_fx
+                ora v_fx + 1
+                ora v_fx + 2
+                beq _none
+                ldx #0
+_voice          ldy v_fx,x
+                beq +
+                jsr _handler
++               inx
+                cpx #3
+                bne _voice
+_none           rts
+                ; Leaves through the handler's RTS.
+_handler        lda handler_hi - FX_ARPEGGIO,y
+                pha
+                lda handler_lo - FX_ARPEGGIO,y
+                pha
+                rts
+
+; The legato does all it does when its row is decoded.
+handlers        = [on_arpeggio, on_slide_up, on_slide_down, on_portamento, on_vibrato, on_cut, on_delay, run_effects._none]
+handler_lo      .byte <(handlers - 1)
+handler_hi      .byte >(handlers - 1)
+
+; The note plus nothing, the high nibble and the low nibble in turn.
+on_arpeggio     lda #0
+                ldy v_arp_phase,x
+                beq _set
+                lda v_fx_arg,x
+                cpy #1
+                bne _low
+                lsr a
+                lsr a
+                lsr a
+                lsr a
+                bpl _set
+_low            and #$0f
+_set            cmp v_arp,x
+                beq +
+                sta v_arp,x
+                inc v_dirty,x
++               iny
+                cpy #3
+                bcc +
+                ldy #0
++               tya
+                sta v_arp_phase,x
+                rts
+
+; A = rate in sixteenths of a semitone. Leaves it in 1/256 semitones in
+; zp_tmp (low) and zp_tmp + 1 (high).
+load_rate       sta zp_tmp + 1
+                asl a
+                asl a
+                asl a
+                asl a
+                sta zp_tmp
+                lda zp_tmp + 1
+                lsr a
+                lsr a
+                lsr a
+                lsr a
+                sta zp_tmp + 1
+                rts
+
+; Slides and the portamento rest on a row's first call, as in ProTracker.
+on_slide_up     lda tick
+                beq _rest
+                lda v_fx_arg,x
+                jsr load_rate
+                clc
+                lda v_fine,x
+                adc zp_tmp
+                sta v_fine,x
+                lda v_note,x
+                adc zp_tmp + 1
+                sta v_note,x
+                cmp #>SONG_MAXIMUM_PITCH
+                bcc _moved
+                bne _top
+                lda #<SONG_MAXIMUM_PITCH
+                cmp v_fine,x
+                bcs _moved
+_top            lda #>SONG_MAXIMUM_PITCH
+                sta v_note,x
+                lda #<SONG_MAXIMUM_PITCH
+                sta v_fine,x
+_moved          inc v_dirty,x
+_rest           rts
+
+on_slide_down   lda tick
+                beq _rest
+                lda v_fx_arg,x
+                jsr load_rate
+                sec
+                lda v_fine,x
+                sbc zp_tmp
+                sta v_fine,x
+                lda v_note,x
+                sbc zp_tmp + 1
+                sta v_note,x
+                bcs +
+                lda #0
+                sta v_note,x
+                sta v_fine,x
++               inc v_dirty,x
+_rest           rts
+
+; Towards the note in v_target, whose fraction is zero.
+on_portamento   lda tick
+                beq _rest
+                lda v_porta_rate,x
+                jsr load_rate
+                lda v_note,x
+                cmp v_target,x
+                bcc _up
+                bne _down
+                lda v_fine,x
+                beq _rest
+_down           sec
+                lda v_fine,x
+                sbc zp_tmp
+                sta v_fine,x
+                lda v_note,x
+                sbc zp_tmp + 1
+                sta v_note,x
+                bcc _arrive
+                cmp v_target,x
+                bcs _moved
+_arrive         lda v_target,x
+                sta v_note,x
+                lda #0
+                sta v_fine,x
+_moved          inc v_dirty,x
+_rest           rts
+_up             clc
+                lda v_fine,x
+                adc zp_tmp
+                sta v_fine,x
+                lda v_note,x
+                adc zp_tmp + 1
+                sta v_note,x
+                cmp v_target,x
+                bcs _arrive
+                bcc _moved
+
+; A triangle over 64 phases with its peak at 16; the offset is position
+; times depth times two, in 1/256 semitones.
+on_vibrato      lda tick
+                bne +
+                rts
++               lda v_vib_memory,x
+                lsr a
+                lsr a
+                lsr a
+                lsr a
+                clc
+                adc v_fxvib_phase,x
+                and #$3f
+                sta v_fxvib_phase,x
+                ; A = distance from the centre, Y = 1 below it.
+                ldy #0
+                cmp #16
+                bcc _scale
+                cmp #48
+                bcs _tail
+                cmp #33
+                bcs _below
+                eor #$ff
+                sec
+                adc #32
+                bpl _scale
+_below          sbc #32
+                iny
+                bne _scale
+_tail           eor #$ff
+                sec
+                adc #64
+                iny
+_scale          sta zp_tmp
+                sty zp_ptr
+                lda v_vib_memory,x
+                and #$0f
+                sta zp_tmp + 1
+                lda #0
+                ldy #4
+-               lsr zp_tmp + 1
+                bcc +
+                clc
+                adc zp_tmp
++               asl zp_tmp
+                dey
+                bne -
+                asl a
+                sta zp_tmp
+                lda #0
+                rol a
+                sta zp_tmp + 1
+                lda zp_ptr
+                beq +
+                sec
+                lda #0
+                sbc zp_tmp
+                sta zp_tmp
+                lda #0
+                sbc zp_tmp + 1
+                sta zp_tmp + 1
++               jsr clear_fxvib
+                clc
+                lda v_vib_lo,x
+                adc zp_tmp
+                sta v_vib_lo,x
+                lda v_vib_hi,x
+                adc zp_tmp + 1
+                sta v_vib_hi,x
+                lda zp_tmp
+                sta v_fxvib_lo,x
+                lda zp_tmp + 1
+                sta v_fxvib_hi,x
+                rts
+
+; X = voice. Takes the effect vibrato's offset out of the voice's bend, which
+; it shares with the instrument's vibrato.
+clear_fxvib     sec
+                lda v_vib_lo,x
+                sbc v_fxvib_lo,x
+                sta v_vib_lo,x
+                lda v_vib_hi,x
+                sbc v_fxvib_hi,x
+                sta v_vib_hi,x
+                lda #0
+                sta v_fxvib_lo,x
+                sta v_fxvib_hi,x
+                inc v_dirty,x
+                rts
+
+on_cut          lda tick
+                cmp v_fx_arg,x
+                bne +
+                jsr release
++               rts
+
+on_delay        lda tick
+                cmp v_fx_arg,x
+                bne +
+                lda v_delay_note,x
+                beq +
+                pha
+                lda #0
+                sta v_delay_note,x
+                pla
+                ldy v_selected,x
+                jsr trigger
 +               rts
 
 ; --- Instrument programs ----------------------------------------------------
@@ -498,17 +894,27 @@ _refresh        lda #0
                 sta zp_tmp
                 iny
                 lda (zp_ptr),y
-                bne +
-                clc
+                beq _relative
+                ; An absolute step is a fixed pitch: it ignores the note and
+                ; what slides and arpeggios did to it.
+                lda #0
+                beq _fraction
+                ; The sum stays below 256, so no carry reaches the second
+                ; addition.
+_relative       clc
                 lda zp_tmp
                 adc v_note,x
+                adc v_arp,x
                 sta zp_tmp
-+
-                ; Without a vibrato offset the pitch is a whole note, whose
+                lda v_fine,x
+                ; The step is read and its pointer free: it keeps the
+                ; fraction of the pitch.
+_fraction       sta zp_ptr
+                ; Without fraction and bend the pitch is a whole note, whose
                 ; frequency the song data holds ready. Every freshly triggered
                 ; note takes this path, which keeps the most expensive calls
                 ; short. Above the range the general path clamps.
-                lda v_vib_lo,x
+                ora v_vib_lo,x
                 ora v_vib_hi,x
                 bne _bend
                 ldy zp_tmp
@@ -523,11 +929,13 @@ _refresh        lda #0
                 sta sh_frequency_hi,x
                 jmp _control
 
-                ; Pitch = note * 256 + vibrato offset, so the offset's high
-                ; byte moves the note and its low byte is the fraction. The
-                ; carry of the note addition tells an overflow from an
-                ; underflow only together with the offset's sign.
+                ; Pitch = note * 256 + fraction + bend. The carry of the
+                ; note addition tells an overflow from an underflow only
+                ; together with the bend's sign.
 _bend           clc
+                lda zp_ptr
+                adc v_vib_lo,x
+                sta zp_ptr
                 lda zp_tmp
                 adc v_vib_hi,x
                 tay
@@ -542,9 +950,9 @@ _range          cpy #PITCH_BIAS
                 bcc _in_range
                 bne _clamp_high
                 lda #<SONG_MAXIMUM_PITCH
-                cmp v_vib_lo,x
+                cmp zp_ptr
                 bcc _clamp_high
-_in_range       lda v_vib_lo,x
+_in_range       lda zp_ptr
                 jmp _lookup
 _clamp_low      ldy #PITCH_BIAS
                 lda #0
@@ -749,6 +1157,20 @@ v_vib_lo        .fill 3
 v_vib_hi        .fill 3
 v_vib_falling   .fill 3
 v_dirty         .fill 3
+; v_note is the whole part of the voice's pitch and v_fine its fraction in
+; 1/256 semitones; slides and the portamento move both.
+v_fine          .fill 3
+v_target        .fill 3
+v_fx            .fill 3
+v_fx_arg        .fill 3
+v_arp           .fill 3
+v_arp_phase     .fill 3
+v_porta_rate    .fill 3
+v_vib_memory    .fill 3
+v_fxvib_phase   .fill 3
+v_fxvib_lo      .fill 3
+v_fxvib_hi      .fill 3
+v_delay_note    .fill 3
 v_control       .fill 3
 v_route         .fill 3
 

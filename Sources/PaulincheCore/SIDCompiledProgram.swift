@@ -105,4 +105,50 @@ public enum SIDEffectOpcode: UInt8, Equatable, Sendable {
     case patternBreak = 3
     /// Clear the gate so the envelope releases.
     case noteOff = 4
+    /// Semitones added to the note, cycling over 0, high nibble, low nibble
+    /// with every player call of the row.
+    case arpeggio = 5
+    /// Raise the voice's pitch by `argument` sixteenths of a semitone on
+    /// every call of the row after the first.
+    case slideUp = 6
+    case slideDown = 7
+    /// Move the pitch towards the cell's note instead of triggering it, at
+    /// `argument` sixteenths of a semitone per call after the first; 0 keeps
+    /// the voice's last rate.
+    case portamento = 8
+    /// Triangle vibrato for the calls of the row after the first: the high
+    /// nibble is the speed, the low nibble the depth, 0 keeps the last one.
+    case vibrato = 9
+    /// Clear the gate on call `argument` of the row.
+    case noteCut = 10
+    /// Trigger the cell's note on call `argument` of the row; a row that is
+    /// shorter drops it.
+    case noteDelay = 11
+    /// Take over the cell's note without a trigger: gate, envelope and
+    /// instrument program run on.
+    case legato = 12
+
+    /// Effects a chip voice carries through the calls of its row.
+    public var isVoiceEffect: Bool { rawValue >= Self.arpeggio.rawValue }
+}
+
+/// The numbers of the pattern effects, shared by the host kernel and the 6510
+/// player.
+public enum SIDEffectScale {
+    /// Slide and portamento arguments count sixteenths of a semitone, which
+    /// is the resolution of the frequency table.
+    public static let pitchUnitsPerRateStep = SIDFrequencyTable.unitsPerSemitone / 16
+    public static let vibratoPhases = 64
+    /// The triangle's peak is 16 phase steps; a depth of 1 peaks at an
+    /// eighth of a semitone.
+    public static let pitchUnitsPerVibratoStep = 2
+
+    /// Position on the vibrato triangle, -16...16, for a phase of 0...63.
+    public static func vibratoTriangle(phase: Int) -> Int {
+        switch phase {
+            case ..<16: phase
+            case ..<48: 32 - phase
+            default: phase - 64
+        }
+    }
 }

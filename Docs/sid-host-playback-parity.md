@@ -87,8 +87,47 @@ them as projects.
 | `sid-parity-modulation` | Pulse sweep with both bounds, vibrato with delay, filter sweeps up and down, filter ownership, absolute steps, pitch clamping at both ends of the table |
 | `sid-parity-transport` | Order repeats, `Fxx`, `Dxx`, and `Bxx` combined with `Dxx` |
 | `sid-parity-groove` | Groove across the song wrap, a dropped note, sample-voice cells |
+| `sid-parity-row-effects` | Note delay, note cut and legato: triggers and releases inside a row, a delayed note that claims the filter, a delay longer than its row |
+| `sid-parity-pitch-effects` | Slides against both ends of the frequency table, portamento in both directions with its rate memory, arpeggio, effect vibrato with its memories, each also on top of instrument steps and instrument vibrato |
 
-## Result of 2026-12-10
+## Result with the pattern effects (2026-12-10)
+
+All seven fixtures match write for write: 567 calls, 14,504 writes, 86 hard
+restart gaps of exactly 300 cycles, calls never more than 8 cycles off the
+frame. `Docs/sid-effects.md` describes the effects.
+
+| Fixture | Calls | Worst call | Mean |
+| --- | ---: | ---: | ---: |
+| `sid-parity-note-release` | 56 | 1,156 | 730 |
+| `sid-parity-hard-restart` | 48 | 2,173 | 1,201 |
+| `sid-parity-modulation` | 160 | 2,103 | 1,272 |
+| `sid-parity-transport` | 69 | 1,630 | 871 |
+| `sid-parity-groove` | 42 | 1,562 | 1,034 |
+| `sid-parity-row-effects` | 80 | 2,474 | 1,257 |
+| `sid-parity-pitch-effects` | 112 | 2,764 | 1,904 |
+
+The effects cost every song something, whether it uses them or not: the worst
+call of the five older fixtures grew by 117 to 182 cycles. A row's first call
+looks at each cell's effect before its note, a trigger sets three more bytes
+of pitch state, and a pitch now has a fraction to add. Three voices triggered
+with hard restart take 2,173 cycles, just inside the target of 2,200.
+
+The first version of the effects cost 470 to 580 cycles on those calls,
+because it took every cell through the effect code. Now a cell without a
+voice effect on a voice that carries none skips it, and a call in which no
+voice carries an effect does not enter the effect loop.
+
+A voice whose pitch moves is recomputed on every call, through the general
+frequency path with its shifts, which is why the pitch fixture averages 1,904
+cycles: all three voices slide, glide or swing nearly all the time. Its worst
+call, 2,764, decodes a row with a trigger under hard restart, a portamento
+retarget and a vibrato, and recomputes three pitches. 18 of its 112 calls and
+3 of the row fixture's 80 are over the target; none is over the limit. A song
+that bends all three voices while it triggers with hard restart can therefore
+exceed the target, and the measured worst case of a song is what `make
+sid-parity PROJECT=…` reports.
+
+## Result before the pattern effects (2026-12-10)
 
 All five fixtures match write for write: 375 calls, 9,617 writes, 62 hard
 restart gaps of exactly 300 cycles.

@@ -15,6 +15,8 @@ public enum SIDPlayerParityFixtures {
             modulation(),
             transport(),
             groove(),
+            rowEffects(),
+            pitchEffects(),
         ]
     }
 
@@ -201,11 +203,11 @@ public enum SIDPlayerParityFixtures {
         )
     }
 
-    private static var noteOff: EffectCommand {
+    static var noteOff: EffectCommand {
         EffectCommand(code: EffectCommand.nativeNoteOffCode)
     }
 
-    private static func fixture(
+    static func fixture(
         id: String,
         title: String,
         purpose: String,

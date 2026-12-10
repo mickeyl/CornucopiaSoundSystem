@@ -1,7 +1,7 @@
 # SID Target Implementation Plan
 
 **Date:** 2026-12-09, revised 2026-12-10  
-**Status:** Implementation contract. Phases 0 to 7 are done; the license is decided (GPL from version 2.0 on). Phase 8 is in progress: the export plays in VICE from the app; effects, content and the sample voice are open. See the dated "Phase N outcomes" sections.  
+**Status:** Implementation contract. Phases 0 to 7 are done; the license is decided (GPL from version 2.0 on). Phase 8 is in progress: the export plays in VICE from the app and the contract v1 effects are in; factory content, the Target Lab report and the sample voice are open. See the dated "Phase N outcomes" sections.  
 **Audience:** A fresh implementation context. Read this file together with `AGENTS.md` before editing.
 
 ## Mission
@@ -807,7 +807,19 @@ Exit criteria:
 
 **Emulator choice.** VICE's `x64sc`: cycle-exact, reSID for both chips, every option on the command line, and already the machine of the parity harness, so what plays is what was proven. Homebrew installs it (`make sid-tools-install`).
 
-Open in Phase 8: the contract v1 effects, the factory instruments and demo songs, the unsupported-effect matrix, a Target Lab report for SID songs, pattern packing, and the sample voice.
+**Contract v1 effects.** `0xy`, `1xx`, `2xx`, `3xx`, `4xy`, `ECx`, `EDx` and `L00` are in the compiler, the kernel and the 6510 player; `Docs/sid-effects.md` is the reference and the matrix of what is refused. The decisions behind it:
+
+- A voice has a 16-bit pitch of its own in 1/256 semitones (`v_note` and `v_fine` in the player). Slides and portamento move it and clamp it to the frequency table at once, so a slide that hit an end turns audibly on the next call instead of working off a hidden overshoot. Rates count sixteenths of a semitone, the table's resolution.
+- The portamento compares the pitch with the target note, whose fraction is zero, which keeps the comparison to one byte in the common case.
+- The effect vibrato is a triangle over 64 phases whose offset is computed from the phase (position times depth times two), not accumulated, so it cannot drift and vanishes when a row ends it. It shares the voice's bend with the instrument vibrato: the player adds and removes its offset there instead of summing two offsets on every call. A new note under a running effect vibrato keeps the vibrato's place; that was chosen over a restart because it costs a trigger two bytes less.
+- Slides, portamento and vibrato rest on a row's first call, as in ProTracker.
+- A note cut shuts the gate; a SID voice has no volume to cut.
+- The sample voice refuses every voice effect.
+- Effects run for the voices in rising order on both sides, because two delayed notes that claim the filter in one call must settle it the same way.
+
+Cost: the effects add 117 to 182 cycles to the worst call of songs that do not use them (three hard-restart triggers: 2,173, target 2,200). Effect-heavy rows exceed the target and stay under the limit; `Docs/sid-host-playback-parity.md` has the numbers and how the first version's 470 to 580 extra cycles came down. Two new fixtures, `sid-parity-row-effects` and `sid-parity-pitch-effects`, bring the proof to 567 calls and 14,504 writes.
+
+Open in Phase 8: the factory instruments, a Target Lab report for SID songs (it should estimate the worst call before export), pattern packing, and the sample voice.
 
 ### Phase 9 — optional PSID/.sid writer
 

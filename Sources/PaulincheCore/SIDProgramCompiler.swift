@@ -264,6 +264,16 @@ public enum SIDProgramCompiler {
             if let effect = cell.effect {
                 (compiled.effect, compiled.argument) = compile(effect, at: location)
             }
+            if compiled.effect.isVoiceEffect, isSampleVoice {
+                // The sample voice has no pitch state to bend and no gate.
+                report(.unsupportedEffect(code: cell.effect?.code ?? "", argument: compiled.argument), at: location)
+                compiled.effect = .none
+                compiled.argument = 0
+            }
+            if compiled.effect == .noteDelay, compiled.note == SIDCompiledProgram.Cell.noNote {
+                compiled.effect = .none
+                compiled.argument = 0
+            }
             return compiled
         }
 
@@ -299,6 +309,23 @@ public enum SIDProgramCompiler {
                     return (.patternBreak, UInt8(min(row, 255)))
                 case EffectCommand.nativeNoteOffCode:
                     return (.noteOff, 0)
+                case "0":
+                    return effect.argument == 0 ? (.none, 0) : (.arpeggio, effect.argument)
+                case "1":
+                    return effect.argument == 0 ? (.none, 0) : (.slideUp, effect.argument)
+                case "2":
+                    return effect.argument == 0 ? (.none, 0) : (.slideDown, effect.argument)
+                case "3":
+                    return (.portamento, effect.argument)
+                case "4":
+                    return (.vibrato, effect.argument)
+                case "E" where effect.argument >> 4 == 0xC:
+                    return (.noteCut, effect.argument & 0x0f)
+                case "E" where effect.argument >> 4 == 0xD:
+                    // A delay of no calls is the note itself.
+                    return effect.argument & 0x0f == 0 ? (.none, 0) : (.noteDelay, effect.argument & 0x0f)
+                case EffectCommand.legatoCode:
+                    return (.legato, 0)
                 default:
                     report(.unsupportedEffect(code: effect.code, argument: effect.argument), at: location)
             }
