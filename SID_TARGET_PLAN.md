@@ -1,7 +1,7 @@
 # SID Target Implementation Plan
 
 **Date:** 2026-12-09, revised 2026-12-10  
-**Status:** Implementation contract. Phases 0 to 7 are done; the license is decided (GPL from version 2.0 on). Phase 8 is in progress: the export plays in VICE from the app, the contract v1 effects are in, four demo songs are bundled, the C64 target check estimates call cost and memory, the sample voice plays on host and target, and a factory library of 50 chip instruments is in; pattern packing is open. See the dated "Phase N outcomes" sections.  
+**Status:** Implementation contract. Phases 0 to 7 are done; the license is decided (GPL from version 2.0 on). Phase 8 is in progress: the export plays in VICE from the app, the contract v1 effects are in, four demo songs are bundled, the C64 target check estimates call cost and memory, the sample voice plays on host and target, a factory library of 50 chip instruments is in and patterns are stored packed. Phase 8 is complete but for the listening checks only the owner can make; Phases 9 and 10 are optional and not started. See the dated "Phase N outcomes" sections.  
 **Audience:** A fresh implementation context. Read this file together with `AGENTS.md` before editing.
 
 ## Mission
@@ -845,7 +845,23 @@ What the library is not yet: the file-based library browser of the sidebar does 
 
 The tour also shows what is left: its 800 rows take 15.5 KB of song data, because patterns are stored one byte per field and cell.
 
-Open in Phase 8: pattern packing.
+**Pattern packing.** A pattern in the exported song is no longer its cells, sixteen bytes a row. It is the addresses of its rows (low bytes and high bytes in two tables, so a row number indexes both), and a row is stored once for the whole song however often it occurs. A row is a mask byte and the fields of the cells that have any: two bits per voice, an effect half (argument, effect) and a note half (instrument, note), in that order, because the player must know a row's effect before it starts the note. `SIDPatternPacker` (PaulincheIO) writes it; `decode_row` and `sample_cell` in `SIDPlayer.asm` read it. The kernel and the compiled program are untouched: packing is a matter between the data writer and the 6510 player, and the harness proves it, write for write, for all eight fixtures, the four demo songs and the factory tour.
+
+Three other layouts were measured on the five songs before this one was chosen. Row addresses alone (rows unpacked) leave 42 to 84 % of the old size, a dictionary of cells 23 to 35 % but only for songs with at most 255 distinct cells, which the 256 rows of Glide Path already use 103 of; addresses plus masked rows were estimated at 16 to 45 % and have no such limit. As built, the patterns take 17 % (factory tour) to 46 % (Glide Path) of what they took; the table shows all of a song's data, with its frequency tables, instruments and samples.
+
+| Song | Song data before | after |
+| --- | ---: | ---: |
+| Pulse Runner | 5,009 | 1,872 |
+| Glide Path | 4,993 | 2,797 |
+| Ring Station | 3,983 | 1,713 |
+| Digi Break (1.9 KB of samples) | 7,136 | 4,048 |
+| Factory tour (800 rows) | 15,454 | 4,770 |
+
+The decoding got shorter with it, because an empty cell is now two bits instead of four bytes to look at: the worst calls of the fixtures fell by 44 to 84 cycles (three hard-restart triggers 2,126 instead of 2,173, the pitch fixture 2,720 instead of 2,764), only the transport fixture rose by 6. Pulse Runner's worst call is now 2,195, under the target. The call-cost model was fitted again to 11,681 calls (the six fixtures without samples, the three demo songs without samples and the factory tour); its error on a song's worst call lies between 104 cycles too low and 54 too high, as before, and the counted additions of the sample voice were set again from the three songs with samples (55 per call, 55 for a row, 85 for a start, a stop 50 less than a fitted sample-voice cell). `Docs/sid-call-cost.md` and `Docs/sid-host-playback-parity.md` hold the numbers.
+
+A song whose rows all differ grows by two bytes a row against the old layout at worst; no bundled song comes near that.
+
+Phase 8 has nothing open in code. Not done, and the owner's to do: listening to the sample voice and the factory instruments on reSIDfp and in VICE, and clicking through the new menus.
 
 ### Phase 9 — optional PSID/.sid writer
 

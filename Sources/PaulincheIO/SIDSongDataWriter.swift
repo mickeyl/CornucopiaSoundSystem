@@ -80,7 +80,10 @@ public enum SIDSongDataWriter {
         }
         table("song_order_pattern", program.orders.map(\.pattern))
         table("song_order_repeat", program.orders.map { Int($0.repeatCount) })
-        pointers("song_pattern", to: "pattern", count: program.patterns.count)
+        // A pattern is the addresses of its rows, low bytes and high bytes
+        // apart so that a row number indexes both.
+        pointers("song_rowlo", to: "rowlo", count: program.patterns.count)
+        pointers("song_rowhi", to: "rowhi", count: program.patterns.count)
         table("song_pattern_last_row", program.patterns.map { $0.rowCount - 1 })
         table("song_frequency_lo", program.frequencyTable.entries.map { Int($0 & 0xff) })
         table("song_frequency_hi", program.frequencyTable.entries.map { Int($0 >> 8) })
@@ -144,10 +147,18 @@ public enum SIDSongDataWriter {
                 [Int(step.control), Int(step.pitch) + pitchBias, step.isAbsolute ? 1 : 0]
             })
         }
-        for (index, pattern) in program.patterns.enumerated() {
-            table("pattern_\(index)", pattern.cells.flatMap { cell in
-                [Int(cell.instrument), Int(cell.note), Int(cell.effect.rawValue), Int(cell.argument)]
-            })
+        let packed = SIDPatternPacker.pack(program)
+        for (index, pattern) in packed.patterns.enumerated() {
+            for (suffix, selector) in [("lo", "<"), ("hi", ">")] {
+                lines.append("row\(suffix)_\(index)")
+                for start in stride(from: 0, to: pattern.count, by: bytesPerLine) {
+                    let rows = pattern[start..<min(start + bytesPerLine, pattern.count)]
+                    lines.append("                .byte " + rows.map { "\(selector)row_\($0)" }.joined(separator: ", "))
+                }
+            }
+        }
+        for (index, row) in packed.rows.enumerated() {
+            table("row_\(index)", row.map(Int.init))
         }
 
         let samples = program.samples

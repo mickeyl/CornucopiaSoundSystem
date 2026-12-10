@@ -41,16 +41,16 @@ public enum SIDCallCostEstimator {
     }
 
     /// Cycles per unit of `Work`, in the order of `Term`: a least-squares fit
-    /// to 6,891 calls of the parity fixtures and the bundled demo songs
-    /// measured in VICE. `Docs/sid-call-cost.md` holds the fit and how to
+    /// to 11,681 calls of the parity fixtures, the bundled demo songs and the
+    /// factory tour, those without samples, measured in VICE. `Docs/sid-call-cost.md` holds the fit and how to
     /// repeat it; refit after any change to the 6510 player.
     static let weights: [Double] = [
-        523, 288, 19, 121, 59, 55, 310, 63, 179, 69, 95, 63, -37, 52, 66, 214, 133, 38, 119, 12, 97,
+        489, 191, 41, 125, 82, 47, 317, 75, 180, 61, 104, 66, -41, 50, 71, 223, 109, 62, 109, 12, 92,
     ]
 
     /// How far the estimate of a song's most expensive call may lie from the
-    /// measured one. Over the songs of the fit it lay between 106 cycles
-    /// below and 49 above.
+    /// measured one. Over the songs of the fit it lay between 100 cycles
+    /// below and 57 above.
     public static let tolerance = 150
 
     public static func work(program: SIDCompiledProgram, trace: SIDPlaybackReferenceTrace) -> [Work] {
@@ -157,11 +157,14 @@ public enum SIDCallCostEstimator {
 
     private enum SampleVoiceCycles {
         /// The look for a note cut and the volume register's shadow.
-        static let everyCall = 45
-        /// The sample voice's cell, read even when it is empty.
-        static let rowStart = 66
+        static let everyCall = 55
+        /// The sample voice's cell, looked at even when it is empty.
+        static let rowStart = 55
         /// On top of what a cell on the sample voice costs in any song.
         static let start = 85
-        static let stop = 25
+        /// A stop takes the short way through the cell: less than the
+        /// fitted weight of a cell on the sample voice, which in a song
+        /// without samples is always one of the song's effects.
+        static let stop = -50
     }
 }

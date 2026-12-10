@@ -355,111 +355,126 @@ play            lda #0
 
 decode_row      ldx order
                 ldy song_order_pattern,x
-                lda row
-                lsr a
-                lsr a
-                lsr a
-                lsr a
-                sta zp_tmp
-                lda row
-                asl a
-                asl a
-                asl a
-                asl a
-                clc
-                adc song_pattern_lo,y
+                lda song_rowlo_lo,y
                 sta zp_ptr
-                lda zp_tmp
-                adc song_pattern_hi,y
+                lda song_rowlo_hi,y
                 sta zp_ptr + 1
+                lda song_rowhi_lo,y
+                sta zp_tmp
+                lda song_rowhi_hi,y
+                sta zp_tmp + 1
+                ldy row
+                lda (zp_ptr),y
+                tax
+                lda (zp_tmp),y
+                sta zp_ptr + 1
+                stx zp_ptr
 
-                ldx #0
+                ; A row is a mask and the fields of the cells that have any.
+                ; Each cell owns two bits of the mask, the first voice the
+                ; lowest: an effect half (argument, effect) and a note half
+                ; (instrument, note), stored in that order.
                 ldy #0
-_cell           cpx #SAMPLE_CHANNEL
-                beq _sample
+                lda (zp_ptr),y
+                sta row_mask
+                iny
+                ldx #0
+_cell           lsr row_mask
+                bcs _with_effect
+                ; A cell without an effect on a voice that carries none has
+                ; nothing to end and nothing to begin. Most cells are like
+                ; that, and the calls that decode a row are the longest.
+                lda v_fx,x
+                beq +
+                lda #0
+                sta zp_tmp
+                sta zp_tmp + 1
+                sty cell_offset
+                jsr latch_effect
+                ldy cell_offset
++               lsr row_mask
+                bcc _next
                 lda (zp_ptr),y
                 beq +
                 sta v_selected,x
 +               iny
-                iny
-                ; A cell without a voice effect on a voice that carries none
-                ; has nothing to end and nothing to begin. Most cells are
-                ; like that, and the calls that decode a row are the longest.
                 lda (zp_ptr),y
-                cmp #FX_ARPEGGIO
-                bcs _latch
-                lda v_fx,x
-                bne _latch
-                dey
-                lda (zp_ptr),y
-                beq _effect
+                beq _unplayed
                 sty cell_offset
                 ldy v_selected,x
                 beq +
                 jsr trigger
 +               ldy cell_offset
-                bne _effect
+_unplayed       iny
+_next           inx
+                cpx #SAMPLE_CHANNEL
+                bne _cell
+                beq _sample_voice
 
-_latch          lda (zp_ptr),y
-                sta zp_tmp
+_with_effect    lda (zp_ptr),y
+                sta zp_tmp + 1
                 iny
                 lda (zp_ptr),y
-                sta zp_tmp + 1
-                dey
-                dey
-                sty cell_offset
+                sta zp_tmp
+                iny
+                cmp #FX_ARPEGGIO
+                bcs _latch
+                lda v_fx,x
+                beq _note
+_latch          sty cell_offset
                 jsr latch_effect
                 ldy cell_offset
+_note           lsr row_mask
+                bcc _row_effect
                 lda (zp_ptr),y
-                beq _effect
+                beq +
+                sta v_selected,x
++               iny
+                lda (zp_ptr),y
+                beq _silent
+                sty cell_offset
                 ldy v_selected,x
                 beq +
                 jsr start_note
 +               ldy cell_offset
-
-_effect         iny
-                lda (zp_ptr),y
-                beq _next
+_silent         iny
+                ; A voice effect has been latched. What else there is belongs
+                ; to the row: a note off, or one of the song's effects, whose
+                ; opcodes 1 to 3 store their argument into the three bytes
+                ; that follow each other at effect_targets.
+_row_effect     lda v_fx,x
+                bne _next
+                lda zp_tmp
                 cmp #EFFECT_NOTE_OFF
                 bcc _global
                 bne _next
-                cpx #SAMPLE_CHANNEL
-                beq _next
                 jsr release
                 bne _next
+_global         sty cell_offset
+                tay
+                lda zp_tmp + 1
+                sta effect_targets - 1,y
+                ldy cell_offset
+                bne _next
+
+_sample_voice
         .if SONG_SAMPLE_COUNT > 0
-                ; The sample voice's note, cut and note off are done there;
-                ; here its effects still steer the song.
-_sample         jsr sample_cell
-                bne _effect
+                jsr sample_cell
         .else
                 ; A song without samples has nothing to play here; the
                 ; voice's effects still steer the song.
-_sample         iny
-                bne _effect
-        .endif
-                ; Opcodes 1 to 3 store their argument into the three bytes
-                ; that follow each other at effect_targets.
-_global         sta zp_tmp
+                lsr row_mask
+                bcc +
+                lda (zp_ptr),y
+                tax
                 iny
                 lda (zp_ptr),y
-                sty cell_offset
-                ldy zp_tmp
+                cmp #EFFECT_NOTE_OFF
+                bcs +
+                tay
+                txa
                 sta effect_targets - 1,y
-                ldy cell_offset
-                dey
-_next           iny
-                iny
-                inx
-                cpx #4
-        .if SONG_SAMPLE_COUNT > 0
-                ; The sample voice's call has put the loop's start out of a
-                ; branch's reach.
-                beq +
-                jmp _cell
 +
-        .else
-                bne _cell
         .endif
 
         .if SONG_GROOVE_LENGTH > 0
@@ -1267,40 +1282,58 @@ enter           stx order
         .if SONG_SAMPLE_COUNT > 0
 ; --- Sample voice: the frame side -------------------------------------------
 
-; The sample voice's cell at (zp_ptr),y. Returns with Y on the cell's note
-; and X = SAMPLE_CHANNEL.
-sample_cell     lda (zp_ptr),y
+; The sample voice's cell, the last of a row: Y is at its fields in the row
+; at (zp_ptr), and the two lowest bits of row_mask say which halves it has.
+; Its note, cut and note off are done here, and so are the song's effects
+; that stand in its column.
+sample_cell     lda #$ff
+                sta sample_cut
+                lda #0
+                sta zp_tmp
+                lsr row_mask
+                bcc +
+                lda (zp_ptr),y
+                sta zp_tmp + 1
+                iny
+                lda (zp_ptr),y
+                sta zp_tmp
+                iny
++               lsr row_mask
+                bcc _effect
+                lda (zp_ptr),y
                 beq +
                 sta sample_selected
-+               ldx #$ff
-                stx sample_cut
-                iny
-                iny
++               iny
                 lda (zp_ptr),y
-                cmp #EFFECT_NOTE_OFF
-                bne +
-                dey
-                jsr sample_stop
-                beq _done
-+               cmp #FX_CUT
-                bne +
-                iny
-                lda (zp_ptr),y
-                sta sample_cut
-                dey
-                ; A cut on the row's first call leaves nothing of the note.
                 tax
-                beq _silent
-+               dey
-                lda (zp_ptr),y
+                lda zp_tmp
+                cmp #EFFECT_NOTE_OFF
+                beq _stop
+                cmp #FX_CUT
+                bne _start
+                lda zp_tmp + 1
+                sta sample_cut
+                ; A cut on the row's first call leaves nothing of the note.
                 beq _done
-                sty cell_offset
+_start          txa
+                beq _song
                 jsr sample_start
-                ldy cell_offset
-                bne _done
-_silent         dey
-_done           ldx #SAMPLE_CHANNEL
+_song           ldy zp_tmp
+                beq _done
+                cpy #EFFECT_NOTE_OFF
+                bcs _done
+                lda zp_tmp + 1
+                sta effect_targets - 1,y
+_done           rts
+_effect         lda zp_tmp
+                cmp #EFFECT_NOTE_OFF
+                beq _stop
+                cmp #FX_CUT
+                bne _song
+                lda zp_tmp + 1
+                sta sample_cut
                 rts
+_stop           jmp sample_stop
 
 ; A = note + 1. Starts the selected sample at the note's period; a note
 ; outside the latch table plays at the table's end.
@@ -1396,6 +1429,7 @@ filter_cutoff   .word 0
 filter_claimed  .byte 0
 routing         .byte 0
 cell_offset     .byte 0
+row_mask        .byte 0
 trigger_mask    .byte 0
 
 v_selected      .fill 3

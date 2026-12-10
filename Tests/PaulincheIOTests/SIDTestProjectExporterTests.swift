@@ -61,15 +61,20 @@ final class SIDTestProjectExporterTests: XCTestCase {
         XCTAssertEqual(try bytes(of: "ins_hold_step", in: data)[3], "$09")
     }
 
-    func testCellsAreStoredInstrumentFirst() throws {
+    func testAPatternIsTheAddressesOfItsPackedRows() throws {
         let data = SIDSongDataWriter.write(try program("sid-parity-note-release"), title: "").data
-        let cells = try bytes(of: "pattern_0", in: data)
+        let low = try bytes(of: "rowlo_0", in: data)
+        let high = try bytes(of: "rowhi_0", in: data)
 
-        XCTAssertEqual(cells.count, 8 * SIDVoiceLayout.channelCount * 4)
-        // Row 0, voice 1: instrument 1, C-4 as MIDI note 60 + 1.
-        XCTAssertEqual(Array(cells.prefix(4)), ["$01", "$3d", "$00", "$00"])
-        // Row 4, voice 1: note off.
-        XCTAssertEqual(Array(cells[(4 * 16)..<(4 * 16 + 4)]), ["$00", "$00", "$04", "$00"])
+        XCTAssertEqual(low.count, 8)
+        XCTAssertEqual(high, low.map { ">" + $0.dropFirst() })
+        // Row 0, voice 1: a note half with instrument 1 and C-4 as MIDI note 60 + 1.
+        XCTAssertEqual(try bytes(of: String(low[0].dropFirst()), in: data), ["$02", "$01", "$3d"])
+        // Row 4, voice 1: an effect half with the note off.
+        XCTAssertEqual(try bytes(of: String(low[4].dropFirst()), in: data), ["$01", "$00", "$04"])
+        // The empty rows between them are one row.
+        XCTAssertEqual(low[1], low[2])
+        XCTAssertEqual(try bytes(of: String(low[1].dropFirst()), in: data), ["$00"])
     }
 
     func testWholeNoteFrequenciesMatchThePitchConversion() throws {

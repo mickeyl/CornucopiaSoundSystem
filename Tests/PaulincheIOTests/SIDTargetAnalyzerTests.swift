@@ -9,18 +9,18 @@ final class SIDTargetAnalyzerTests: XCTestCase {
     /// with samples this is the player's own cost, without the interrupts of
     /// the sample voice that fell into the call.
     private static let measuredWorstCycles: [String: Int] = [
-        "sid-parity-groove": 1_769,
-        "sid-parity-hard-restart": 2_173,
-        "sid-parity-modulation": 2_103,
-        "sid-parity-note-release": 1_156,
-        "sid-parity-pitch-effects": 2_764,
-        "sid-parity-row-effects": 2_474,
-        "sid-parity-sample-voice": 2_030,
-        "sid-parity-transport": 1_630,
-        "Pulse Runner": 2_251,
-        "Glide Path": 2_716,
-        "Ring Station": 2_431,
-        "Digi Break": 2_478,
+        "sid-parity-groove": 1_687,
+        "sid-parity-hard-restart": 2_126,
+        "sid-parity-modulation": 2_026,
+        "sid-parity-note-release": 1_078,
+        "sid-parity-pitch-effects": 2_720,
+        "sid-parity-row-effects": 2_415,
+        "sid-parity-sample-voice": 1_946,
+        "sid-parity-transport": 1_636,
+        "Pulse Runner": 2_195,
+        "Glide Path": 2_621,
+        "Ring Station": 2_397,
+        "Digi Break": 2_430,
     ]
 
     private func estimatedWorstCycles(of song: PaulincheSong) throws -> Int {
@@ -103,19 +103,27 @@ final class SIDTargetAnalyzerTests: XCTestCase {
         let program = try XCTUnwrap(SIDProgramCompiler.compile(song: song).program)
         let memory = try XCTUnwrap(SIDTargetAnalyzer.analyze(song: song).memory)
 
-        let cells = program.patterns.reduce(0) { $0 + $1.cells.count }
-        XCTAssertGreaterThan(memory.songDataBytes, cells * 4)
-        XCTAssertLessThan(memory.songDataBytes, cells * 4 + 1_500, "tables and instruments are small next to the patterns")
+        let rows = program.patterns.reduce(0) { $0 + $1.rowCount }
+        XCTAssertGreaterThan(memory.songDataBytes, rows * 2, "every row of a pattern is an address")
+        XCTAssertLessThan(memory.songDataBytes, rows * 16 * 2 / 3, "all tables together take less than the unpacked cells did")
         XCTAssertEqual(memory.usedBytes, SIDTargetAnalyzer.playerReservedBytes + memory.songDataBytes)
         XCTAssertEqual(memory.availableBytes, 0xc000)
     }
 
     func testASongTooLargeForTheMemoryIsBlocked() throws {
         var song = try BundledDemoProject.ringStation.loadSong()
-        let source = song.patterns[1]
-        for id in 100..<112 {
+        // Rows that all differ: a row that repeats is stored once.
+        for index in 0..<14 {
+            let id = 100 + index
             var pattern = Pattern(id: id, name: "Long", rowCount: 256, channelCount: SIDVoiceLayout.channelCount)
-            for row in 0..<source.rows.count { pattern.rows[row] = source.rows[row] }
+            for row in 0..<256 {
+                let cell = PatternCell(
+                    note: Note(midiNote: 36 + row % 48),
+                    instrument: 0,
+                    effect: EffectCommand(code: "0", argument: UInt8(1 + index * 6 + row / 48))
+                )
+                for voice in 0..<SIDVoiceLayout.chipVoiceCount { pattern.rows[row].cells[voice] = cell }
+            }
             song.patterns.append(pattern)
             song.orders.append(OrderEntry(patternID: id))
         }

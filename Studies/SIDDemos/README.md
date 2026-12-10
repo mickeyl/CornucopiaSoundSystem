@@ -38,16 +38,20 @@ Measured on 2026-12-10 (VICE 3.10, cycle target 2,200, limit 3,000 per call):
 
 | Project | Calls | Writes | Worst call | Mean | Calls over the target |
 | --- | --- | --- | --- | --- | --- |
-| Pulse Runner | 2,336 | 59,885 | 2,251 | 1,150 | 108 |
-| Glide Path | 2,336 | 59,816 | 2,716 | 1,399 | 174 |
-| Ring Station | 1,652 | 42,353 | 2,431 | 1,009 | 2 |
-| Digi Break | 2,336 | 57,891 | 2,478 | 1,157 | 85 |
+| Pulse Runner | 2,336 | 59,885 | 2,195 | 1,139 | 0 |
+| Glide Path | 2,336 | 59,816 | 2,621 | 1,389 | 161 |
+| Ring Station | 1,652 | 42,353 | 2,397 | 995 | 2 |
+| Digi Break | 2,336 | 57,891 | 2,430 | 1,141 | 54 |
 
 All four match the host kernel write for write. Glide Path is the expensive
 one by design: it bends all three voices while it triggers notes with hard
 restart.
 
 For Digi Break the columns count the player's own work. On top of it the
-sample voice wrote 212,166 values for 180 samples, none of them late, and
-its interrupts stretched the longest call to 4,384 cycles and the longest
-hard-restart gap from 300 to 567 cycles.
+sample voice wrote 212,170 values for 180 samples, none of them late, and
+its interrupts stretched the longest call to 4,338 cycles and the longest
+hard-restart gap from 300 to 618 cycles.
+
+The numbers are those of the player with packed patterns. Pulse Runner now
+stays under the target in VICE; the target check, whose estimate of its
+worst call is 57 cycles too high, still reports calls over the target.

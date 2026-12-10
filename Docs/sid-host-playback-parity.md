@@ -91,6 +91,34 @@ them as projects.
 | `sid-parity-pitch-effects` | Slides against both ends of the frequency table, portamento in both directions with its rate memory, arpeggio, effect vibrato with its memories, each also on top of instrument steps and instrument vibrato |
 | `sid-parity-sample-voice` | One-shot and looped samples at the root, at both ends of the range and in between, a sample that takes over from another, note off, `EC3`, `EC0`, a hard restart and a filter-mode change while a sample plays, the song wrap under a playing sample |
 
+## Result with packed patterns (2026-12-10)
+
+Patterns are stored packed (`SIDPatternPacker`, `decode_row`): a pattern is
+the addresses of its rows, a row is stored once per song, and a row is a mask
+and the fields of the cells that have any. The kernel did not change, so the
+reference traces are the old ones, and all eight fixtures, the four demo
+songs and the factory tour match them write for write.
+
+| Fixture | Calls | Worst call | before | Mean |
+| --- | ---: | ---: | ---: | ---: |
+| `sid-parity-note-release` | 56 | 1,078 | 1,156 | 701 |
+| `sid-parity-hard-restart` | 48 | 2,126 | 2,173 | 1,166 |
+| `sid-parity-modulation` | 160 | 2,026 | 2,103 | 1,250 |
+| `sid-parity-transport` | 69 | 1,636 | 1,630 | 844 |
+| `sid-parity-groove` | 42 | 1,687 | 1,769 | 1,070 |
+| `sid-parity-row-effects` | 80 | 2,415 | 2,474 | 1,239 |
+| `sid-parity-pitch-effects` | 112 | 2,720 | 2,764 | 1,889 |
+| `sid-parity-sample-voice` | 96 | 1,946 | 2,030 | 897 |
+
+The decoding became shorter because an empty cell is two bits of the mask
+where it was four bytes to look at. Only the transport fixture's worst call
+rose, by 6 cycles. 16 calls of the
+pitch fixture and 2 of the row fixture are over the target of 2,200.
+
+The sample fixture's stream is 8,762 values now, one less than before: its
+looped samples run until a later call stops them, and that call comes a few
+cycles earlier. Its longest call is 3,801 cycles, its longest gap 567.
+
 ## Result with the sample voice (2026-12-10)
 
 All eight fixtures match: 663 calls and 16,870 player writes. The six
