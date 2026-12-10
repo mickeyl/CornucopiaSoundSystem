@@ -195,7 +195,12 @@ public final class SIDAuditionEngine: @unchecked Sendable {
             return
         }
         let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!
-        let node = AVAudioSourceNode(format: format) { [unowned self] _, _, frameCount, audioBufferList -> OSStatus in
+        // Unretained on purpose. A retain for the length of the call could be
+        // the last one when the owner lets go meanwhile, and the engine would
+        // then be torn down on the audio thread, where detaching the node
+        // waits for that very thread. `stop()` in deinit keeps the object
+        // alive until no render call is in flight.
+        let node = AVAudioSourceNode(format: format) { [unowned(unsafe) self] _, _, frameCount, audioBufferList -> OSStatus in
             renderCycle(frameCount: frameCount, audioBufferList: audioBufferList)
             return noErr
         }
