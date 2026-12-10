@@ -1,0 +1,678 @@
+# SID Target Implementation Plan
+
+**Date:** 2026-12-09  
+**Status:** Proposed implementation contract, revised after independent review  
+**Audience:** A fresh implementation context. Read this file together with `AGENTS.md` before editing.
+
+## Mission
+
+Extend CornucopiaSoundSystem with a first-class Commodore 64 SID target while preserving the finished four-channel OCS product exactly as it is.
+
+The goal is not a loosely SID-flavoured software synth. The goal is a tracker target whose macOS playback executes the same deterministic player contract that can be exported to a real C64/6510 music routine. In the same way that OCS songs compile to a real 68000 player and are verified on an emulated Amiga, SID songs must compile to real C64 target routines and be verified in an emulator.
+
+## Binding product decisions
+
+These are decisions already made with the product owner. Do not reopen them unless a hard technical contradiction is discovered.
+
+1. **Target per song, not mixed songs.** A project is either an Amiga OCS project or a C64 SID project. Do not allow mixed OCS/SID instruments in one song.
+2. **SID export is a core requirement.** It is not a later bonus. Architecture, timing, persistence and feature gating must be export-aware from the first milestone.
+3. **Fixed voice mapping.** SID songs initially have exactly three tracker channels. Channel 0 drives SID voice 1, channel 1 voice 2, channel 2 voice 3. No dynamic voice stealing.
+4. **PAL first.** Implement the PAL C64 target first. NTSC is a later target profile, not an afterthought in the data model.
+5. **One player call per frame in v1.** True multispeed means multiple evenly spaced player calls per frame and is explicitly out of scope for the first persistent format. Instrument sequence speed may still be expressed as a number of player calls per step.
+6. **A SID instrument is a small program, not static settings.** It must model waveform/pitch/gate sequencing, pulse-width motion, vibrato/glide and filter interaction. A plain waveform+ADSR preset model would repeat the failed `sidmachine` assumption.
+7. **One host playback kernel.** There must not be one host reference interpreter plus a second host realtime interpreter that merely tries to match it. The compiled-program kernel is the semantic source of truth; the realtime renderer only executes its register-write output through reSIDfp.
+8. **Ordered writes, not just end-of-tick state, are the parity contract.** SID behavior depends on the order of control, ADSR and test-bit writes within a player call.
+9. **No HVSC extraction dependency.** HVSC mining is a later optional Trace Lab. The tracker and factory instruments must be useful before any HVSC pipeline exists.
+10. **Licensing direction accepted.** The owner is willing to publish future combined versions under GPL because reSIDfp/libresidfp is GPL. Existing MIT releases remain MIT. Do not copy GPL code into the tree until license/notice handling has been done in the same or a preceding commit.
+11. **OCS is feature-complete.** Per `AGENTS.md`, do not destabilize, redesign or “improve” the OCS player while adding SID. Changes to shared code must be behavior-preserving and covered by golden tests.
+
+## Verified external facts
+
+These were checked while writing this revised plan:
+
+- PAL C64: 985,248 Hz CPU clock, 312 raster lines × 63 cycles = **19,656 cycles/frame**, frame rate ≈ **50.125 Hz**.
+- NTSC C64 reference for later: 1,022,727 Hz, 263 lines × 65 cycles = **17,095 cycles/frame**, frame rate ≈ **59.826 Hz**.
+- Current standalone upstream is `libsidplayfp/libresidfp`, GPL-2.0-or-later. Tag `v1.3.0` is commit `5393471a02a505ff43aa710148b2d35289b72c31` dated 2026-11-13. Prefer that tag over copying a reSIDfp snapshot out of another project.
+- `residfp` exposes direct register writes plus cycle-based clocking (`write`, `clock`, `setChipModel`, `setSamplingParameters`). It does not expose per-voice mute or per-voice level metering.
+- Homebrew has `tass64` 1.60.3243 (alias `64tass`) and `vice` 3.10. `xa` is already installed locally, but `tass64` is the preferred new assembler unless the Phase-0 spike finds a blocking problem.
+- VICE `x64sc` supports `-limitcycles`, `-console`, `-warp`, `-autostart`, and a `dump` sound device (`-sounddev dump -soundarg <path>`) that writes SID register writes as elapsed-cycle/register/value lines. Use this as the primary register-write trace source.
+- `outSIDer` commit `406a24c7a0cdab995a7b6374b27f93d7b7e0a2dc` is GPL-3.0-or-later. It is useful as behavioral prior art, but do not copy its implementation wholesale. In particular, it uses nominal 50/60 Hz timing (`clock / 50`) rather than exact C64 frame cycles; this plan deliberately uses exact frame cycles.
+- On a real SID there is **no per-voice volume register**. There is only per-voice envelope sustain and the shared `$D418` master-volume nibble.
+
+## Current architectural facts
+
+- `PaulincheSong` is largely target-neutral: channel count, tempo/speed, groove, order entries with repeats, patterns and instrument references (`Sources/PaulincheCore/Song.swift`).
+- `SongPlaybackMode` currently means Paulinche-native vs MOD-compatible interpretation. **Do not abuse it as the sound-target selector.**
+- `Instrument` is a closed enum with only `.sample` and `.wavetable` (`Sources/PaulincheCore/Instrument.swift`). `.wavetable` is pattern-matched roughly 95 times across the codebase, including app model, realtime/offline renderers, OCS exporters, Target Lab and hardware projection. Adding `.sid` is therefore a cross-cutting migration, not a local model change.
+- `RealtimePlaybackEngine` is a reusable always-hot AVAudioEngine host, but it directly instantiates, stores and copies `RealtimeSongRenderer` (`Sources/PaulincheEngine/RealtimePlaybackEngine.swift`).
+- `RealtimeSongRenderer` combines arrangement walking, row timing, MOD effects and Paula/sample/wavetable voice rendering. It is not a generic tracker backend.
+- `RealtimePlaybackEngine` currently pulls `renderStereoOne()` per output frame and expects additional renderer surface such as metronome state, metering, live `updateSong`, stereo separation and wavetable-headroom setters.
+- `updateSong` is applied inside the audio render cycle after pending state is swapped. SID compilation must never happen there.
+- OCS export quality comes from three pieces that SID should copy conceptually, not textually:
+  - a deterministic reference (`Sources/PaulincheCore/OCSPlaybackReference.swift`),
+  - Target Lab compilation/validation (`Sources/PaulincheCore/TargetLab.swift`),
+  - generated assembly plus bounded trace and parity comparison (`Sources/PaulincheIO/OCSTestProjectExporter.swift`).
+- `make test` is plain `swift test`; `AGENTS.md` limits unfiltered full-suite runs to once per local calendar day behind `.build/.paulinche-full-test-$(date +%F)`.
+
+## Target timing and song clock
+
+### Hardware timing
+
+For PAL SID songs:
+
+- one player call happens once per C64 frame;
+- one player-call tick is exactly **19,656 cycles** in chip-clock domain;
+- nominal host rendering must derive from 985,248 Hz, not from a rounded 50 Hz constant.
+
+For NTSC later, use 1,022,727 Hz and 17,095 cycles/frame. Do not expose NTSC in the first UI milestone.
+
+### Host timing consequences
+
+SID songs do not use the ProTracker `tempo` clock in v1:
+
+- `speed` means player calls per row;
+- groove remains valid because it varies the number of player calls per row;
+- `Fxx` with values `< $20` may change speed once effect support exists;
+- `Fxx >= $20` is unsupported and must be a Target Lab error;
+- the song's `tempo` field is ignored for SID playback timing.
+
+Add target-aware timing helpers rather than changing existing OCS behavior. Consumers that must be audited include count-in/metronome time, arrangement/timeline position, row preview, BPM display, song settings, playback elapsed time and waveform-lane caches.
+
+## Core contract
+
+### Sound target and SID settings
+
+Add a persisted target discriminator to `PaulincheSong`, for example:
+
+```swift
+public enum SoundTarget: String, Codable, CaseIterable, Sendable {
+    case amigaOCS
+    case commodoreSID
+}
+```
+
+Rules:
+
+- Existing projects decode as `.amigaOCS` when the key is absent.
+- New SID projects default to exactly three channels.
+- Target conversion is not a silent toggle. In v1 it is sufficient to require creating a new project of the desired target.
+- Command-level operations (create, import, paste, drop, duplicate, library insertion) must enforce instrument/target compatibility. Target Lab validation alone is too late.
+
+Add song-global SID settings rather than spreading machine-global properties across instruments:
+
+```swift
+public struct SIDSongSettings: Codable, Equatable, Sendable {
+    public var chipModel: SIDChipModel          // mos6581 or csg8580, one chip for the whole song
+    public var masterVolume: Int                // 0...15, written to shared $D418
+    public var hardRestart: SIDHardRestartMode  // initially off or short300
+}
+```
+
+`chipModel` must not be per instrument: one physical chip cannot be 6581 on one voice and 8580 on another. It is a composition/emulation choice for the whole song. Export profiles may additionally record which chip model the parity run used.
+
+### SID instrument model
+
+Add `.sid(SIDInstrument)` to `Instrument` only when the model below exists. Keep it `Codable`, `Equatable`, `Sendable`, bounded and explicit. Suggested shape:
+
+```swift
+public struct SIDInstrument: Codable, Equatable, Identifiable, Sendable {
+    public var id: UUID
+    public var name: String
+    public var color: InstrumentColor?
+    public var adsr: SIDADSR
+    public var baseWaveform: SIDWaveformMask
+    public var filterRouted: Bool
+    public var pulseWidth: Int                  // 0...4095
+    public var pulseWidthProgram: SIDPulseWidthProgram?
+    public var vibrato: SIDVibrato?
+    public var glide: SIDGlide?
+    public var sequence: SIDStepSequence
+    public var filterProgram: SIDFilterProgram?
+    public var provenance: SIDInstrumentProvenance?
+}
+```
+
+Do not include `outputLevel` or per-instrument chip model. They are not exportable hardware concepts.
+
+`SIDStepSequence` is not the existing `InstrumentStepSequence`. The existing type is a useful UI/model reference but only has pitch and volume lanes. SID steps need at least:
+
+- waveform bits,
+- gate,
+- ring,
+- sync,
+- relative semitone or absolute-note semantics,
+- loop/end behavior,
+- player calls per step.
+
+Keep table lengths bounded and validate them during compilation. Version the format conservatively; do not persist speculative multispeed fields that v1 cannot execute.
+
+### Compiled program
+
+Before realtime UI integration, define an immutable compiled representation in `PaulincheCore`:
+
+- target profile constants,
+- integer pitch/frequency tables or interpolation data,
+- compiled instrument tables,
+- compiled pattern/order stream,
+- numeric effect opcodes,
+- bounded loop/flow data,
+- source-position metadata for telemetry and diagnostics,
+- memory/event statistics.
+
+This representation must be close to what the 6510 player consumes. Assembly generation must not reverse-engineer high-level UI objects.
+
+### One allocation-free player kernel
+
+Implement a single host-side kernel, conceptually:
+
+```swift
+struct SIDPlayerKernel {
+    mutating func advancePlayerCall(into output: inout SIDPlayerCallBuffer)
+}
+```
+
+Rules:
+
+- It consumes the compiled program, not the high-level mutable song.
+- It has fixed per-voice state and performs no steady-state allocation.
+- The output buffer is preallocated and bounded.
+- It emits ordered write events plus transport metadata.
+- The trace reference is a thin wrapper around this kernel.
+- The offline and realtime audio renderers use this same kernel.
+- `SIDVoiceDriver`/reSIDfp glue holds no sequencing, waveform-program or effect logic.
+
+The 6510 player is necessarily a separate implementation, but it is generated/written against exactly this contract and validated write-for-write. There must not be a third, independently invented host sequencer.
+
+### Ordered write events
+
+A player call emits an ordered list roughly shaped as:
+
+```swift
+public struct SIDRegisterWrite {
+    public var substep: UInt8          // ordering within the call
+    public var delayCyclesBefore: UInt16 // nonzero only for contract-defined scheduled operations
+    public var register: UInt8          // 0x00...0x18
+    public var value: UInt8
+}
+```
+
+Interpretation:
+
+- Writes with zero delay are an atomic ordered batch for parity purposes; ordinary 6510 instruction spacing of a few cycles is not modeled initially.
+- A nonzero delay is part of the contract and must be reproduced by host and target. The initial use is hard restart.
+- The exact canonical ordering is part of the player ABI. A simple initial order is voice 0, voice 1, voice 2, then shared filter/master writes.
+- In the first trace build, prefer canonical writes every player call so every frame is visible in VICE's dump. Redundancy elimination is a later optimization and requires a new parity fixture.
+
+This is tick/write-order parity, not claim of full instruction-cycle-identical audio. That is consistent with the OCS parity culture and keeps the first contract implementable.
+
+### Hard restart
+
+Hard restart is a song-global driver behavior, not per instrument, matching common C64 driver practice and outSIDer's global model.
+
+Initial modes:
+
+```swift
+public enum SIDHardRestartMode: String, Codable, Sendable {
+    case off
+    case short300
+}
+```
+
+`short300` means:
+
+1. At the player call containing the note trigger, write reset ADSR and the test-bit/reset control state for newly triggered voices in fixed voice order.
+2. Wait exactly 300 chip cycles after the contract-defined end of that reset group.
+3. Write frequency, pulse width, final ADSR and gate-on control state for those voices in fixed voice order.
+
+Because tracker triggers only occur on player-call boundaries, simultaneous voices share the same 300-cycle restart window; this does not multiply by three. No next-row or next-pattern lookahead is required. Tick-count or next-note pre-roll hard restart is explicitly deferred and must not be silently introduced.
+
+The early minimal 6510 player must prove this exact behavior before the feature is enabled in Target Lab.
+
+### Pitch arithmetic
+
+Pitch must be integer-only in the shared contract:
+
+- Keep intermediate pitch in a fixed integer domain (for example cents or fixed-point semitones).
+- Apply pitch components in one documented order. Initial order: base note → instrument transpose if any → sequence offset/absolute sequence note → arpeggio → slide/glide → vibrato.
+- Convert to the 16-bit SID frequency register only at the end.
+- Use identical generated lookup/interpolation data in host and 6510 player; no floating point on the target.
+- PAL 985,248 Hz overflows the frequency register above MIDI note 106 (`MIDI 107` already needs more than 65,535). Target Lab must reject out-of-range notes after transposition/sequence/effect composition.
+
+Do not copy ProTracker period semantics blindly. SID frequency registers are linear in frequency, so slide/glide semantics need an explicit fixed-point definition before implementation.
+
+## Volume, mute and metering policy
+
+The hardware reality constrains the product:
+
+- There is no exportable per-voice volume.
+- `outputLevel` is rejected as a persistent instrument property.
+- `Cxx`, `Axy` and `7xy` are unsupported hard errors in SID v1 unless a future design maps them explicitly to sustain or shared master volume.
+- Song-global `masterVolume` is legal because it maps to `$D418` and affects the whole chip.
+
+Mute/solo are host-only monitor operations, not song semantics. Implement them in the host write-application layer by suppressing waveform bits for muted/non-solo voices while allowing the underlying player state to continue. Do not claim this is a target feature.
+
+Per-channel metering cannot be exact from one mixed chip because reSIDfp exposes no per-voice output taps. In v1 derive channel activity/levels from kernel state (gate, waveform, sequence/envelope stage approximation), clearly treating them as activity meters rather than exact audio amplitude. Do not run three independent SID chips: that would break shared-filter semantics and misrepresent the sound.
+
+## Filter policy
+
+The SID has one shared filter. v1 uses a deterministic ownership rule:
+
+- Every instrument has a `filterRouted` bit controlling its voice bit in `$D417`.
+- An instrument may carry a `filterProgram`.
+- The newest gate-on voice whose instrument has a filter program becomes filter owner while its gate remains on.
+- A later filtered trigger steals ownership.
+- When the owner gates off, ownership clears; it does not retroactively fall back to an older voice.
+- With no owner, static song/target filter defaults remain in effect.
+- The kernel resolves at most one owner per player call and writes `$D415`-`$D418` once per call in the canonical shared-write phase.
+- Target Lab warns when overlapping filtered notes contend for ownership; it may remain a warning rather than an error because the rule is deterministic.
+
+Initial `SIDFilterProgram` should be small: static cutoff/resonance/mode plus a bounded linear cutoff sweep per player call. Envelope-like or table-driven filter motion is a later contract extension.
+
+## Effect support plan
+
+Implement effects only when they have target semantics and parity fixtures. Do not silently ignore unsupported commands.
+
+### Contract v0 bring-up subset
+
+Enough for the first host/target parity player:
+
+- sequential row/order flow,
+- note trigger and release,
+- instrument selection,
+- waveform/gate sequence,
+- ADSR,
+- static pulse width,
+- fixed pitch,
+- speed/groove row timing.
+
+### Contract v1 musical subset
+
+Candidates, each requiring a focused fixture:
+
+| Effect | SID semantics |
+| --- | --- |
+| `0xy` | arpeggio semitone offsets |
+| `1xx` / `2xx` | pitch slide up/down in the documented fixed-point frequency domain |
+| `3xx` | tone portamento |
+| `4xy` | vibrato |
+| `Bxx` / `Dxx` | position jump / pattern break |
+| `ECx` | note cut |
+| `EDx` | note delay |
+| `Fxx` for `< $20` | speed change |
+| `L00` | legato tie |
+
+### Explicitly rejected or deferred in v1
+
+- `Fxx >= $20` tempo: hard error.
+- `Cxx`, `Axy`, `7xy`: hard error because per-voice volume is not hardware-representable.
+- `9xx` and other sample/Paula-specific effects: hard error.
+- `E6x` pattern loop, `E9x` retrigger, `Gxx` precise glide: defer until their exact fixed-point/flow semantics are specified and fixture-tested.
+- True multispeed player calls: deferred format/driver feature.
+
+## Realtime audio architecture
+
+### reSIDfp scheduling
+
+Use a cycle-domain FIFO design inspired by the behavior of outSIDer, but implement it originally:
+
+- preallocate temporary chip buffers and a bounded float/int16 FIFO at prepare time;
+- maintain fractional `cyclesPerSample` accumulation;
+- clock reSIDfp in chunks up to the next player-call or contract write event;
+- apply ordered write events at their scheduled cycle positions;
+- copy produced chip samples into the FIFO;
+- pop exactly one host sample per `renderStereoOne()` initially.
+
+This preserves the existing render-engine shape without changing every output path at once. If profiling later justifies block rendering, add it as a deliberately measured optimization rather than a semantic rewrite.
+
+### Playback-engine integration
+
+`RealtimePlaybackEngine` currently hardcodes `RealtimeSongRenderer`. Introduce the narrowest safe backend boundary that preserves OCS behavior and realtime performance.
+
+Required approach:
+
+1. Before the first shared-code change, add a deterministic PCM hash/golden fixture for representative OCS realtime/offline rendering. There currently is no such obvious bit-exact PCM baseline in `Tests/PaulincheEngineTests`.
+2. Implement and test `SIDSongRenderer` standalone/offline first.
+3. Introduce a backend enum/adapter inside `RealtimePlaybackEngine` selected once at `play(...)` time. Avoid per-sample existential dispatch if profiling shows cost.
+4. Implement the full engine-facing surface or explicit no-op equivalents: position, row progress, levels, active tones, completion, reference timing, loop controls, mute/solo, metronome enable/sample generation, metering interval, stereo separation and wavetable-headroom setter compatibility.
+5. Never compile SID programs in the audio render callback. `updateSong` must hand over an already compiled immutable program snapshot, or a caller-side/background compile must complete before the swap is committed.
+6. Prewarm reSIDfp off the audio thread. Treat construction, filter-table setup and `setSamplingParameters` as non-realtime operations. Catch C++/bridge failures at the boundary.
+7. Give `CResidfp` the same kind of debug optimization treatment already used for Core/Engine in `Package.swift`; an unoptimized C++ chip emulator in debug builds will distort performance measurements.
+8. Register any new audio engine with the shared audio-output-device routing infrastructure.
+
+Acceptance constraint: existing OCS realtime rendering must remain bit-identical for representative fixtures unless a deliberate, documented bug fix is being made.
+
+## C64 export architecture
+
+Export is a first-class milestone and must arrive before UI-scale investment, not after it.
+
+### Toolchain
+
+Default choices after the local availability check:
+
+- assembler: `tass64` from Homebrew (formula name `tass64`, binary may be `64tass` or `tass64`; verify in Phase 0),
+- emulator: `x64sc` from Homebrew `vice`,
+- fallback assembler only if needed: `xa`,
+- trace source: VICE `dump` sound device.
+
+Add `make sid-tools-install` and `make sid-tools-check` when implementing the exporter.
+
+### Player ABI
+
+Define this in the first minimal player, not after the UI exists:
+
+- player logic is relocatable/generated for a chosen load address;
+- standalone `.prg` may include a BASIC stub, while the music player itself follows a clean embedding ABI;
+- canonical embedding layout: `init` at load address + 0 and `play` at load address + 3;
+- default music load address candidate: `$1000`; standalone runnable packaging may differ because of the BASIC stub;
+- zero-page usage must be small, fixed and documented;
+- the initial `.prg` uses raster/frame-synchronized `play` calls.
+
+The 6510 player must be original project code. Do not port outSIDer's GPL-3.0-or-later C++ logic literally into assembly.
+
+### Cycle budget
+
+Use explicit profile fields rather than informal raster language:
+
+- initial soft target: ≤ 1,500 cycles per player call worst case;
+- initial hard maximum: ≤ 3,000 cycles per player call worst case;
+- measure with the display enabled and no sprites unless the export harness states otherwise;
+- include the 300-cycle hard-restart window in the worst-case accounting;
+- measure with a CIA timer or another deterministic on-target method and report in the generated parity artifacts.
+
+These numbers are initial guardrails, not claims about what every demo or game would budget. Adjust them only with measurement evidence and update this file.
+
+### Trace and parity
+
+Primary trace path:
+
+1. Run the exported bounded player in `x64sc` with `-sounddev dump -soundarg <file>`.
+2. Bound the run with `-limitcycles` and warp mode when compatible.
+3. Parse elapsed-cycle/register/value lines.
+4. Group writes into player calls and compare ordered register/value sequences against the host reference.
+5. Verify contract-defined delays such as `short300` according to explicit tolerances or exact cycle expectations.
+
+Keep an optional RAM/monitor trace for transport metadata (order/pattern/row/call) if write clustering alone is insufficient. A trace-only end-of-call marker may be added if needed, but it must be part of the trace build contract and absent or harmless in interactive builds.
+
+Create `Docs/sid-host-playback-parity.md` once the first harness exists. Keep it synchronized like `Docs/ocs-host-playback-parity.md`.
+
+### Exported-player license
+
+The generated `.prg`/`.sid` contains the 6510 player code in user artifacts. Therefore:
+
+- write the 6510 player as original Cornucopia code;
+- license that player template permissively (prefer MIT) or include an explicit output exception before public release;
+- keep GPL reSIDfp code host-only; it is not part of the exported player;
+- generated song data remains the user's musical content.
+
+Do not defer this decision until after exports have been distributed.
+
+## Licensing plan
+
+Before copying or vendoring libresidfp:
+
+1. Confirm the owner's exact outbound license for future combined releases. Recommended implementation default: GPL-3.0-or-later, which is compatible with libresidfp's GPL-2.0-or-later and preserves the option to adapt GPL-3.0 outSIDer ideas later.
+2. Pin upstream `libresidfp` to tag `v1.3.0` unless a newer reviewed release is deliberately chosen.
+3. Update `LICENSE`, `README.md`'s license section, `THIRD_PARTY_NOTICES.md`, and `Scripts/release-macos.py` so app bundles carry the correct license texts.
+4. Keep a clear target boundary: `PaulincheCore`, the compiled program, the kernel and the 6510 player can remain original permissively licensed code; `CResidfp` and any adapter that must link it are the GPL-contaminated host-side portion.
+5. Treat outSIDer as behavioral reference only by default. Copying or closely adapting its code is a separate decision because it is GPL-3.0-or-later.
+
+Unresolved product question: GPL third-party code effectively rules out Apple App Store distribution. Direct macOS distribution remains viable. Confirm before public packaging.
+
+## Phased implementation plan
+
+Each phase should land as a small, reviewable commit or commit series. Do not merge all phases as one large change.
+
+### Phase 0 — license, golden baseline, toolchain and contract freeze
+
+Deliverables:
+
+- License/notice decision and files prepared before vendoring GPL code.
+- Deterministic OCS PCM golden fixture that can detect accidental host-renderer changes.
+- Pin libresidfp revision and vendoring layout.
+- Install/evaluate `tass64` and `x64sc`.
+- Minimal hand-written 6510 assembly program assembled to `.prg`, run in VICE, with a `-sounddev dump` trace extracted automatically.
+- Minimal hard-restart timing experiment proving that a 300-cycle two-phase restart can be represented in the player call within budget.
+- Write exact outcomes back into this file.
+
+Exit criteria:
+
+- No open question about which assembler/emulator/libresidfp revision is used.
+- Automatic register-dump extraction works for a trivial player.
+- OCS golden baseline exists before shared playback/model code is touched.
+
+### Phase 1 — standalone libresidfp bridge
+
+Deliverables:
+
+- `CResidfp` target compiling on macOS with SwiftPM.
+- Small C API suitable for Swift ownership.
+- Swift smoke executable or unit test that renders simple triangle/saw/pulse output offline.
+- Correct PAL constants encoded in one place.
+
+Exit criteria:
+
+- Deterministic non-silent PCM for all basic waveforms.
+- 6581 and 8580 selectable globally.
+- No crashes/NaNs.
+- Construction/preparation is measurably off the render path.
+- Debug-build performance is usable.
+
+Do not integrate AVAudioEngine yet.
+
+### Phase 2 — song target, SID model and migration boundaries
+
+Deliverables:
+
+- `SoundTarget` on `PaulincheSong` with backward-compatible decoding.
+- Song-global `SIDSongSettings`.
+- `.sid(SIDInstrument)` model and Codable round-trip tests.
+- Command/model enforcement of the no-mixed-target rule.
+- Inventory and explicit policy for every `.wavetable` pattern-match site touched by the new enum case.
+- SID project creation gated until playback exists.
+
+Required policies:
+
+- OCS exporters and `OCSPlaybackReferencePlayer` reject non-OCS songs at their public entry points.
+- Inner OCS paths may treat `.sid` as inert only when the entry point cannot be reached; do not silently render them as wavetables.
+- Hardware/control-surface projection must degrade to a localized generic/unsupported state rather than crashing or inventing sample-editor semantics.
+- Existing `.paulinche` fixtures decode unchanged.
+
+Do not build the full editor yet.
+
+### Phase 3 — compiled program, player kernel and reference trace
+
+Deliverables:
+
+- `SIDCompiledProgram` compiler in `PaulincheCore`.
+- `SIDTargetProfile` now, not in a later export phase.
+- Allocation-free `SIDPlayerKernel` consuming the compiled program.
+- Ordered write-event buffer and transport metadata.
+- `SIDPlaybackReferencePlayer` as a thin trace-producing wrapper around the kernel.
+- Integer pitch-conversion contract and range validation.
+- Unit tests for row/order/repeat/flow walking and minimal note triggers.
+
+Exit criteria:
+
+- Can trace one simple three-channel song player-call by player-call.
+- Emits ordered writes, not just final state.
+- Handles order repeats and at least basic `Bxx`/`Dxx` according to the chosen subset or rejects them explicitly.
+- Produces explicit unsupported-feature errors rather than silent drops.
+- No audio integration is required yet.
+
+### Phase 4 — minimal original 6510 player and early parity harness
+
+This phase intentionally comes before host/UI scale-out.
+
+Deliverables:
+
+- Original MIT-licensed/permissively licensed 6510 player skeleton implementing the v0 contract.
+- Generated song data for one minimal fixture.
+- Player ABI: load layout, init/play entries, zero-page use.
+- Basic export package with `.prg`, Makefile/readme/run scripts.
+- VICE write-dump comparator against the Swift kernel trace.
+- CPU-cost measurement.
+- One hard-restart `short300` proof fixture.
+
+Exit criteria:
+
+- One note, one waveform sequence and one release match write-for-write.
+- Hard-restart ordering/delay matches the contract.
+- Worst measured player-call cost is inside the provisional budget or the budget/implementation is corrected before proceeding.
+- `Docs/sid-host-playback-parity.md` exists.
+
+Do not start the full editor before this phase proves the contract is target-implementable.
+
+### Phase 5 — host chip runtime and offline audio vertical slice
+
+Deliverables:
+
+- `SIDVoiceDriver`/chip runtime that only applies kernel write events to reSIDfp.
+- Cycle-domain FIFO scheduling.
+- Waveform sequence, ADSR, hard restart, static PW and simple pitch.
+- Initial PW sweep/vibrato/glide only after their fixed-point semantics are specified.
+- Standalone deterministic offline renderer driven by the same kernel.
+
+Exit criteria:
+
+- A simple authored SID instrument renders musically useful audio.
+- Contract write events align with reference traces.
+- No allocations in steady-state rendering after prepare.
+- Repeated offline renders are deterministic.
+- Mute-write suppression can be layered without touching sequencing logic.
+
+Still no app integration required.
+
+### Phase 6 — realtime/offline playback integration
+
+Deliverables:
+
+- `SIDSongRenderer` implementing the complete playback-engine-facing contract or explicit documented equivalents.
+- Backend selection in `RealtimePlaybackEngine` based on `song.soundTarget`.
+- WAV/offline rendering for SID songs.
+- Host-only mute/solo write suppression.
+- Reference-state activity meters.
+- Target-aware count-in/metronome/timeline timing.
+- Compiled-program live-update path that never compiles inside the render callback.
+
+Exit criteria:
+
+- Play a three-channel SID arrangement in the app.
+- Start, stop, pause/resume, arrangement/pattern loop, mute/solo and metronome work.
+- OCS golden PCM fixture remains unchanged.
+- Performance smoke shows no new main-audio-thread stalls.
+
+### Phase 7 — SID project/instrument UI and hardware degradation
+
+Deliverables:
+
+- New-project target choice; explicit non-destructive target rules.
+- SID instrument editor, split into small files per user conventions.
+- Waveform/step-sequence editor based conceptually on the existing step-sequence UI, but with SID lanes.
+- Song-global chip model, master volume and hard-restart settings.
+- Target-aware command availability and validation messaging.
+- Graceful generic CompleteControl/KONTROL/MASCHINE projection for SID instruments; dedicated hardware SID pages are explicitly later.
+- Localization in English and German; no hardcoded user-visible strings.
+
+Exit criteria:
+
+- User can create and edit a useful SID instrument.
+- Live audition uses the real kernel+driver path.
+- Existing OCS instruments/editors are not visually or behaviorally regressed.
+
+### Phase 8 — feature expansion, factory content and full export productization
+
+Deliverables:
+
+- Contract v1 effects one at a time, each with host/reference/6510 parity fixtures.
+- `SIDTestProjectExporter` productization in `PaulincheIO`.
+- Export UI/CLI integration.
+- Factory library of at least 20-50 handcrafted SID instruments before any HVSC work.
+- One or more small demo SID songs.
+- Documented unsupported-effect matrix.
+- Expanded cycle/memory validation in Target Lab.
+
+Exit criteria:
+
+- Export a small three-channel fixture and musical demo.
+- Run them in `x64sc`.
+- Compare ordered write traces against the Swift kernel.
+- No parity fixture regresses.
+- Target Lab catches unsupported content before export.
+
+### Phase 9 — optional PSID/.sid writer
+
+Deliverables:
+
+- PSID header/metadata writer around the proven player image.
+- Correct init/play addresses, clock/model flags and speed bit semantics.
+- Validation in a SID player/emulator.
+
+Only start this after `.prg` parity exists. PSID packaging without a proven player is not progress.
+
+### Phase 10 — HVSC Trace Lab, explicitly optional
+
+Do not start before Phase 8. This is a separate product surface.
+
+Long-term goal:
+
+- cycle/tick-accurate SID write traces,
+- note/gate episode segmentation,
+- pitch normalization,
+- register-stream loop detection,
+- coupling/digi/filter detection,
+- dedup and confidence scoring,
+- two output kinds:
+  - `CapturedSIDPerformance` for faithful raw behavior,
+  - normalized editable `SIDInstrument` approximation.
+
+The key expectation management is: HVSC can yield many raw candidates, but not automatically tens of thousands of good playable presets. Driver-aware extraction should be preferred when a known player is recognized; trace-based inference is fallback.
+
+## Verification matrix
+
+Follow `AGENTS.md`; do not run broad checks for documentation-only edits.
+
+- Focused `swift test --filter ...` for touched core/engine/io tests during development.
+- Unfiltered `swift test` at most once per local calendar day, using the marker-file rule in `AGENTS.md`; `make test` is not a separate stronger suite.
+- OCS PCM golden fixture before and after any shared playback/model refactor.
+- Existing OCS Target Lab/exporter/playback-reference focused tests when shared sequencing or compilation code is touched.
+- OCS/FS-UAE parity only when changes could affect that subsystem.
+- SID kernel/reference unit tests for every contract change.
+- SID VICE write parity for every implemented target effect/feature.
+- `make run` and manual app-flow verification for UI/lifecycle changes.
+- Performance counters/autoplay smoke for playback integration changes.
+- Licensing/notice check whenever third-party code is copied or updated.
+
+## Explicit do-not list
+
+- Do not make SID a third sample/wavetable-like voice inside `RealtimeChannelVoice`.
+- Do not instantiate one independent SID chip per tracker channel for the main mix; that breaks the shared filter and hardware semantics.
+- Do not use `libsidplayfp` tune playback as the synthesis engine.
+- Do not overload `SongPlaybackMode` as the target selector.
+- Do not silently ignore unsupported effects or target-incompatible instrument data.
+- Do not put chip model or output level on individual SID instruments.
+- Do not let UI objects or SwiftUI types cross into the audio render thread.
+- Do not allocate in steady-state render code.
+- Do not compile a replacement SID program inside the audio render callback.
+- Do not weaken or redesign OCS export/playback to make SID easier.
+- Do not start HVSC batch extraction before the target driver and export parity exist.
+
+## Remaining implementation questions
+
+These are deliberately spike-owned rather than solved on paper:
+
+1. Exact zero-page and memory layout for the 6510 player — owner: Phase 0/4.
+2. Exact fixed-point representation for pitch slides and vibrato — owner: Phase 3 before implementing those effects.
+3. Exact canonical write ordering within each voice group — owner: Phase 3/4; freeze before fixtures multiply.
+4. Whether explicit per-step filter tables replace or augment the initial linear sweep — owner: after Phase 4, before factory content.
+5. Whether `OrderEntry.repeatCount` is supported in the first SID export or initially rejected — decide in Phase 3; do not copy the OCS gap accidentally.
+6. Exact public license outcome if the owner chooses GPL-2.0-or-later rather than the recommended GPL-3.0-or-later — owner: Phase 0 licensing commit.
+
+Resolve each in the owning phase and write the decision back into this file before scaling implementation.
+
+## Fresh-context startup instructions
+
+1. Run `git fetch --all --prune`, then confirm `git status -sb` and whether the branch is ahead/behind.
+2. Read `AGENTS.md` sections relevant to playback/OCS export before touching shared code.
+3. Read this plan fully.
+4. Begin with Phase 0 unless earlier phases are already implemented and merged.
+5. Keep commits small and update this file when a decision changes; do not silently implement a different architecture.

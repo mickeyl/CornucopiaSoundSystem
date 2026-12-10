@@ -79,10 +79,10 @@ full stereo separation and matched level. Full length, 253.4 s, 20 ms frames:
 | Original vs. itself shifted by one row | 4.82 dB | 0.858 |
 
 The transfer deviates from the original less than the original deviates from
-itself after a single-tick shift. The window banks and `L00` ties
-(`HIPPEL_GAPS_PLAN.md`) brought it closer still. The RMS envelope correlates
-at 0.993. Cornucopia renders 6.1 dB quieter than NostalgicPlayer throughout;
-that is a mixer gain convention, not a conversion error.
+itself after a single-tick shift. The window banks and `L00` ties brought it
+closer still. The RMS envelope correlates at 0.993. Cornucopia renders 6.1 dB
+quieter than NostalgicPlayer throughout; that is a mixer gain convention, not
+a conversion error.
 
 Target Lab reports both projects as OCS-feasible (status WARNING only for
 Paula rates above 22 kHz, which the original uses too): 7.6 of 20 raster

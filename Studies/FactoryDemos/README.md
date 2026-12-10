@@ -1,9 +1,9 @@
 # Factory demos: Glass Tide and Tied Lines
 
-Two bundled demo projects (File > Open Demo Project) that show the features
-from `HIPPEL_GAPS_PLAN.md`. Both are original four-channel compositions. All
-sound is computed in `DemoKit.swift`; there are no recordings or third-party
-samples.
+Two bundled demo projects (File > Open Demo Project) that show the native
+`L00` tie and sample-window-bank features. Both are original four-channel
+compositions. All sound is computed in `DemoKit.swift`; there are no
+recordings or third-party samples.
 
 | Project | Length | Shows |
 | --- | --- | --- |
