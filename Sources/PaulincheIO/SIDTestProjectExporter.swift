@@ -37,6 +37,9 @@ public enum SIDTestProjectExporter {
         public var traceCalls: Int
         public var softCallCycleBudget: Int
         public var hardCallCycleBudget: Int
+        /// What `SIDCallCostEstimator` expects the most expensive traced call
+        /// to cost; `make parity` prints how far the measurement lies from it.
+        public var estimatedWorstCallCycles: Int
         public var warnings: [String]
     }
 
@@ -84,6 +87,7 @@ public enum SIDTestProjectExporter {
             traceCalls: trace.calls.count,
             softCallCycleBudget: profile.softCallCycleBudget,
             hardCallCycleBudget: profile.hardCallCycleBudget,
+            estimatedWorstCallCycles: SIDCallCostEstimator.estimate(program: program, trace: trace).max() ?? 0,
             warnings: compilation.warnings.map { "\($0.kind)" }
         )
 
@@ -198,11 +202,13 @@ public enum SIDTestProjectExporter {
         FRAME_CYCLES = \(profile.cyclesPerPlayerCall)
         SOFT_BUDGET = \(manifest.softCallCycleBudget)
         HARD_BUDGET = \(manifest.hardCallCycleBudget)
+        ESTIMATED_WORST = \(manifest.estimatedWorstCallCycles)
 
         SOURCES = standalone.asm showcase.asm showcase-text.asm player.asm song-config.asm song-data.asm
         ASFLAGS = --cbm-prg -a -q -D PLAYER_BASE=\(manifest.loadAddress) -D PLAYER_ZP=\(manifest.zeroPageAddress)
         PARITY = $(PYTHON) parity.py --reference reference-trace.txt \\
-        \t--frame-cycles $(FRAME_CYCLES) --soft-budget $(SOFT_BUDGET) --hard-budget $(HARD_BUDGET)
+        \t--frame-cycles $(FRAME_CYCLES) --soft-budget $(SOFT_BUDGET) --hard-budget $(HARD_BUDGET) \\
+        \t--estimated-worst $(ESTIMATED_WORST)
 
         .PHONY: all plain run run-plain parity parity-showcase clean
 

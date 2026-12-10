@@ -98,7 +98,11 @@ struct ContentView: View {
             get: { model.isShowingTargetLabReport },
             set: { model.isShowingTargetLabReport = $0 }
         ), arrowEdge: .top) {
-            TargetLabReportPopover(model: model)
+            if model.song.soundTarget == .commodoreSID {
+                SIDTargetReportView(model: model)
+            } else {
+                TargetLabReportPopover(model: model)
+            }
         }
         .toolbar { editorToolbar }
         }

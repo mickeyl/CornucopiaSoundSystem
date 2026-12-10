@@ -168,6 +168,7 @@ def main() -> None:
     parser.add_argument("--frame-cycles", type=int, required=True)
     parser.add_argument("--soft-budget", type=int, required=True)
     parser.add_argument("--hard-budget", type=int, required=True)
+    parser.add_argument("--estimated-worst", type=int, help="the exporter's estimate of the worst call, to report its error")
     arguments = parser.parse_args()
 
     expected = read_reference(arguments.reference)
@@ -189,6 +190,8 @@ def main() -> None:
         fail(f"player call over the hard cycle budget: {summary}")
     over_soft = sum(1 for cost in costs if cost > arguments.soft_budget)
     note = f" over_soft_calls={over_soft}" if over_soft else ""
+    if arguments.estimated_worst is not None:
+        note += f" estimated_worst={arguments.estimated_worst} estimate_error={arguments.estimated_worst - costs[worst]:+d}"
     print(f"parity ok {summary}{note}")
 
 

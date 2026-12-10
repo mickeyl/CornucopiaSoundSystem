@@ -1182,3 +1182,7 @@ sh_cutoff_hi    .byte 0
 sh_resonance    .byte 0
 sh_mode_volume  .byte 0
 state_end
+
+                ; `SIDTargetAnalyzer.playerReservedBytes` promises the song data
+                ; the memory behind this much player.
+                .cerror * - PLAYER_BASE > $0a00, "the player outgrew the memory the target check reserves for it"

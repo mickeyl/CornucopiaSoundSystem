@@ -1,7 +1,7 @@
 # SID Target Implementation Plan
 
 **Date:** 2026-12-09, revised 2026-12-10  
-**Status:** Implementation contract. Phases 0 to 7 are done; the license is decided (GPL from version 2.0 on). Phase 8 is in progress: the export plays in VICE from the app, the contract v1 effects are in and three demo songs are bundled; factory instruments, the Target Lab report and the sample voice are open. See the dated "Phase N outcomes" sections.  
+**Status:** Implementation contract. Phases 0 to 7 are done; the license is decided (GPL from version 2.0 on). Phase 8 is in progress: the export plays in VICE from the app, the contract v1 effects are in, three demo songs are bundled and the C64 target check estimates call cost and memory; the sample voice, factory instruments and pattern packing are open. See the dated "Phase N outcomes" sections.  
 **Audience:** A fresh implementation context. Read this file together with `AGENTS.md` before editing.
 
 ## Mission
@@ -821,7 +821,9 @@ Cost: the effects add 117 to 182 cycles to the worst call of songs that do not u
 
 **Demo songs.** Three bundled projects open from File > Open Demo Project, grouped after the OCS ones: Pulse Runner (6581; instruments alone: width sweep, delayed vibrato, filter-swept bass, drums and looping chord sequences on one voice), Glide Path (8580, groove 7+5; one theme through the effect column) and Ring Station (6581; ring modulation, hard sync through a band-pass filter, order repeat, `Fxx` ritardando, `Bxx` jump past the intro). `Studies/SIDDemos` generates them and refuses a song the compiler reports any issue for; `BundledDemoProject.soundTarget` groups the menu. All three match the 6510 player write for write over the whole song in VICE: worst calls 2,251, 2,716 and 2,431 cycles, so every one of them exceeds the 2,200 target somewhere and none reaches the limit. They are the first whole songs through the harness, and their instruments are the seed of the factory library.
 
-Open in Phase 8: the factory instruments, a Target Lab report for SID songs (it should estimate the worst call before export), pattern packing, and the sample voice.
+**C64 target check.** `SIDTargetAnalyzer` (PaulincheIO) gives a SID song a report of its own, which the Target Lab popover shows for SID songs and `paulinche check-sid-target` prints: the compile issues, the estimated most expensive player call with its place, the mean and the number of calls over the target, and the memory of player and song data against the 48 KB between `$1000` and the I/O area. The estimate is `SIDCallCostEstimator`, a linear model over work counts per call fitted to 6,891 calls measured in VICE; `Docs/sid-call-cost.md` has the terms, the accuracy and how to renew the fit. The kernel reports four counts with every call for it (sounding, recomputed and bent voices, octave shifts), which mirror the 6510 player's dirty flag; they change no register write. The estimate of a song's worst call lay within 110 cycles of the measurement, also for songs the fit had not seen; the check works with a tolerance of 150, blocks only when the estimate less the tolerance exceeds the limit, and every `make parity` prints the estimate's error. Memory is exact: the data bytes are counted from the generated tables, and the player refuses to assemble beyond the 2,560 bytes reserved for it.
+
+Open in Phase 8, in this order: the sample voice, whose budget rules can now go into the target check; then the factory instruments and pattern packing.
 
 ### Phase 9 — optional PSID/.sid writer
 

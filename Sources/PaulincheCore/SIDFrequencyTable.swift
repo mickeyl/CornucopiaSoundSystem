@@ -50,4 +50,11 @@ public struct SIDFrequencyTable: Equatable, Sendable {
         guard shift > 0 else { return entry }
         return (entry >> shift) + ((entry >> (shift - 1)) & 1)
     }
+
+    /// How often the lookup shifts the table entry for a pitch: once per
+    /// octave below the table's own. The 6510 player loops as often.
+    public func octaveShifts(forPitch pitch: Int) -> Int {
+        let octave = min(max(pitch, 0), maximumPitch) / Self.unitsPerEntry / Self.entriesPerOctave
+        return max(0, Self.referenceOctave - octave)
+    }
 }

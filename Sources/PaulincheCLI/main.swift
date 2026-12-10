@@ -397,6 +397,20 @@ func run(_ arguments: [String]) throws {
                 print("  \(fixture.purpose)")
             }
             print("Saved \(fixtures.count) SID parity projects to \(outputURL.path)")
+        case "sid-call-work":
+            // Calibration aid for `SIDCallCostEstimator`: one line of work counts per traced call.
+            guard arguments.count >= 3, let calls = Int(arguments[2]) else { throw CLIError.missingPath }
+            let song = try ProjectStore.load(from: URL(fileURLWithPath: arguments[1]))
+            guard let program = SIDProgramCompiler.compile(song: song).program else { throw CLIError.missingPath }
+            let trace = SIDPlaybackReferencePlayer.trace(program: program, calls: calls)
+            for work in SIDCallCostEstimator.work(program: program, trace: trace) {
+                print(work.values.map(String.init).joined(separator: " "))
+            }
+        case "check-sid-target":
+            guard arguments.count >= 2 else { throw CLIError.missingPath }
+            let report = SIDTargetAnalyzer.analyze(song: try ProjectStore.load(from: URL(fileURLWithPath: arguments[1])))
+            printSIDTargetReport(report)
+            if report.status == .blocked { exit(1) }
         case "export-sid-test":
             guard arguments.count >= 2 else { throw CLIError.missingPath }
             let options = try targetLabOptions(from: arguments)
@@ -423,6 +437,32 @@ func run(_ arguments: [String]) throws {
             print("Saved OCS sketch project \(arguments[1]) instruments=\(song.instruments.count)")
         default:
             throw CLIError.unknownCommand(command)
+    }
+}
+
+private func printSIDTargetReport(_ report: SIDTargetReport) {
+    let status = switch report.status {
+        case .passed: "PASS"
+        case .passedWithNotes: "PASS WITH NOTES"
+        case .blocked: "BLOCKED"
+    }
+    print("C64 target check: \(status)")
+    for issue in report.issues {
+        let place = issue.location.map { " at pattern \($0.patternID) row \($0.row) channel \($0.channel + 1)" } ?? ""
+        print("  \(issue.severity == .error ? "error" : "note"): \(issue.kind)\(place)")
+    }
+    if let cost = report.callCost {
+        print("  Worst player call: about \(cost.worstCycles) cycles (+/- \(cost.toleranceCycles)) at order \(cost.worstOrder), "
+            + "pattern \(cost.worstPatternID), row \(cost.worstRow); target \(cost.targetCycles), limit \(cost.limitCycles)")
+        print("  Mean player call: about \(cost.meanCycles) cycles; \(cost.callsOverTarget) of \(cost.callCount) calls above the target"
+            + (cost.isTruncated ? " (the arrangement does not close; later calls are unknown)" : ""))
+    }
+    if let memory = report.memory {
+        print("  Memory: \(memory.usedBytes) of \(memory.availableBytes) bytes "
+            + "(player \(memory.playerBytes), song \(memory.songDataBytes))")
+    }
+    for finding in report.findings {
+        print("  \(finding.isError ? "error" : "note"): \(finding)")
     }
 }
 

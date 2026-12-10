@@ -330,6 +330,7 @@ final class PaulincheAppModel {
     var isShowingTargetLabReport: Bool
     var isShowingReplaceSongConfirmation: Bool
     var targetLabReport: TargetLabReport?
+    var sidTargetReport: SIDTargetReport?
     var targetLabPackage: CompiledOCSPackage?
     var targetLabAutoFixes: [CompiledOCSAutoFix]
     var targetLabCompilationResult: TargetLabCompilationResult?
@@ -1791,13 +1792,14 @@ final class PaulincheAppModel {
         statusMessage = "Target Lab: \(report.status.rawValue.uppercased())"
     }
 
-    /// Target Lab analyses and packages OCS songs. A SID song is checked by
-    /// compiling it for the C64 player; the result goes to the status line
-    /// until the C64 export brings a report of its own.
+    /// Target Lab analyses and packages OCS songs. A SID song has a report
+    /// of its own, which the same popover shows.
     private func runSIDTargetCheck() {
-        let compilation = SIDProgramCompiler.compile(song: state.song)
-        let errors = compilation.errors
-        let warnings = compilation.issues.filter { $0.severity == .warning }
+        let report = SIDTargetAnalyzer.analyze(song: state.song)
+        sidTargetReport = report
+        isShowingTargetLabReport = true
+        let errors = report.issues.filter { $0.severity == .error }
+        let warnings = report.issues.filter { $0.severity == .warning }
         statusMessage = if !errors.isEmpty {
             SIDStrings.text("C64 check failed: \(SIDCompileIssueDescription.summary(of: errors))")
         } else if !warnings.isEmpty {

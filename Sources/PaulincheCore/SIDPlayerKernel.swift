@@ -44,6 +44,10 @@ public struct SIDPlayerKernel: Sendable {
         var vibratoCalls: UInt8 = 0
         var vibratoOffset: Int = 0
         var vibratoRising = true
+        /// Pitch and step of the last call's writes, to tell a call that
+        /// had to work the pitch out anew from one that kept it.
+        var writtenPitch = Int.min
+        var writtenStep: UInt8 = 0
     }
 
     private var program: SIDCompiledProgram
@@ -456,7 +460,7 @@ public struct SIDPlayerKernel: Sendable {
     /// Every register of every voice, then the shared filter and volume
     /// registers, in one fixed order on every call. The control register
     /// comes last within a voice so the gate opens on a complete voice state.
-    private func emitCanonicalWrites(into output: inout SIDPlayerCallBuffer) {
+    private mutating func emitCanonicalWrites(into output: inout SIDPlayerCallBuffer) {
         var gap: UInt16 = 0
         if program.hardRestart == .short300, !output.writes.isEmpty {
             gap = UInt16(SIDHardRestartMode.short300GapCycles)
@@ -487,6 +491,18 @@ public struct SIDPlayerKernel: Sendable {
             let pitch = stepPitch + voices[index].vibratoOffset + voices[index].effectVibratoOffset
             let frequency = program.frequencyTable.frequency(forPitch: pitch)
             let pulseWidth = voices[index].pulseWidth
+            output.transport.soundingVoices += 1
+            if voices[index].triggered || pitch != voices[index].writtenPitch || voices[index].step != voices[index].writtenStep {
+                output.transport.recomputedVoices += 1
+                let bend = voices[index].vibratoOffset + voices[index].effectVibratoOffset
+                let fraction = step.isAbsolute ? 0 : voices[index].pitch % SIDFrequencyTable.unitsPerSemitone
+                if bend != 0 || fraction != 0 {
+                    output.transport.bentVoices += 1
+                    output.transport.bentOctaveShifts += UInt8(program.frequencyTable.octaveShifts(forPitch: pitch))
+                }
+            }
+            voices[index].writtenPitch = pitch
+            voices[index].writtenStep = voices[index].step
             if instrument.filterRouted { routing |= 1 << UInt8(index) }
 
             output.append(base + SIDRegister.frequencyLow, UInt8(truncatingIfNeeded: frequency), delayCyclesBefore: gap)

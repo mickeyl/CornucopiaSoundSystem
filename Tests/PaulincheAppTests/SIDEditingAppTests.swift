@@ -103,18 +103,21 @@ final class SIDEditingAppTests: XCTestCase {
         XCTAssertFalse(model.canUndo)
     }
 
-    func testTheTargetCheckOfASIDSongCompilesItInsteadOfOpeningTargetLab() {
+    func testTheTargetCheckOfASIDSongShowsItsOwnReportInsteadOfTheOCSOne() throws {
         let model = sidModel()
         defer { model.stop() }
 
         model.runTargetLabCheck()
-        XCTAssertFalse(model.isShowingTargetLabReport)
+        XCTAssertTrue(model.isShowingTargetLabReport)
         XCTAssertNil(model.targetLabReport)
+        XCTAssertNotEqual(try XCTUnwrap(model.sidTargetReport).status, .blocked)
+        XCTAssertNotNil(model.sidTargetReport?.callCost)
         let passed = model.statusMessage
 
         model.state.song.patterns[0].rows[0].cells[0] = PatternCell(effect: EffectCommand(code: "7", argument: 0x44))
         model.runTargetLabCheck()
-        XCTAssertFalse(model.isShowingTargetLabReport)
+        XCTAssertEqual(model.sidTargetReport?.status, .blocked)
+        XCTAssertNil(model.sidTargetReport?.callCost)
         XCTAssertNotEqual(model.statusMessage, passed)
 
         model.compileOCSPackage()

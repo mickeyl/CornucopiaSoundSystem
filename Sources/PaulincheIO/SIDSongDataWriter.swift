@@ -11,6 +11,14 @@ public enum SIDSongDataWriter {
     public struct Output: Equatable, Sendable {
         public var configuration: String
         public var data: String
+
+        /// Bytes the data tables take in the C64's memory.
+        public var dataByteCount: Int {
+            data.split(separator: "\n").reduce(0) { count, line in
+                guard line.contains(".byte") else { return count }
+                return count + line.split(separator: ",").count
+            }
+        }
     }
 
     /// Offset added to stored step pitches; `PITCH_BIAS` in the player.

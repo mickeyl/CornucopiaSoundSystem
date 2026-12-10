@@ -58,6 +58,20 @@ public struct SIDCallTransport: Codable, Equatable, Sendable {
     public var triggeredVoices: UInt8 = 0
     /// Notes in this call that found no instrument to play.
     public var droppedTriggers: UInt8 = 0
+    /// Chip voices that have played a note and so run an instrument program.
+    public var soundingVoices: UInt8 = 0
+    /// Sounding voices whose pitch had to be worked out anew in this call,
+    /// because the note, the sequence step, a vibrato or an effect moved it.
+    /// The 6510 player keeps a flag for exactly this; it is what makes a call
+    /// long, and `SIDCallCostEstimator` counts on it.
+    public var recomputedVoices: UInt8 = 0
+    /// Recomputed voices whose pitch lies between two notes, through a slide,
+    /// a portamento or a vibrato. Only these go through the frequency table's
+    /// general lookup; a whole note has its frequency ready.
+    public var bentVoices: UInt8 = 0
+    /// Octaves the bent voices lie below the frequency table's own: the
+    /// lookup shifts the table entry once for each.
+    public var bentOctaveShifts: UInt8 = 0
     public var sampleCommand: SIDSampleCommand = .none
 
     public init() {}
