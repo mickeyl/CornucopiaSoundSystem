@@ -637,6 +637,12 @@ struct PaulincheApp: App {
                     model.createSynthInstrument()
                 }
 
+                if model.song.soundTarget == .commodoreSID {
+                    SIDFactoryInstrumentMenu(add: model.addSIDFactoryInstrument) {
+                        Text(SIDStrings.text("Add Factory SID Instrument"))
+                    }
+                }
+
                 Button("Import Samples From Module...") {
                     model.showSampleImportAssistant()
                 }

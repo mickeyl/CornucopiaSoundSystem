@@ -1,7 +1,7 @@
 # SID Target Implementation Plan
 
 **Date:** 2026-12-09, revised 2026-12-10  
-**Status:** Implementation contract. Phases 0 to 7 are done; the license is decided (GPL from version 2.0 on). Phase 8 is in progress: the export plays in VICE from the app, the contract v1 effects are in, four demo songs are bundled, the C64 target check estimates call cost and memory, and the sample voice plays on host and target; factory instruments and pattern packing are open. See the dated "Phase N outcomes" sections.  
+**Status:** Implementation contract. Phases 0 to 7 are done; the license is decided (GPL from version 2.0 on). Phase 8 is in progress: the export plays in VICE from the app, the contract v1 effects are in, four demo songs are bundled, the C64 target check estimates call cost and memory, the sample voice plays on host and target, and a factory library of 50 chip instruments is in; pattern packing is open. See the dated "Phase N outcomes" sections.  
 **Audience:** A fresh implementation context. Read this file together with `AGENTS.md` before editing.
 
 ## Mission
@@ -839,7 +839,13 @@ Measured (VICE 3.10): `sid-parity-sample-voice` runs 96 calls with 15 samples an
 
 What this costs a song, and is said in the check and the documentation rather than hidden: the chip voices dip with every sample value, a stock 8580 plays samples very quietly, and a frame holds a player call of up to about 4,400 cycles, which a host program with a tight raster budget has to know.
 
-Open in Phase 8: the factory instruments and pattern packing.
+**Factory library.** `SIDFactoryLibrary` (PaulincheCore, one file per category) holds 50 chip instruments: 7 leads, 7 basses, 6 keys, 5 pads, 7 chord and arpeggio voices, 10 drums and 8 effects. They are plain `SIDInstrument` values written by hand, not files and not extracted from anything; an entry gets a new id on every read and its category's colour. In a SID song the Instruments menu ("Add Factory SID Instrument") and a button next to the instrument list's plus offer them by category; `PaulincheAppModel.addSIDFactoryInstrument` appends through the import command, so the target rule and undo apply. `SIDFactoryLibrary.tourSong()` plays every instrument in a sixteen-row pattern of its own (ring and sync instruments over a carrier on the voice before); `make sid-factory-tour` saves it and runs it through the harness. Measured in VICE 3.10: 4,832 calls, 121,346 writes, write for write, worst call 1,810 cycles (estimate 1,822). Through reSIDfp every instrument sounds and none clips. One finding went into the content: triangle and pulse combined, the usual "hollow" lead, comes out of a 6581 some 10 dB below its neighbours, so the library's hollow lead is a plain square instead.
+
+What the library is not yet: the file-based library browser of the sidebar does not list it (it scans folders for samples and instrument files), and there is no audition from the menu; an instrument is added and then played like any other.
+
+The tour also shows what is left: its 800 rows take 15.5 KB of song data, because patterns are stored one byte per field and cell.
+
+Open in Phase 8: pattern packing.
 
 ### Phase 9 — optional PSID/.sid writer
 

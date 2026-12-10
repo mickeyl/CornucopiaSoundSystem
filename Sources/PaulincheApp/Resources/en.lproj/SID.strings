@@ -163,3 +163,13 @@
 "%lld player calls exceed the target of %@. They stay under the limit, so the song plays." = "%lld player calls exceed the target of %@. They stay under the limit, so the song plays.";
 "Player and song need %@; the C64 has %@ for them." = "Player and song need %@; the C64 has %@ for them.";
 "The sample voice takes up to %@ of the processor while a sample plays; the longest player call then lasts about %@." = "The sample voice takes up to %@ of the processor while a sample plays; the longest player call then lasts about %@.";
+"Add Factory SID Instrument" = "Add Factory SID Instrument";
+"Add a factory SID instrument" = "Add a factory SID instrument";
+"Added %@ from the factory library" = "Added %@ from the factory library";
+"Leads" = "Leads";
+"Basses" = "Basses";
+"Keys" = "Keys";
+"Pads" = "Pads";
+"Chords" = "Chords";
+"Drums" = "Drums";
+"Effects" = "Effects";

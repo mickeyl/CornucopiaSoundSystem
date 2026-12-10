@@ -1924,6 +1924,15 @@ private struct SidebarInstrumentsSection: View {
             HStack {
                 SidebarSectionHeader(title: "Instruments")
                 Spacer()
+                if model.song.soundTarget == .commodoreSID {
+                    SIDFactoryInstrumentMenu(add: model.addSIDFactoryInstrument) {
+                        Image(systemName: "books.vertical")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help(SIDStrings.text("Add a factory SID instrument"))
+                }
                 Button {
                     model.focusTrackerArea(.instruments)
                     isShowingInstrumentCreator.toggle()

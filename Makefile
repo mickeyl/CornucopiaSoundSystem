@@ -1,4 +1,4 @@
-.PHONY: help run build test release sid-tools-install sid-tools-check sid-spike sid-parity-projects sid-parity-fixtures sid-parity sid-project-run ocs-tools-install ocs-tools-check ocs-check-raster-budget ocs-smoke-projects ocs-smoke-trace ocs-parity-projects ocs-parity-fixtures ocs-parity ocs-parity-showcase ocs-music-previews ocs-sketch ocs-project-trace ocs-project-run ocs-project-run-showcase clean
+.PHONY: help run build test release sid-tools-install sid-tools-check sid-spike sid-parity-projects sid-parity-fixtures sid-parity sid-factory-tour sid-project-run ocs-tools-install ocs-tools-check ocs-check-raster-budget ocs-smoke-projects ocs-smoke-trace ocs-parity-projects ocs-parity-fixtures ocs-parity ocs-parity-showcase ocs-music-previews ocs-sketch ocs-project-trace ocs-project-run ocs-project-run-showcase clean
 
 .DEFAULT_GOAL := help
 
@@ -28,6 +28,7 @@ SID_BREW_FORMULAE := tass64 vice
 SID_SPIKE_DIR ?= /tmp/paulinche-sid-spike
 SID_PARITY_PROJECTS_DIR ?= /tmp/paulinche-sid-parity-projects
 SID_PARITY_TESTS_DIR ?= /tmp/paulinche-sid-parity-tests
+SID_FACTORY_TOUR_PATH ?= /tmp/paulinche-sid-factory-tour.paulinche
 
 help: ## Diese Übersicht anzeigen
 	@echo "Paulinche — verfügbare Targets:"
@@ -177,6 +178,11 @@ sid-parity: sid-tools-check ## PROJECT als C64-Testprojekt exportieren und gegen
 	mkdir -p "$(SID_PARITY_TESTS_DIR)"; \
 	$(PAULINCHE_CLI) export-sid-test "$(PROJECT)" --output "$$output"; \
 	$(MAKE) -s -C "$$output" parity
+
+sid-factory-tour: sid-tools-check ## Alle SID-Werksinstrumente als Song speichern und in VICE gegen den Host-Kernel prüfen
+	swift build --product paulinche
+	$(PAULINCHE_CLI) make-sid-factory-tour "$(SID_FACTORY_TOUR_PATH)"
+	@$(MAKE) -s sid-parity PROJECT="$(SID_FACTORY_TOUR_PATH)"
 
 sid-project-run: sid-tools-check ## Eigenes PROJECT exportieren und mit Anzeige in VICE abspielen
 	@test -n "$(PROJECT)" || { echo "Usage: make sid-project-run PROJECT=/path/song.paulinche"; exit 2; }

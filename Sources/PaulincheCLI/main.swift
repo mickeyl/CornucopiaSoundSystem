@@ -397,6 +397,11 @@ func run(_ arguments: [String]) throws {
                 print("  \(fixture.purpose)")
             }
             print("Saved \(fixtures.count) SID parity projects to \(outputURL.path)")
+        case "make-sid-factory-tour":
+            guard arguments.count >= 2 else { throw CLIError.missingPath }
+            let song = SIDFactoryLibrary.tourSong()
+            try ProjectStore.save(song, to: URL(fileURLWithPath: arguments[1]))
+            print("Saved the tour of \(song.instruments.count) factory instruments to \(arguments[1])")
         case "sid-call-work":
             // Calibration aid for `SIDCallCostEstimator`: one line of work counts per traced call.
             guard arguments.count >= 3, let calls = Int(arguments[2]) else { throw CLIError.missingPath }

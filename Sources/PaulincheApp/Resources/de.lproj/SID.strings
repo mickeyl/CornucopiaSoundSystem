@@ -163,3 +163,13 @@
 "%lld player calls exceed the target of %@. They stay under the limit, so the song plays." = "%lld Player-Aufrufe überschreiten das Ziel von %@. Sie bleiben unter der Grenze, der Song spielt also.";
 "Player and song need %@; the C64 has %@ for them." = "Player und Song brauchen %@; der C64 hat dafür %@.";
 "The sample voice takes up to %@ of the processor while a sample plays; the longest player call then lasts about %@." = "Die Sample-Stimme braucht bis zu %@ des Prozessors, solange ein Sample spielt; der längste Player-Aufruf dauert dann etwa %@.";
+"Add Factory SID Instrument" = "SID-Werksinstrument hinzufügen";
+"Add a factory SID instrument" = "Ein SID-Werksinstrument hinzufügen";
+"Added %@ from the factory library" = "%@ aus der Werksbibliothek hinzugefügt";
+"Leads" = "Leads";
+"Basses" = "Bässe";
+"Keys" = "Tasten";
+"Pads" = "Flächen";
+"Chords" = "Akkorde";
+"Drums" = "Drums";
+"Effects" = "Effekte";
