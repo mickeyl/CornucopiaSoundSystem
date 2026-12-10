@@ -9,7 +9,7 @@ enum ComposeSIDDemos {
         let usage = "Usage: compose-sid-demos [OUTPUT-DIRECTORY]"
         if arguments == ["--help"] || arguments == ["-h"] {
             print(usage)
-            print("Writes 'Pulse Runner.paulinche', 'Glide Path.paulinche' and 'Ring Station.paulinche'")
+            print("Writes 'Pulse Runner.paulinche', 'Glide Path.paulinche', 'Ring Station.paulinche' and 'Digi Break.paulinche'")
             print("(default: Sources/PaulincheIO/Resources).")
             return
         }
@@ -22,12 +22,12 @@ enum ComposeSIDDemos {
             (PulseRunner.title, PulseRunner.make()),
             (GlidePath.title, GlidePath.make()),
             (RingStation.title, RingStation.make()),
+            (DigiBreak.title, DigiBreak.make()),
         ]
         do {
             for (title, song) in demos {
                 let compilation = SIDProgramCompiler.compile(song: song)
-                // The silent sample voice is the one warning a song without
-                // sample notes must not raise either.
+                // A bundled demo raises no warning either.
                 guard compilation.program != nil, compilation.issues.isEmpty else {
                     FileHandle.standardError.write(Data("compose-sid-demos: \(title) does not compile cleanly: \(compilation.issues)\n".utf8))
                     Foundation.exit(1)

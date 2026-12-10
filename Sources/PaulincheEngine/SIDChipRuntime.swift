@@ -7,6 +7,10 @@ import PaulincheCore
 /// Time is kept in chip cycles. A player call lasts the profile's cycle count
 /// exactly; a write is applied at the cycle the contract puts it on, which is
 /// the start of its call plus the delays in front of it.
+///
+/// The sample voice shares the volume register with the player. While a
+/// sample plays, its values go to the chip and the player's own write to that
+/// register only sets the high nibble the values carry; see `SIDSampleStream`.
 public struct SIDChipRuntime<Chip: SIDChipEmulation> {
     /// Upper bound of chip cycles clocked in one go, which bounds the sample
     /// buffers.
@@ -14,6 +18,7 @@ public struct SIDChipRuntime<Chip: SIDChipEmulation> {
     private static var sampleScale: Float { 1 / 32_768 }
     private static var controlRegister: UInt8 { SIDRegister.control }
     private static var waveformBits: UInt8 { 0xf0 }
+    private static var filterModeBits: UInt8 { 0xf0 }
 
     private var kernel: SIDPlayerKernel
     public private(set) var chip: Chip
@@ -25,6 +30,9 @@ public struct SIDChipRuntime<Chip: SIDChipEmulation> {
     private var cycleInCall: Int
     private var nextWrite = 0
     private var nextWriteCycle = 0
+    private var voiceSamples: [SIDCompiledProgram.Sample]
+    private var masterVolume: UInt8
+    private var stream = SIDSampleStream()
     private var scratch: [Int16]
     private var samples: [Float]
     private var sampleCount = 0
@@ -40,6 +48,11 @@ public struct SIDChipRuntime<Chip: SIDChipEmulation> {
     /// Bit per chip voice that is silenced on the host. A monitor aid only:
     /// the player state runs on and nothing of it reaches an export.
     public var mutedVoices: UInt8 = 0
+    /// Silences the sample voice on the host: its values give way to the
+    /// volume the register rests at.
+    public var isSampleVoiceMuted = false
+    /// True while the sample voice clocks values into the volume register.
+    public var isSamplePlaying: Bool { stream.isActive }
 
     public init(
         program: SIDCompiledProgram,
@@ -49,6 +62,8 @@ public struct SIDChipRuntime<Chip: SIDChipEmulation> {
         startRow: Int = 0
     ) {
         kernel = SIDPlayerKernel(program: program, hostTransport: hostTransport, startRow: startRow)
+        voiceSamples = program.samples
+        masterVolume = program.masterVolume
         self.chip = chip
         self.chip.reset()
         cyclesPerCall = program.profile.cyclesPerPlayerCall
@@ -88,6 +103,10 @@ public struct SIDChipRuntime<Chip: SIDChipEmulation> {
 
     public mutating func replaceProgram(_ program: SIDCompiledProgram) {
         kernel.replaceProgram(program)
+        // A playing sample may have changed under the stream.
+        if voiceSamples != program.samples { stream.stop() }
+        voiceSamples = program.samples
+        masterVolume = program.masterVolume
     }
 
     /// Continues on another chip, as a changed chip model needs. The player
@@ -123,10 +142,17 @@ public struct SIDChipRuntime<Chip: SIDChipEmulation> {
             cycleInCall = 0
             nextWrite = 0
             nextWriteCycle = call.writes.first.map { Int($0.delayCyclesBefore) } ?? 0
+            stream.beginCall(after: cyclesPerCall)
+            beginSampleCommand()
         }
         applyWrites(dueAt: cycleInCall)
+        while stream.isActive, stream.nextCycle <= cycleInCall {
+            let value = stream.nextValue(from: voiceSamples, rest: masterVolume)
+            chip.write(register: SIDRegister.filterModeVolume, value: isSampleVoiceMuted ? stream.shadow | masterVolume : value)
+        }
 
-        let boundary = nextWrite < call.writes.count ? min(nextWriteCycle, cyclesPerCall) : cyclesPerCall
+        var boundary = nextWrite < call.writes.count ? min(nextWriteCycle, cyclesPerCall) : cyclesPerCall
+        if stream.isActive { boundary = min(boundary, stream.nextCycle) }
         let cycles = min(boundary - cycleInCall, Self.chunkCycles)
         let produced = scratch.withUnsafeMutableBufferPointer { chip.clock(cycles: cycles, into: $0) }
         cycleInCall += cycles
@@ -137,10 +163,31 @@ public struct SIDChipRuntime<Chip: SIDChipEmulation> {
         sampleIndex = 0
     }
 
+    /// The 6510 player starts and stops a sample while it decodes the row,
+    /// a few hundred cycles into its call; the host puts both on the call's
+    /// first cycle.
+    private mutating func beginSampleCommand() {
+        switch call.transport.sampleCommand {
+            case .none:
+                break
+            case let .start(sample, midiNote):
+                guard voiceSamples.indices.contains(Int(sample)) else { return }
+                let period = SIDSampleVoice.period(midiNote: Int(midiNote), rootMIDINote: Int(voiceSamples[Int(sample)].rootMIDINote))
+                stream.start(sample: Int(sample), period: period)
+            case .stop:
+                stream.stop()
+        }
+    }
+
     private mutating func applyWrites(dueAt cycle: Int) {
         while nextWrite < call.writes.count, nextWriteCycle <= cycle {
             let write = call.writes[nextWrite]
-            chip.write(register: write.register, value: monitored(write))
+            if write.register == SIDRegister.filterModeVolume {
+                stream.shadow = write.value & Self.filterModeBits
+            }
+            if write.register != SIDRegister.filterModeVolume || !stream.isActive {
+                chip.write(register: write.register, value: monitored(write))
+            }
             nextWrite += 1
             if nextWrite < call.writes.count {
                 nextWriteCycle += Int(call.writes[nextWrite].delayCyclesBefore)

@@ -67,6 +67,8 @@ public struct SIDPlayerKernel: Sendable {
     private var filterOwner = -1
     private var filterCutoff = 0
     private var selectedSample: UInt8 = 0
+    /// Call of the row on which the sample voice's note cut falls, or -1.
+    private var sampleCutCall = -1
     /// Host loops closed so far: pattern-loop wraps and wraps of the played
     /// range.
     private var hostLoops = 0
@@ -180,6 +182,7 @@ public struct SIDPlayerKernel: Sendable {
         output.transport.pass = pass
         output.transport.hostLoops = hostLoops
 
+        if tick == sampleCutCall { output.transport.sampleCommand = .stop }
         for index in voices.indices {
             runEffect(ofVoice: index, into: &output, filterClaimedNow: &filterClaimedNow)
         }
@@ -346,7 +349,10 @@ public struct SIDPlayerKernel: Sendable {
 
     private mutating func decodeSampleCell(_ cell: SIDCompiledProgram.Cell, into output: inout SIDPlayerCallBuffer) {
         if cell.instrument != 0 { selectedSample = cell.instrument }
-        if cell.note != SIDCompiledProgram.Cell.noNote {
+        sampleCutCall = cell.effect == .noteCut ? Int(cell.argument) : -1
+        // A note cut on the row's first call leaves nothing of the note, so
+        // the sample is not started for it.
+        if cell.note != SIDCompiledProgram.Cell.noNote, sampleCutCall != 0 {
             if selectedSample == 0 {
                 output.transport.droppedTriggers &+= 1
             } else {

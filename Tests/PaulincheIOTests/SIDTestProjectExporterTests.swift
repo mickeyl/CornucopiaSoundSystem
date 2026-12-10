@@ -203,14 +203,44 @@ final class SIDTestProjectExporterTests: XCTestCase {
         XCTAssertEqual(showcase.dropFirst(playerOffset), plain.dropFirst(playerOffset))
     }
 
-    func testExportReportsSampleVoiceWarnings() throws {
+    func testExportReportsCompilerWarnings() throws {
+        let outputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("paulinche-sid-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: outputURL) }
+        var song = try fixture("sid-parity-groove")
+        song.sidSettings.chipModel = .csg8580
+
+        let manifest = try SIDTestProjectExporter.export(song: song, to: outputURL)
+
+        XCTAssertEqual(manifest.warnings, ["sampleVoiceQuietOnChipModel(PaulincheCore.SIDChipModel.csg8580)"])
+    }
+
+    func testASongWithSamplesExportsTheirDataAndTheirPlaceInTheTrace() throws {
         let outputURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("paulinche-sid-test-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: outputURL) }
 
-        let manifest = try SIDTestProjectExporter.export(song: try fixture("sid-parity-groove"), to: outputURL)
+        try SIDTestProjectExporter.export(song: try fixture("sid-parity-sample-voice"), to: outputURL)
 
-        XCTAssertEqual(manifest.warnings, ["sampleVoiceNotRendered"])
+        let configuration = try String(contentsOf: outputURL.appendingPathComponent("song-config.asm"), encoding: .utf8)
+        XCTAssertTrue(configuration.contains("SONG_SAMPLE_COUNT       = 3"))
+        XCTAssertTrue(configuration.contains("SONG_SAMPLE_PERIODS     = \(SIDSampleVoice.periodCount)"))
+        let data = try String(contentsOf: outputURL.appendingPathComponent("song-data.asm"), encoding: .utf8)
+        for label in ["smp_start_lo", "smp_end_hi", "smp_loop_lo", "smp_root", "sample_latch_hi", "sample_2", "sample_end_2"] {
+            XCTAssertTrue(data.contains("\n\(label)\n"), label)
+        }
+        // The looping sample names its loop; the others play once.
+        XCTAssertTrue(data.contains(".byte <(sample_1 + 16)"))
+        XCTAssertEqual(data.components(separatedBy: ".byte 0\n").count - 1 >= 4, true)
+
+        let trace = try String(contentsOf: outputURL.appendingPathComponent("reference-trace.txt"), encoding: .utf8)
+        let lines = trace.split(separator: "\n").map(String.init)
+        XCTAssertEqual(lines.prefix(3).map { $0.split(separator: " ").prefix(3).joined(separator: " ") }, [
+            "#sample 0 once", "#sample 1 loop=32", "#sample 2 once",
+        ])
+        XCTAssertTrue(lines[3].hasSuffix("!start=0,123"))
+        XCTAssertTrue(lines.contains { $0.hasSuffix("!start=0,110") })
+        XCTAssertTrue(lines.contains { $0.hasSuffix("!stop") })
     }
 
     func testExportRefusesASongThatDoesNotCompile() throws {

@@ -53,7 +53,7 @@ final class SIDProgramCompilerTests: XCTestCase {
         XCTAssertEqual(pattern.cell(row: 1, channel: 1).effect, .noteOff)
         XCTAssertEqual(pattern.cell(row: 2, channel: 0), .init(note: 0, instrument: 0, effect: .patternBreak, argument: 12))
         XCTAssertEqual(pattern.cell(row: 3, channel: 3), .init(note: 49, instrument: 1, effect: .none, argument: 0))
-        XCTAssertEqual(compilation.warnings.map(\.kind), [.sampleVoiceNotRendered])
+        XCTAssertEqual(compilation.warnings, [])
     }
 
     func testOnlyArrangedPatternsReachTheProgram() throws {
@@ -135,7 +135,6 @@ final class SIDProgramCompilerTests: XCTestCase {
         XCTAssertNotNil(compilation.program)
         XCTAssertEqual(compilation.warnings.map(\.kind), [
             .noiseCombinedWithWaveform(instrumentIndex: 0, step: 0),
-            .sampleVoiceNotRendered,
             .sampleVoiceQuietOnChipModel(.csg8580),
         ])
     }

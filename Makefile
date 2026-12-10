@@ -166,6 +166,8 @@ sid-parity-fixtures: sid-tools-check sid-parity-projects ## 6510-Player in VICE 
 	done
 	@printf "sid-parity-modulation with display: "
 	@$(MAKE) -s -C "$(SID_PARITY_TESTS_DIR)/sid-parity-modulation" parity-showcase
+	@printf "sid-parity-sample-voice with display: "
+	@$(MAKE) -s -C "$(SID_PARITY_TESTS_DIR)/sid-parity-sample-voice" parity-showcase
 
 sid-parity: sid-tools-check ## PROJECT als C64-Testprojekt exportieren und gegen den Host-Kernel prüfen
 	@test -n "$(PROJECT)" || { echo "Usage: make sid-parity PROJECT=/path/song.paulinche"; exit 2; }

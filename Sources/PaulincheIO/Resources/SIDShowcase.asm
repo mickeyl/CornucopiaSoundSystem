@@ -306,6 +306,21 @@ _wave           ldx sc_voice
                 bmi +
                 jmp _voice
 +
+        .if SONG_SAMPLE_COUNT > 0
+                ; The sample voice has no gate; its bar is lit while the
+                ; timer clocks values out.
+                #at_row ROW_SAMPLE
+                ldx #'.'
+                lda sample_active
+                beq +
+                ldx #BAR_FULL
++               txa
+                ldy #COLUMN_BAR + BAR_WIDTH - 1
+-               sta (sc_screen),y
+                dey
+                cpy #COLUMN_BAR
+                bcs -
+        .endif
                 lda sc_frames
                 lsr a
                 lsr a
@@ -390,8 +405,14 @@ items           #item ROW_BRAND, BRAND_COLUMN, BLUE, BRAND
                 #item ROW_VOICE + voice * 2, COLUMN_WAVE, GREY, "...."
                 #item ROW_VOICE + voice * 2, COLUMN_BAR, VOICE_COLOURS[voice], "." x BAR_WIDTH
         .next
+        .if SONG_SAMPLE_COUNT > 0
+                #item ROW_SAMPLE, 2, CYAN, "4"
+                #item ROW_SAMPLE, COLUMN_NOTE, WHITE, "SAMPLE"
+                #item ROW_SAMPLE, COLUMN_BAR, CYAN, "." x BAR_WIDTH
+        .else
                 #item ROW_SAMPLE, 2, DARK_GREY, "4"
-                #item ROW_SAMPLE, COLUMN_NOTE, DARK_GREY, "SAMPLE VOICE: NOT PLAYED YET"
+                #item ROW_SAMPLE, COLUMN_NOTE, DARK_GREY, "SAMPLE VOICE: NO SAMPLES"
+        .endif
                 #item ROW_RASTER, COLUMN_LINES - 7, GREY, "PLAYER"
                 #item ROW_RASTER, COLUMN_LINES, WHITE, "00"
                 #item ROW_RASTER, COLUMN_LINES + 3, GREY, "RASTER LINES"

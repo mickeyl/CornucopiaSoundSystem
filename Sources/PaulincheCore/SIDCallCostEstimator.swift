@@ -129,11 +129,39 @@ public enum SIDCallCostEstimator {
         }
     }
 
-    /// Estimated cycles of every call of the trace.
+    /// Estimated cycles of every call of the trace. The time the sample
+    /// voice's interrupts take out of a call is not in it; see
+    /// `SIDSampleVoice.callStretch(period:)`.
     public static func estimate(program: SIDCompiledProgram, trace: SIDPlaybackReferenceTrace) -> [Int] {
-        work(program: program, trace: trace).map { work in
+        zip(work(program: program, trace: trace), trace.calls).map { work, call in
             let cycles = zip(work.values, weights).reduce(0.0) { $0 + Double($1.0) * $1.1 }
-            return Int(cycles.rounded())
+            return Int(cycles.rounded()) + sampleVoiceCycles(program: program, transport: call.transport)
         }
+    }
+
+    /// What the sample voice adds to a call of the frame player in a song
+    /// with samples. These are counted from the player's code, not fitted:
+    /// a call measured while a sample plays is longer by the interrupts in
+    /// it, which says nothing about the frame player.
+    private static func sampleVoiceCycles(program: SIDCompiledProgram, transport: SIDCallTransport) -> Int {
+        guard !program.samples.isEmpty else { return 0 }
+        var cycles = SampleVoiceCycles.everyCall
+        if transport.tick == 0 { cycles += SampleVoiceCycles.rowStart }
+        switch transport.sampleCommand {
+            case .none: break
+            case .start: cycles += SampleVoiceCycles.start
+            case .stop: cycles += SampleVoiceCycles.stop
+        }
+        return cycles
+    }
+
+    private enum SampleVoiceCycles {
+        /// The look for a note cut and the volume register's shadow.
+        static let everyCall = 45
+        /// The sample voice's cell, read even when it is empty.
+        static let rowStart = 66
+        /// On top of what a cell on the sample voice costs in any song.
+        static let start = 85
+        static let stop = 25
     }
 }

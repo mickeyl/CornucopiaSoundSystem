@@ -49,7 +49,7 @@ The compiler reports these as errors; nothing is ignored silently.
 | `E1x`, `E2x`, `E3x`, `E4x`, `E5x`, `E7x` | Fine slides, glissando, waveform control and finetune are not specified for this target. |
 | `E6x`, `E9x`, `EAx`, `EBx`, `EEx`, `EFx` | Pattern loop, retrigger, fine volume, pattern delay: deferred until their flow is specified and has a fixture. |
 | `Gxx`, `Hxy` | Precise glide and rhythmic gate are defined on Paula periods and volumes. |
-| Any pitch effect, `ECx`, `EDx`, `L00` on the sample voice | The sample voice has no pitch state to bend and no gate. `Bxx`, `Dxx`, `Fxx` and `I00` work there. |
+| Any pitch effect, `EDx`, `L00` on the sample voice | The sample voice has no pitch state to bend and no gate. `Bxx`, `Dxx`, `Fxx`, `I00` and `ECx` work there: `ECx` stops the sample at call x, and `EC0` keeps it from starting. |
 
 ## Cost
 

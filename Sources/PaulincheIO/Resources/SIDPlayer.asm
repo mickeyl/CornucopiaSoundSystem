@@ -29,7 +29,14 @@
 ;   PLAYER_BASE + 0   init. Resets the song. A, X and Y are clobbered.
 ;   PLAYER_BASE + 3   play. Call once per frame. A, X and Y are clobbered.
 ;   Zero page         four bytes from PLAYER_ZP, used only inside init/play.
-;   Interrupts        none taken, none masked.
+;   Interrupts        none taken, none masked, in a song without samples.
+;
+; A song with samples plays them through the volume register from the NMI of
+; CIA 2 timer A. The player then owns that timer, its control register and the
+; NMI vector at PLAYER_NMI_VECTOR, which it points at its own handlers; it
+; uses no zero page there and keeps A, X and Y. PLAYER_NMI_VECTOR is $0318,
+; the KERNAL's indirection, unless the including file defines it: $fffa, with
+; the KERNAL switched out, saves seven cycles on every sample value.
 ;
 ; The including file defines PLAYER_BASE and PLAYER_ZP, includes
 ; song-config.asm before this file and song-data.asm after it.
@@ -68,10 +75,109 @@ MAXIMUM_NOTE    = PITCH_BIAS + (SONG_MAXIMUM_PITCH >> 8)
 zp_ptr          = PLAYER_ZP
 zp_tmp          = PLAYER_ZP + 2
 
+CIA2_TIMER_A    = $dd04
+CIA2_INTERRUPTS = $dd0d
+CIA2_CONTROL_A  = $dd0e
+; The trace build names the sample it starts, and 0 for a stop, on an unused
+; register: the comparison tells the sample's values from the player's own
+; writes to the volume register by it.
+SAMPLE_TAG      = SID + $1d
+
+        .weak
+PLAYER_NMI_VECTOR = $0318
+TRACE           = 0
+        .endweak
+
                 * = PLAYER_BASE
 
 player_init     jmp init
 player_play     jmp play
+
+        .if SONG_SAMPLE_COUNT > 0
+; --- Sample voice: the interrupt side ---------------------------------------
+
+; A data byte holds two values. Two handlers take turns, one per nibble, and
+; each points the vector at the other, which is cheaper than a flag. Both put
+; their value into the register 33 cycles after the interrupt, so the values
+; come one timer period apart; the operands of their instructions are the
+; voice's state. With the interrupt's own seven cycles a value costs 51 and
+; 55 cycles; `SIDSampleVoice.handlerCycles` is their mean.
+;
+; A handler reads the CIA's interrupt register, which lets the next interrupt
+; through, only when all that is left of it is to restore A. A badline can
+; hold a handler up until the next underflow is due; that interrupt then
+; enters the other handler, which finds everything in place.
+
+nmi_first       sta nmi_first_a + 1
+nmi_data        = * + 1
+                lda $ffff
+                sta nmi_play + 1
+                lsr a
+                lsr a
+                lsr a
+                lsr a
+nmi_shadow_first = * + 1
+                ora #0
+                sta SID + $18
+                lda #<nmi_second
+                sta PLAYER_NMI_VECTOR
+                bit CIA2_INTERRUPTS
+nmi_first_a     lda #0
+                rti
+
+nmi_second      sta nmi_second_a + 1
+                lda #<nmi_first
+                sta PLAYER_NMI_VECTOR
+                inc nmi_data
+nmi_play        lda #0
+                and #$0f
+nmi_shadow_second = * + 1
+                ora #0
+                sta SID + $18
+                lda nmi_data
+                beq nmi_page
+nmi_compare
+nmi_end_lo      = * + 1
+                cmp #0
+                beq nmi_last
+nmi_done        bit CIA2_INTERRUPTS
+nmi_second_a    lda #0
+                rti
+
+nmi_page        inc nmi_data + 1
+                bne nmi_compare
+nmi_last        lda nmi_data + 1
+nmi_end_hi      = * + 1
+                cmp #0
+                bne nmi_done
+                ; The data is through: a loop goes on at its start, and a
+                ; sample that plays once has one more interrupt to come.
+nmi_loop_hi     = * + 1
+                lda #0
+                beq nmi_once
+                sta nmi_data + 1
+nmi_loop_lo     = * + 1
+                lda #0
+                sta nmi_data
+                jmp nmi_done
+nmi_once        lda #<nmi_end
+                sta PLAYER_NMI_VECTOR
+                bne nmi_done
+
+; One period after a sample's last value: the register goes back to the
+; frame player.
+nmi_end         sta nmi_end_a + 1
+                lda #0
+                sta CIA2_CONTROL_A
+                sta sample_active
+                lda nmi_shadow_first
+                ora #SONG_MASTER_VOLUME
+                sta SID + $18
+                bit CIA2_INTERRUPTS
+nmi_end_a       lda #0
+nmi_idle        rti
+                .cerror (nmi_first >> 8) != (nmi_idle >> 8), "the sample handlers must share one page: they switch the vector's low byte only"
+        .endif
 
 ; --- Register writes --------------------------------------------------------
 
@@ -139,9 +245,25 @@ _canonical
                 sta SID + $16
                 lda sh_resonance
                 sta SID + $17
+        .if SONG_SAMPLE_COUNT > 0
+                ; A playing sample has the volume nibble; the filter mode
+                ; reaches the chip with its next value. The handlers get the
+                ; mode before the look at the voice, so a sample that ends in
+                ; between hands the register back with the new one.
+                lda sh_mode_volume
+                and #$f0
+                sta nmi_shadow_first
+                sta nmi_shadow_second
+                lda sample_active
+                bne +
+                lda sh_mode_volume
+                sta SID + $18
++               rts
+        .else
                 lda sh_mode_volume
                 sta SID + $18
                 rts
+        .endif
 
 HARD_RESTART_GAP = 300
 ; From the last reset write to the first canonical write: 5 cycles per voice
@@ -161,7 +283,19 @@ restart_loops   .byte 0
 
 ; --- Entry points -----------------------------------------------------------
 
-init            ldx #state_end - state_begin
+init
+        .if SONG_SAMPLE_COUNT > 0
+                jsr sample_stop
+                lda #$7f
+                sta CIA2_INTERRUPTS
+                lda #<nmi_idle
+                sta PLAYER_NMI_VECTOR
+                lda #>nmi_idle
+                sta PLAYER_NMI_VECTOR + 1
+                lda #$81
+                sta CIA2_INTERRUPTS
+        .endif
+                ldx #state_end - state_begin
                 lda #0
 -               sta state_begin - 1,x
                 dex
@@ -173,6 +307,9 @@ init            ldx #state_end - state_begin
                 sta pending_jump
                 sta pending_break
                 sta filter_owner
+        .if SONG_SAMPLE_COUNT > 0
+                sta sample_cut
+        .endif
                 rts
 
 play            lda #0
@@ -184,7 +321,15 @@ play            lda #0
                 lda tick
                 bne +
                 jsr decode_row
-+               jsr run_effects
++
+        .if SONG_SAMPLE_COUNT > 0
+                lda tick
+                cmp sample_cut
+                bne +
+                jsr sample_stop
++
+        .endif
+                jsr run_effects
 
                 ldx #2
 -               lda v_sounding,x
@@ -282,10 +427,17 @@ _effect         iny
                 beq _next
                 jsr release
                 bne _next
-                ; The sample voice has no driver yet: its notes are skipped,
-                ; its effects still steer the song.
+        .if SONG_SAMPLE_COUNT > 0
+                ; The sample voice's note, cut and note off are done there;
+                ; here its effects still steer the song.
+_sample         jsr sample_cell
+                bne _effect
+        .else
+                ; A song without samples has nothing to play here; the
+                ; voice's effects still steer the song.
 _sample         iny
                 bne _effect
+        .endif
                 ; Opcodes 1 to 3 store their argument into the three bytes
                 ; that follow each other at effect_targets.
 _global         sta zp_tmp
@@ -300,7 +452,15 @@ _next           iny
                 iny
                 inx
                 cpx #4
+        .if SONG_SAMPLE_COUNT > 0
+                ; The sample voice's call has put the loop's start out of a
+                ; branch's reach.
+                beq +
+                jmp _cell
++
+        .else
                 bne _cell
+        .endif
 
         .if SONG_GROOVE_LENGTH > 0
                 ldx groove_index
@@ -1104,6 +1264,104 @@ enter           stx order
 +               sta row
                 rts
 
+        .if SONG_SAMPLE_COUNT > 0
+; --- Sample voice: the frame side -------------------------------------------
+
+; The sample voice's cell at (zp_ptr),y. Returns with Y on the cell's note
+; and X = SAMPLE_CHANNEL.
+sample_cell     lda (zp_ptr),y
+                beq +
+                sta sample_selected
++               ldx #$ff
+                stx sample_cut
+                iny
+                iny
+                lda (zp_ptr),y
+                cmp #EFFECT_NOTE_OFF
+                bne +
+                dey
+                jsr sample_stop
+                beq _done
++               cmp #FX_CUT
+                bne +
+                iny
+                lda (zp_ptr),y
+                sta sample_cut
+                dey
+                ; A cut on the row's first call leaves nothing of the note.
+                tax
+                beq _silent
++               dey
+                lda (zp_ptr),y
+                beq _done
+                sty cell_offset
+                jsr sample_start
+                ldy cell_offset
+                bne _done
+_silent         dey
+_done           ldx #SAMPLE_CHANNEL
+                rts
+
+; A = note + 1. Starts the selected sample at the note's period; a note
+; outside the latch table plays at the table's end.
+sample_start    ldy sample_selected
+                beq _none
+                clc
+                adc #SONG_SAMPLE_BELOW_ROOT - 1
+                sec
+                sbc smp_root - 1,y
+                bcs +
+                lda #0
++               cmp #SONG_SAMPLE_PERIODS
+                bcc +
+                lda #SONG_SAMPLE_PERIODS - 1
++               tax
+                ; An underflow of the timer's last cycles is still served by
+                ; the old sample's handler, one instruction after the stop at
+                ; the latest. The handlers' state changes only after that.
+                lda #0
+                sta CIA2_CONTROL_A
+                lda sample_latch_lo,x
+                sta CIA2_TIMER_A
+                lda sample_latch_hi,x
+                sta CIA2_TIMER_A + 1
+                lda smp_start_lo - 1,y
+                sta nmi_data
+                lda smp_start_hi - 1,y
+                sta nmi_data + 1
+                lda smp_end_lo - 1,y
+                sta nmi_end_lo
+                lda smp_end_hi - 1,y
+                sta nmi_end_hi
+                lda smp_loop_lo - 1,y
+                sta nmi_loop_lo
+                lda smp_loop_hi - 1,y
+                sta nmi_loop_hi
+                lda #<nmi_first
+                sta PLAYER_NMI_VECTOR
+                lda #>nmi_first
+                sta PLAYER_NMI_VECTOR + 1
+          .if TRACE
+                sty SAMPLE_TAG
+          .endif
+                lda #1
+                sta sample_active
+                bit CIA2_INTERRUPTS
+                lda #%00010001          ; load the latch, run on after an underflow
+                sta CIA2_CONTROL_A
+_none           rts
+
+; Keeps X and Y, returns with A = 0. The volume nibble stays where the sample
+; left it until the call's own write to the register.
+sample_stop     lda #0
+                sta CIA2_CONTROL_A
+                sta sample_active
+          .if TRACE
+                sta SAMPLE_TAG
+          .endif
+                rts
+        .endif
+
 ; --- Tables -----------------------------------------------------------------
 
 voice_bit       .byte 1, 2, 4
@@ -1181,8 +1439,15 @@ sh_cutoff_lo    .byte 0
 sh_cutoff_hi    .byte 0
 sh_resonance    .byte 0
 sh_mode_volume  .byte 0
+        .if SONG_SAMPLE_COUNT > 0
+; Number of the sample the next note plays, 0 for none.
+sample_selected .byte 0
+sample_active   .byte 0
+; Call of the row that cuts the sample, $ff for none.
+sample_cut      .byte 0
+        .endif
 state_end
 
                 ; `SIDTargetAnalyzer.playerReservedBytes` promises the song data
                 ; the memory behind this much player.
-                .cerror * - PLAYER_BASE > $0a00, "the player outgrew the memory the target check reserves for it"
+                .cerror * - PLAYER_BASE > (SONG_SAMPLE_COUNT > 0 ? $0c00 : $0a00), "the player outgrew the memory the target check reserves for it"

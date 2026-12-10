@@ -86,9 +86,51 @@ them as projects.
 | `sid-parity-hard-restart` | Reset group, gap and canonical group for all seven combinations of triggered voices |
 | `sid-parity-modulation` | Pulse sweep with both bounds, vibrato with delay, filter sweeps up and down, filter ownership, absolute steps, pitch clamping at both ends of the table |
 | `sid-parity-transport` | Order repeats, `Fxx`, `Dxx`, and `Bxx` combined with `Dxx` |
-| `sid-parity-groove` | Groove across the song wrap, a dropped note, sample-voice cells |
+| `sid-parity-groove` | Groove across the song wrap, a dropped note, a four-value sample on the sample voice |
 | `sid-parity-row-effects` | Note delay, note cut and legato: triggers and releases inside a row, a delayed note that claims the filter, a delay longer than its row |
 | `sid-parity-pitch-effects` | Slides against both ends of the frequency table, portamento in both directions with its rate memory, arpeggio, effect vibrato with its memories, each also on top of instrument steps and instrument vibrato |
+| `sid-parity-sample-voice` | One-shot and looped samples at the root, at both ends of the range and in between, a sample that takes over from another, note off, `EC3`, `EC0`, a hard restart and a filter-mode change while a sample plays, the song wrap under a playing sample |
+
+## Result with the sample voice (2026-12-10)
+
+All eight fixtures match: 663 calls and 16,870 player writes. The six
+fixtures without samples assemble to the same bytes as before and measure the
+same.
+
+A song with samples is compared in two parts. A trace build tags the start of
+a sample (its number) and its stop (0) on the unused register `$1D`;
+`parity.py` takes the `$D418` writes between the tags that are not the
+player's as the sample stream and compares
+
+- the player's writes, write for write, as for any song;
+- for every sample its values, its mean period (within half a cycle, or 56
+  cycles divided by the number of values for very short samples), every
+  single period within 56 cycles (a badline and an instruction), and the
+  value that hands the register back;
+- a hard-restart gap of 300 cycles plus 51 to 55 for every sample value in
+  it, with 40 cycles of slack;
+- the cadence of calls, with the tolerance widened by what the interrupts
+  hold a frame loop back.
+
+| Fixture | Calls | Worst call | Mean | Samples | Values | Late | Longest gap | Longest call |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `sid-parity-groove` | 42 | 1,769 | 1,114 | 4 | 16 | 0 | 300 | 2,034 |
+| `sid-parity-sample-voice` | 96 | 2,030 | 922 | 15 | 8,763 | 2 | 618 | 3,938 |
+
+"Worst call" and "Mean" are the player's own work: the time of a call less 53
+cycles for every sample value in it, which keeps the columns comparable with
+the three-voice fixtures and with the estimate. "Longest call" is the call as
+the frame sees it. A build with samples costs every call about 45 cycles more
+and a row 66, which is why the groove fixture's worst call rose from 1,562 to
+1,769 when its sample-voice cells began to play.
+
+A late value is one that came a period after its turn: the handler that wraps
+a loop or ends a sample is the longest, and with a badline on top at the two
+highest semitones the next underflow arrives before it is done. The value is
+not lost. The check counts these and fails only on a wrong value.
+
+The sample fixture also runs with the display on (`parity-showcase`): same
+writes, same stream.
 
 ## Result with the pattern effects (2026-12-10)
 
@@ -183,8 +225,9 @@ Three deliberate faults in an exported `player.asm`, each caught:
 
 - The proof covers register writes. It says nothing about how the chip sounds;
   that is the host chip runtime's subject.
-- The sample voice has no driver. Its cells steer the song but produce no
-  writes on either side.
+- The sample voice is compared as a stream: values, mean period and the
+  value that hands the register back. Where a value falls within a frame is
+  not compared; it moves with badlines.
 - Only the PAL profile exists.
 - The proof covers the player's own transport: the whole arrangement, looped.
   Start position, play range and loop modes of the editor (`SIDHostTransport`)

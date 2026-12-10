@@ -44,8 +44,18 @@ public struct SIDCompileIssue: Equatable, Sendable {
         case tempoEffect(argument: UInt8)
         case jumpBeyondArrangement(order: Int)
         case noiseCombinedWithWaveform(instrumentIndex: Int, step: Int)
-        case sampleVoiceNotRendered
+        /// The sample voice clocks its values out no faster than two
+        /// semitones above a sample's root note and has no period for a note
+        /// more than three octaves below it.
+        case sampleNoteOutOfRange(midiNote: Int)
+        /// The packed sample leaves this part of the instrument out.
+        case sampleFeatureIgnored(instrumentIndex: Int, feature: SampleFeature)
         case sampleVoiceQuietOnChipModel(SIDChipModel)
+    }
+
+    public enum SampleFeature: Equatable, Sendable {
+        case volumeEnvelope
+        case variance
     }
 
     public struct Location: Equatable, Sendable {
@@ -64,7 +74,7 @@ public struct SIDCompileIssue: Equatable, Sendable {
 
     public var severity: Severity {
         switch kind {
-            case .noiseCombinedWithWaveform, .sampleVoiceNotRendered, .sampleVoiceQuietOnChipModel: .warning
+            case .noiseCombinedWithWaveform, .sampleFeatureIgnored, .sampleVoiceQuietOnChipModel: .warning
             default: .error
         }
     }

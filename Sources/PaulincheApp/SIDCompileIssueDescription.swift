@@ -65,10 +65,19 @@ enum SIDCompileIssueDescription {
                 String(localized: "The jump leads to position \(order), which does not exist.", table: "SID", bundle: .module)
             case let .noiseCombinedWithWaveform(index, step):
                 String(localized: "Instrument \(index + 1), sequence entry \(step + 1): noise together with another waveform can silence the voice.", table: "SID", bundle: .module)
-            case .sampleVoiceNotRendered:
-                String(localized: "The sample voice is not played yet; its notes stay silent.", table: "SID", bundle: .module)
+            case .sampleNoteOutOfRange:
+                String(localized: "The note is outside the sample voice’s range: from three octaves below a sample’s root note to two semitones above it.", table: "SID", bundle: .module)
+            case let .sampleFeatureIgnored(index, feature):
+                String(localized: "Instrument \(index + 1): \(name(of: feature)) has no counterpart on the C64 and is left out.", table: "SID", bundle: .module)
             case .sampleVoiceQuietOnChipModel:
                 String(localized: "Samples are very quiet on the 8580.", table: "SID", bundle: .module)
+        }
+    }
+
+    private static func name(of feature: SIDCompileIssue.SampleFeature) -> String {
+        switch feature {
+            case .volumeEnvelope: String(localized: "the volume envelope", table: "SID", bundle: .module)
+            case .variance: String(localized: "the variance", table: "SID", bundle: .module)
         }
     }
 

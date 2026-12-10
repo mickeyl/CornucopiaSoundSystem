@@ -11,6 +11,8 @@ public final class SIDSongRenderer<Chip: SIDChipEmulation>: @unchecked Sendable 
     /// its own level: three voices at full sustain peak near 0.6, which
     /// leaves room for filter resonance below the bus's soft clip.
     public static var outputScale: Float { 0.5 }
+    /// What a chip voice at full sustain reads on the activity meter.
+    private static var sampleVoiceMeterLevel: Double { 0.7 }
 
     private var runtime: SIDChipRuntime<Chip>
     private let sampleRate: Double
@@ -69,8 +71,8 @@ public final class SIDSongRenderer<Chip: SIDChipEmulation>: @unchecked Sendable 
     }
 
     /// Activity of the three chip voices since the metering interval began;
-    /// see `SIDVoiceActivityMeter`. The sample voice reports silence until it
-    /// is rendered.
+    /// see `SIDVoiceActivityMeter`. The sample voice has no envelope to
+    /// follow: it reads one level while a sample plays.
     public var levels: [Double] {
         channelLevels
     }
@@ -110,6 +112,7 @@ public final class SIDSongRenderer<Chip: SIDChipEmulation>: @unchecked Sendable 
         for voice in 0..<SIDVoiceLayout.chipVoiceCount {
             channelLevels[voice] = audibleLevel(ofVoice: voice)
         }
+        channelLevels[SIDVoiceLayout.sampleVoiceChannel] = sampleVoiceLevel
     }
 
     /// The chip has one output; there is nothing to separate.
@@ -156,6 +159,8 @@ public final class SIDSongRenderer<Chip: SIDChipEmulation>: @unchecked Sendable 
         for voice in 0..<SIDVoiceLayout.chipVoiceCount {
             channelLevels[voice] = max(channelLevels[voice], audibleLevel(ofVoice: voice))
         }
+        let sampleChannel = SIDVoiceLayout.sampleVoiceChannel
+        channelLevels[sampleChannel] = max(channelLevels[sampleChannel], sampleVoiceLevel)
         if isMetronomeEnabled, transport.tick == 0, transport.row % MetronomeBeat.rowsPerBeat == 0 {
             metronomeClick.trigger(accent: transport.row % (MetronomeBeat.rowsPerBeat * MetronomeBeat.beatsPerBar) == 0)
         }
@@ -169,12 +174,17 @@ public final class SIDSongRenderer<Chip: SIDChipEmulation>: @unchecked Sendable 
         isAudible(channel: voice) ? meter.level(ofVoice: voice) : 0
     }
 
+    private var sampleVoiceLevel: Double {
+        runtime.isSamplePlaying && isAudible(channel: SIDVoiceLayout.sampleVoiceChannel) ? Self.sampleVoiceMeterLevel : 0
+    }
+
     private func applyChannelMix() {
         var muted: UInt8 = 0
         for voice in 0..<SIDVoiceLayout.chipVoiceCount where !isAudible(channel: voice) {
             muted |= 1 << UInt8(voice)
         }
         runtime.mutedVoices = muted
+        runtime.isSampleVoiceMuted = !isAudible(channel: SIDVoiceLayout.sampleVoiceChannel)
     }
 }
 

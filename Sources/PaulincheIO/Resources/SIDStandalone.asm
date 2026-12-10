@@ -46,6 +46,12 @@ CALL_BAND       = 11
 
                 .include "song-config.asm"
 
+        .if SONG_SAMPLE_COUNT > 0
+; With the KERNAL switched out the sample interrupt reaches the player seven
+; cycles sooner, on every value.
+PLAYER_NMI_VECTOR = $fffa
+        .endif
+
                 * = $0801
                 .word (+), 2026
                 .null $9e, format("%d", start)
@@ -74,6 +80,10 @@ start           sei
                 sta $dd0d
                 lda $dc0d
                 lda $dd0d
+        .if SONG_SAMPLE_COUNT > 0
+                lda #$35                ; RAM under the ROMs, I/O stays
+                sta $01
+        .endif
         .if SHOWCASE
                 jsr showcase_init
         .endif
@@ -121,12 +131,14 @@ done            lda #0
 calls_left      .word 0
         .endif
 
+; The line is taken on reaching it or any of the four after it: a sample
+; interrupt between two looks at the register is as long as a raster line.
 wait_frame      lda RASTER
                 cmp #CALL_RASTER
-                beq wait_frame
+                bcs wait_frame
 -               lda RASTER
                 cmp #CALL_RASTER
-                bne -
+                bcc -
                 rts
 
         .if SHOWCASE

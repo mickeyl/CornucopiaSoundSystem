@@ -6,6 +6,8 @@ public enum SIDTargetAnalyzer {
     /// Memory kept free for the player's code and state. `SIDPlayer.asm`
     /// refuses to assemble when it outgrows this.
     public static let playerReservedBytes = 0x0a00
+    /// What the sample voice's code adds to that in a song with samples.
+    public static let sampleVoiceReservedBytes = 0x0100
     /// The player loads at `$1000` and everything must end below the I/O area
     /// at `$d000`; `SIDStandalone.asm` checks the same bound.
     public static let availableBytes = 0xd000 - 0x1000
@@ -15,9 +17,12 @@ public enum SIDTargetAnalyzer {
         guard let program = compilation.program else {
             return SIDTargetReport(issues: compilation.issues, callCost: nil, memory: nil, findings: [])
         }
-        let callCost = callCost(of: program, profile: profile)
+        let limit = SIDPlaybackReferencePlayer.defaultCallLimit
+        let trace = SIDPlaybackReferencePlayer.traceOnePass(program: program, callLimit: limit)
+        let cycles = SIDCallCostEstimator.estimate(program: program, trace: trace)
+        let callCost = callCost(of: program, profile: profile, trace: trace, cycles: cycles, limit: limit)
         let memory = SIDTargetReport.Memory(
-            playerBytes: playerReservedBytes,
+            playerBytes: playerReservedBytes + (program.samples.isEmpty ? 0 : sampleVoiceReservedBytes),
             songDataBytes: SIDSongDataWriter.write(program, title: song.title).dataByteCount,
             availableBytes: availableBytes
         )
@@ -37,13 +42,57 @@ public enum SIDTargetAnalyzer {
         if memory.usedBytes > memory.availableBytes {
             findings.append(.memoryExceeded(usedBytes: memory.usedBytes, availableBytes: memory.availableBytes))
         }
+        if let load = sampleVoiceLoad(of: program, profile: profile, trace: trace, cycles: cycles) {
+            findings.append(load)
+        }
         return SIDTargetReport(issues: compilation.issues, callCost: callCost, memory: memory, findings: findings)
     }
 
-    private static func callCost(of program: SIDCompiledProgram, profile: SIDTargetProfile) -> SIDTargetReport.CallCost? {
-        let limit = SIDPlaybackReferencePlayer.defaultCallLimit
-        let trace = SIDPlaybackReferencePlayer.traceOnePass(program: program, callLimit: limit)
-        let cycles = SIDCallCostEstimator.estimate(program: program, trace: trace)
+    /// Follows the sample voice through the trace: which period it plays at
+    /// in every call, and how long the call lasts with its interrupts in it.
+    private static func sampleVoiceLoad(
+        of program: SIDCompiledProgram,
+        profile: SIDTargetProfile,
+        trace: SIDPlaybackReferenceTrace,
+        cycles: [Int]
+    ) -> SIDTargetReport.Finding? {
+        var period = 0
+        /// Chip cycles a sample that plays once still has; nil for a loop.
+        var remaining: Int? = 0
+        var fastestPeriod = Int.max
+        var longestCall = 0
+        for (call, own) in zip(trace.calls, cycles) {
+            switch call.transport.sampleCommand {
+                case .none:
+                    break
+                case .stop:
+                    period = 0
+                case let .start(sample, midiNote):
+                    guard program.samples.indices.contains(Int(sample)) else { break }
+                    let played = program.samples[Int(sample)]
+                    period = SIDSampleVoice.period(midiNote: Int(midiNote), rootMIDINote: Int(played.rootMIDINote))
+                    remaining = played.loopStartByte == nil ? played.valueCount * period : nil
+            }
+            if let left = remaining, left <= 0 { period = 0 }
+            guard period > 0 else { continue }
+            fastestPeriod = min(fastestPeriod, period)
+            longestCall = max(longestCall, Int((Double(own) * SIDSampleVoice.callStretch(period: period)).rounded()))
+            remaining = remaining.map { $0 - profile.cyclesPerPlayerCall }
+        }
+        guard fastestPeriod < Int.max else { return nil }
+        return .sampleVoiceLoad(
+            processorPercent: Int((100 * Double(SIDSampleVoice.handlerCycles) / Double(fastestPeriod)).rounded()),
+            longestCallCycles: longestCall
+        )
+    }
+
+    private static func callCost(
+        of program: SIDCompiledProgram,
+        profile: SIDTargetProfile,
+        trace: SIDPlaybackReferenceTrace,
+        cycles: [Int],
+        limit: Int
+    ) -> SIDTargetReport.CallCost? {
         guard let worst = cycles.indices.max(by: { cycles[$0] < cycles[$1] }) else { return nil }
         let transport = trace.calls[worst].transport
         return SIDTargetReport.CallCost(

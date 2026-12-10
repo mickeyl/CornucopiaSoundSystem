@@ -17,6 +17,7 @@ public enum SIDPlayerParityFixtures {
             groove(),
             rowEffects(),
             pitchEffects(),
+            sampleVoice(),
         ]
     }
 
@@ -195,7 +196,7 @@ public enum SIDPlayerParityFixtures {
         return fixture(
             id: "sid-parity-groove",
             title: "SID Parity Groove",
-            purpose: "Groove row lengths across the song wrap, a dropped note, and sample-voice cells the chip player skips.",
+            purpose: "Groove row lengths across the song wrap, a dropped note, and a sample of two values.",
             speed: 6,
             groove: [3, 1, 2],
             patterns: [pattern],

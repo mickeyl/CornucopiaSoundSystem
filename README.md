@@ -117,8 +117,8 @@ make run
 
 ## Bundled Demo Projects
 
-**File > Open Demo Project** opens one of six editable songs: three for the
-Amiga's OCS and three for the C64's SID. Opening one checks for unsaved changes
+**File > Open Demo Project** opens one of seven editable songs: three for the
+Amiga's OCS and four for the C64's SID. Opening one checks for unsaved changes
 and creates an independent project.
 
 - **Glass Tide** (38.4 seconds) plays every voice from sample-window banks:
@@ -131,7 +131,7 @@ and creates an independent project.
 Both pass a complete tick-exact OCS parity run on a PAL A500 emulator, with at
 most 19 raster lines. Their generator lives in `Studies/FactoryDemos`.
 
-The three C64 songs each show one side of the SID target:
+The four C64 songs each show one side of the SID target:
 
 - **Pulse Runner** (6581, 46.0 seconds) uses instruments alone: a pulse lead
   with a width sweep and delayed vibrato, a bass that sweeps the filter shut on
@@ -142,8 +142,11 @@ The three C64 songs each show one side of the SID target:
 - **Ring Station** (6581, 32.3 seconds) has bells ring modulated by the bass
   voice and a sawtooth hard synced to the tune, in an arrangement with a
   repeated order, a ritardando and a jump past the intro.
+- **Digi Break** (6581, 46.0 seconds) uses the fourth voice: a sampled kick,
+  snare and hat clocked through the volume register over bass, lead and chord
+  stabs, and a looped choir tone that is held, cut and stopped.
 
-All three match the 6510 player write for write over the whole song in VICE.
+All four match the 6510 player write for write over the whole song in VICE.
 Play one on the emulated C64 with **Target > Play in C64 Emulator**. Their
 generator lives in `Studies/SIDDemos`.
 

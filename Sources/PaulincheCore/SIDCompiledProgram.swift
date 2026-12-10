@@ -40,11 +40,22 @@ public struct SIDCompiledProgram: Equatable, Sendable {
         public var callsPerStep: UInt8
     }
 
-    /// A sample of the sample voice. Phase 8 adds the packed 4-bit data; until
-    /// then the table only fixes the indices cells refer to.
+    /// A sample of the sample voice, as `SIDSamplePacker` stores it.
     public struct Sample: Equatable, Sendable {
         public var sourceInstrumentIndex: Int
         public var name: String
+        /// The note that plays the data at its storage rate.
+        public var rootMIDINote: UInt8
+        /// 4-bit values, two per byte, the first in the high nibble.
+        public var data: [UInt8]
+        /// Byte the stream continues at after the last one; nil plays once.
+        public var loopStartByte: Int?
+
+        public var valueCount: Int { data.count * 2 }
+
+        public func value(at index: Int) -> UInt8 {
+            index & 1 == 0 ? data[index / 2] >> 4 : data[index / 2] & 0x0f
+        }
     }
 
     public struct Cell: Equatable, Sendable {

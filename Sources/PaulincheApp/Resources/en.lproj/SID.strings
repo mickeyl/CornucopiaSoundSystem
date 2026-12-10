@@ -30,7 +30,10 @@
 "F%@ sets a tempo; a SID song only knows speed, F01 to F1F." = "F%@ sets a tempo; a SID song only knows speed, F01 to F1F.";
 "The jump leads to position %lld, which does not exist." = "The jump leads to position %lld, which does not exist.";
 "Instrument %lld, sequence entry %lld: noise together with another waveform can silence the voice." = "Instrument %lld, sequence entry %lld: noise together with another waveform can silence the voice.";
-"The sample voice is not played yet; its notes stay silent." = "The sample voice is not played yet; its notes stay silent.";
+"The note is outside the sample voice’s range: from three octaves below a sample’s root note to two semitones above it." = "The note is outside the sample voice’s range: from three octaves below a sample’s root note to two semitones above it.";
+"Instrument %lld: %@ has no counterpart on the C64 and is left out." = "Instrument %lld: %@ has no counterpart on the C64 and is left out.";
+"the volume envelope" = "the volume envelope";
+"the variance" = "the variance";
 "Samples are very quiet on the 8580." = "Samples are very quiet on the 8580.";
 "the envelope" = "the envelope";
 "the pulse width" = "the pulse width";
@@ -159,3 +162,4 @@
 "The most expensive player call lies within the estimate’s tolerance of the limit of %@. Export the song and measure it with make parity." = "The most expensive player call lies within the estimate’s tolerance of the limit of %@. Export the song and measure it with make parity.";
 "%lld player calls exceed the target of %@. They stay under the limit, so the song plays." = "%lld player calls exceed the target of %@. They stay under the limit, so the song plays.";
 "Player and song need %@; the C64 has %@ for them." = "Player and song need %@; the C64 has %@ for them.";
+"The sample voice takes up to %@ of the processor while a sample plays; the longest player call then lasts about %@." = "The sample voice takes up to %@ of the processor while a sample plays; the longest player call then lasts about %@.";

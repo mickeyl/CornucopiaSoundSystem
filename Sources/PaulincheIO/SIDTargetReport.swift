@@ -44,11 +44,16 @@ public struct SIDTargetReport: Equatable, Sendable {
         case callNearLimit(cycles: Int, limit: Int)
         case callOverTarget(cycles: Int, target: Int, calls: Int)
         case memoryExceeded(usedBytes: Int, availableBytes: Int)
+        /// The interrupts of the sample voice take this share of the 6510 at
+        /// the song's fastest sample note. A player call they fall into lasts
+        /// longer by it; `longestCallCycles` is the longest such call. The
+        /// budgets are about the player's own work and stay as they are.
+        case sampleVoiceLoad(processorPercent: Int, longestCallCycles: Int)
 
         public var isError: Bool {
             switch self {
                 case .callOverLimit, .memoryExceeded: true
-                case .callNearLimit, .callOverTarget: false
+                case .callNearLimit, .callOverTarget, .sampleVoiceLoad: false
             }
         }
     }

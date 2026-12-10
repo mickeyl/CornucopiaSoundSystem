@@ -30,7 +30,10 @@
 "F%@ sets a tempo; a SID song only knows speed, F01 to F1F." = "F%@ setzt ein Tempo; ein SID-Song kennt nur Speed, F01 bis F1F.";
 "The jump leads to position %lld, which does not exist." = "Der Sprung führt zu Position %lld, die es nicht gibt.";
 "Instrument %lld, sequence entry %lld: noise together with another waveform can silence the voice." = "Instrument %lld, Sequenzeintrag %lld: Rauschen zusammen mit einer anderen Wellenform kann die Stimme verstummen lassen.";
-"The sample voice is not played yet; its notes stay silent." = "Die Sample-Stimme wird noch nicht gespielt; ihre Noten bleiben stumm.";
+"The note is outside the sample voice’s range: from three octaves below a sample’s root note to two semitones above it." = "Die Note liegt außerhalb des Bereichs der Sample-Stimme: von drei Oktaven unter dem Grundton eines Samples bis zwei Halbtöne darüber.";
+"Instrument %lld: %@ has no counterpart on the C64 and is left out." = "Instrument %lld: %@ hat auf dem C64 keine Entsprechung und entfällt.";
+"the volume envelope" = "die Lautstärke-Hüllkurve";
+"the variance" = "die Varianz";
 "Samples are very quiet on the 8580." = "Samples sind auf dem 8580 sehr leise.";
 "the envelope" = "die Hüllkurve";
 "the pulse width" = "die Pulsbreite";
@@ -159,3 +162,4 @@
 "The most expensive player call lies within the estimate’s tolerance of the limit of %@. Export the song and measure it with make parity." = "Der teuerste Player-Aufruf liegt innerhalb der Schätztoleranz an der Grenze von %@. Exportiere den Song und miss ihn mit make parity.";
 "%lld player calls exceed the target of %@. They stay under the limit, so the song plays." = "%lld Player-Aufrufe überschreiten das Ziel von %@. Sie bleiben unter der Grenze, der Song spielt also.";
 "Player and song need %@; the C64 has %@ for them." = "Player und Song brauchen %@; der C64 hat dafür %@.";
+"The sample voice takes up to %@ of the processor while a sample plays; the longest player call then lasts about %@." = "Die Sample-Stimme braucht bis zu %@ des Prozessors, solange ein Sample spielt; der längste Player-Aufruf dauert dann etwa %@.";

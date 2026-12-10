@@ -111,7 +111,7 @@ public enum SIDTestProjectExporter {
             SIDShowcaseTextWriter.write(song: song, program: program),
             to: stagingURL.appendingPathComponent("showcase-text.asm")
         )
-        try writeText(SIDReferenceTraceText.text(of: trace), to: stagingURL.appendingPathComponent("reference-trace.txt"))
+        try writeText(SIDReferenceTraceText.text(of: trace, samples: program.samples), to: stagingURL.appendingPathComponent("reference-trace.txt"))
         try writeText(makefile(manifest: manifest, profile: profile), to: stagingURL.appendingPathComponent("Makefile"))
         try writeText(readme(manifest: manifest), to: stagingURL.appendingPathComponent("README.md"))
         let runScriptURL = stagingURL.appendingPathComponent("run-emulator.sh")
@@ -264,7 +264,7 @@ public enum SIDTestProjectExporter {
 
         - Order and row the player is at, and for each chip voice the note, the tracker's instrument number, the waveforms of its control register (`T`riangle, `S`aw, `P`ulse, `N`oise) and a bar that follows the gate.
         - The grey band in the lower border is the player call itself; the line below the voices counts the raster lines it takes, now and at its peak.
-        - The sample voice is listed but silent: this player does not render it yet.
+        - The fourth line is the sample voice; its bar is lit while a sample plays. Samples are 4-bit values that a timer interrupt writes to the volume register, so the chip voices dip with them, and a stock 8580 plays them very quietly.
 
         ## Files
 

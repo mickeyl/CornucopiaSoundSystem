@@ -41,6 +41,19 @@ Three counts come from the kernel, which reports them with every call
 through the frequency lookup, which no register write shows. The others
 follow from the trace's writes and the pattern cells.
 
+A song with samples gets four counted additions on top, which are read off
+the player's code rather than fitted: 45 cycles in every call, 66 in a call
+that decodes a row, 85 where a sample starts and 25 where one stops. They
+apply only to programs that contain samples, because only those assemble the
+sample voice.
+
+The estimate is the player's own work. The interrupts of the sample voice
+come on top: 53 cycles per value on average, at one value every 110 to 984
+cycles. The target check reports them separately, as the share of the CPU
+the voice takes while a sample plays and as the longest call with the
+interrupts in it (`SIDSampleVoice.callStretch`); `make parity` measures the
+same as `longest_call`.
+
 A weight is not the cost of one piece of code. The terms overlap (an arpeggio
 is also an effect voice and a recomputed voice), which is why one is negative.
 Only the sum means something.
@@ -67,6 +80,10 @@ end of the table, and the order change at a position jump.
 
 ## Keeping it honest
 
+- For the two songs with samples measured so far the estimate of the worst
+  call is 34 cycles too low (`sid-parity-sample-voice`) and 10 too high
+  (Digi Break); the groove fixture, whose four-value sample barely counts,
+  is 77 too low.
 - Every exported test project carries the estimate of its worst traced call;
   `make parity` prints it next to the measurement as `estimated_worst` and
   `estimate_error`. `make sid-parity-fixtures` shows the error of every

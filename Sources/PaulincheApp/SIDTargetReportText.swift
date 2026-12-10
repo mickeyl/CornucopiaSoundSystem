@@ -42,6 +42,10 @@ enum SIDTargetReportText {
                 SIDStrings.text(
                     "Player and song need \(kilobytes(usedBytes)); the C64 has \(kilobytes(availableBytes)) for them."
                 )
+            case let .sampleVoiceLoad(processorPercent, longestCallCycles):
+                SIDStrings.text(
+                    "The sample voice takes up to \(AppUnitFormatter.integer(processorPercent, unit: "%")) of the processor while a sample plays; the longest player call then lasts about \(Self.cycles(longestCallCycles))."
+                )
         }
     }
 }

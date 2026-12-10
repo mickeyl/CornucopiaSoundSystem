@@ -89,7 +89,7 @@ final class BundledDemoProjectTests: XCTestCase {
 
     func testDemoProjectsAreGroupedByTheirSoundTarget() throws {
         XCTAssertEqual(BundledDemoProject.projects(for: .amigaOCS), [.vectorFlight, .glassTide, .tiedLines])
-        XCTAssertEqual(BundledDemoProject.projects(for: .commodoreSID), [.pulseRunner, .glidePath, .ringStation])
+        XCTAssertEqual(BundledDemoProject.projects(for: .commodoreSID), [.pulseRunner, .glidePath, .ringStation, .digiBreak])
         for demo in BundledDemoProject.allCases {
             XCTAssertEqual(try demo.loadSong().soundTarget, demo.soundTarget, demo.rawValue)
         }
@@ -155,6 +155,32 @@ final class BundledDemoProjectTests: XCTestCase {
         let rows = 32 + 2 * 64 + 64 + 64 + 32
         let slowedCalls = 4 * 1 + 2 * 3 + 2 * 5
         XCTAssertEqual(SIDPlaybackReferencePlayer.traceOnePass(program: program).calls.count, rows * song.speed + slowedCalls)
+    }
+
+    func testDigiBreakPlaysSamplesOnTheFourthVoice() throws {
+        let song = try BundledDemoProject.digiBreak.loadSong()
+        let program = try XCTUnwrap(SIDProgramCompiler.compile(song: song).program)
+        let voice = SIDVoiceLayout.sampleVoiceChannel
+        func sampleNames(order: Int) -> Set<String> {
+            Set(cells(of: song, order: order, channel: voice).compactMap(\.instrument).map { song.instruments[$0].name })
+        }
+
+        XCTAssertEqual(song.sidSettings.chipModel, .mos6581, "the volume register is loud on this chip only")
+        XCTAssertEqual(program.samples.count, 4)
+        XCTAssertEqual(program.samples.filter { $0.loopStartByte != nil }.count, 1, "the choir loops")
+        XCTAssertEqual(sampleNames(order: 0), ["Digi Kick", "Digi Snare", "Digi Hat"])
+        XCTAssertEqual(sampleNames(order: 3), ["Digi Choir"])
+        XCTAssertTrue(cells(of: song, order: 0, channel: 0).prefix(32).allSatisfy { $0 == PatternCell() }, "the kit starts alone")
+
+        let choir = cells(of: song, order: 3, channel: voice)
+        XCTAssertTrue(choir.contains { $0.effect == .noteCut(tick: 3) })
+        XCTAssertTrue(choir.contains { $0.effect?.isNativeNoteOff == true })
+        let root = try XCTUnwrap(song.instruments.compactMap { instrument -> Int? in
+            guard case let .sample(sample) = instrument, sample.loop != nil else { return nil }
+            return sample.rootNote.midiNote
+        }.first)
+        let range = SIDSampleVoice.noteRange(rootMIDINote: root)
+        XCTAssertTrue(choir.compactMap(\.note?.midiNote).allSatisfy(range.contains))
     }
 
     private func sidInstruments(of song: PaulincheSong) -> [SIDInstrument] {

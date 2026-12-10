@@ -406,6 +406,15 @@ func run(_ arguments: [String]) throws {
             for work in SIDCallCostEstimator.work(program: program, trace: trace) {
                 print(work.values.map(String.init).joined(separator: " "))
             }
+        case "sid-call-estimate":
+            // Calibration aid for `SIDCallCostEstimator`: the estimated cycles of every traced call.
+            guard arguments.count >= 3, let calls = Int(arguments[2]) else { throw CLIError.missingPath }
+            let song = try ProjectStore.load(from: URL(fileURLWithPath: arguments[1]))
+            guard let program = SIDProgramCompiler.compile(song: song).program else { throw CLIError.missingPath }
+            let trace = SIDPlaybackReferencePlayer.trace(program: program, calls: calls)
+            for cycles in SIDCallCostEstimator.estimate(program: program, trace: trace) {
+                print(cycles)
+            }
         case "check-sid-target":
             guard arguments.count >= 2 else { throw CLIError.missingPath }
             let report = SIDTargetAnalyzer.analyze(song: try ProjectStore.load(from: URL(fileURLWithPath: arguments[1])))

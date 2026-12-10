@@ -26,6 +26,7 @@ enum FX {
         EffectCommand(code: "4", argument: UInt8(speed << 4 | depth))
     }
     static func jump(toOrder order: Int) -> EffectCommand { EffectCommand(code: "B", argument: UInt8(order)) }
+    static func cut(_ call: Int) -> EffectCommand { EffectCommand(code: "E", argument: UInt8(0xC0 | call)) }
     static func delay(_ call: Int) -> EffectCommand { EffectCommand(code: "E", argument: UInt8(0xD0 | call)) }
     static func speed(_ calls: Int) -> EffectCommand { EffectCommand(code: "F", argument: UInt8(calls)) }
     static let noteOff = EffectCommand(code: EffectCommand.nativeNoteOffCode)
@@ -33,8 +34,8 @@ enum FX {
 }
 
 extension Pattern {
-    /// Song-flow effects go on the sample voice, which these demos leave
-    /// without notes.
+    /// Song-flow effects go on the sample voice, which the demos of the
+    /// chip's three voices leave without notes.
     mutating func flow(_ row: Int, _ effect: EffectCommand) {
         put(row, SIDVoiceLayout.sampleVoiceChannel, effect: effect)
     }

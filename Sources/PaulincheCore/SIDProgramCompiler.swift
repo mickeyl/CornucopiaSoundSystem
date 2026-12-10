@@ -57,11 +57,8 @@ public enum SIDProgramCompiler {
             let (instruments, samples) = compileInstruments()
             let (patterns, patternSlots) = compilePatterns()
             let orders = compileOrders(patternSlots: patternSlots)
-            if usesSampleVoice {
-                report(.sampleVoiceNotRendered)
-                if song.sidSettings.chipModel == .csg8580 {
-                    report(.sampleVoiceQuietOnChipModel(.csg8580))
-                }
+            if usesSampleVoice, song.sidSettings.chipModel == .csg8580 {
+                report(.sampleVoiceQuietOnChipModel(.csg8580))
             }
             guard !issues.contains(where: { $0.severity == .error }) else { return nil }
 
@@ -96,7 +93,7 @@ public enum SIDProgramCompiler {
                         instruments.append(compile(sid, index: index))
                     case let .sample(sample):
                         sampleSlots[index] = samples.count
-                        samples.append(SIDCompiledProgram.Sample(sourceInstrumentIndex: index, name: sample.name))
+                        samples.append(compile(sample, index: index))
                     case .wavetable:
                         report(.foreignInstrument(instrumentIndex: index))
                 }
@@ -104,6 +101,24 @@ public enum SIDProgramCompiler {
             if instruments.count > tableLimit { report(.tooManyInstruments(instruments.count)) }
             if samples.count > tableLimit { report(.tooManyInstruments(samples.count)) }
             return (instruments, samples)
+        }
+
+        private mutating func compile(_ sample: SampleInstrument, index: Int) -> SIDCompiledProgram.Sample {
+            if sample.volumeEnvelope != nil {
+                report(.sampleFeatureIgnored(instrumentIndex: index, feature: .volumeEnvelope))
+            }
+            if sample.variance != InstrumentVariance() {
+                report(.sampleFeatureIgnored(instrumentIndex: index, feature: .variance))
+            }
+            let masterVolume = song.sidSettings.masterVolume.clamped(to: SIDSongSettings.masterVolumeRange)
+            let packed = SIDSamplePacker.pack(sample, clockHz: profile.clockHz, masterVolume: masterVolume)
+            return SIDCompiledProgram.Sample(
+                sourceInstrumentIndex: index,
+                name: sample.name,
+                rootMIDINote: UInt8(sample.rootNote.midiNote.clamped(to: 0...frequencyTable.maximumMIDINote)),
+                data: packed.data,
+                loopStartByte: packed.loopStartByte
+            )
         }
 
         private mutating func compile(_ sid: SIDInstrument, index: Int) -> SIDCompiledProgram.Instrument {
@@ -240,6 +255,7 @@ public enum SIDProgramCompiler {
             if cell.volume != nil { report(.volumeColumn, at: location) }
 
             var chipInstrument: SIDInstrument?
+            var sampleInstrument: SampleInstrument?
             if let reference = cell.instrument {
                 if !song.instruments.indices.contains(reference) {
                     report(.missingInstrument(reference: reference), at: location)
@@ -248,6 +264,7 @@ public enum SIDProgramCompiler {
                 } else if let slot = isSampleVoice ? sampleSlots[reference] : chipSlots[reference] {
                     compiled.instrument = UInt8(truncatingIfNeeded: slot + 1)
                     if case let .sid(sid) = song.instruments[reference] { chipInstrument = sid }
+                    if case let .sample(sample) = song.instruments[reference] { sampleInstrument = sample }
                 }
             }
 
@@ -255,6 +272,11 @@ public enum SIDProgramCompiler {
                 let range = noteRange(note.midiNote, through: chipInstrument)
                 if range.lowerBound < 0 || range.upperBound > frequencyTable.maximumMIDINote {
                     report(.noteOutOfRange(midiNote: note.midiNote), at: location)
+                } else if let sampleInstrument,
+                          !SIDSampleVoice.noteRange(rootMIDINote: sampleInstrument.rootNote.midiNote).contains(note.midiNote) {
+                    // A note that takes its sample from an earlier row is not
+                    // checked here; the player holds it at the range's end.
+                    report(.sampleNoteOutOfRange(midiNote: note.midiNote), at: location)
                 } else {
                     compiled.note = UInt8(note.midiNote + 1)
                 }
@@ -264,7 +286,7 @@ public enum SIDProgramCompiler {
             if let effect = cell.effect {
                 (compiled.effect, compiled.argument) = compile(effect, at: location)
             }
-            if compiled.effect.isVoiceEffect, isSampleVoice {
+            if compiled.effect.isVoiceEffect, compiled.effect != .noteCut, isSampleVoice {
                 // The sample voice has no pitch state to bend and no gate.
                 report(.unsupportedEffect(code: cell.effect?.code ?? "", argument: compiled.argument), at: location)
                 compiled.effect = .none
