@@ -117,8 +117,9 @@ make run
 
 ## Bundled Demo Projects
 
-**File > Open Demo Project** opens one of three editable, four-channel OCS songs.
-Opening one checks for unsaved changes and creates an independent project.
+**File > Open Demo Project** opens one of six editable songs: three for the
+Amiga's OCS and three for the C64's SID. Opening one checks for unsaved changes
+and creates an independent project.
 
 - **Glass Tide** (38.4 seconds) plays every voice from sample-window banks:
   scans of up to 150 windows through computed PCM, one window per tick, plus an
@@ -129,6 +130,22 @@ Opening one checks for unsaved changes and creates an independent project.
 
 Both pass a complete tick-exact OCS parity run on a PAL A500 emulator, with at
 most 19 raster lines. Their generator lives in `Studies/FactoryDemos`.
+
+The three C64 songs each show one side of the SID target:
+
+- **Pulse Runner** (6581, 46.0 seconds) uses instruments alone: a pulse lead
+  with a width sweep and delayed vibrato, a bass that sweeps the filter shut on
+  every note, and a third voice that is drum kit and chord player in turn.
+- **Glide Path** (8580, 46.0 seconds) plays one theme four ways through the
+  effect column: plain, glided with portamento and vibrato, tied, cut and
+  delayed, and bent with slides, over `0xy` arpeggios.
+- **Ring Station** (6581, 32.3 seconds) has bells ring modulated by the bass
+  voice and a sawtooth hard synced to the tune, in an arrangement with a
+  repeated order, a ritardando and a jump past the intro.
+
+All three match the 6510 player write for write over the whole song in VICE.
+Play one on the emulated C64 with **Target > Play in C64 Emulator**. Their
+generator lives in `Studies/SIDDemos`.
 
 **Vector Flight** is the four-channel OCS study (38.4 seconds). Its arpeggio now runs a resonant filter/ring-modulation
 sweep across note attacks, with matched bank levels and a further nominal 7 dB

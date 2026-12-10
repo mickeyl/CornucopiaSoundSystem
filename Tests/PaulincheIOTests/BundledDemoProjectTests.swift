@@ -86,4 +86,86 @@ final class BundledDemoProjectTests: XCTestCase {
         XCTAssertTrue(cells(2, channel: 2).dropFirst().allSatisfy { $0.effect?.isLegato == true })
         XCTAssertFalse(TargetLabAnalyzer.analyze(song: song, profile: .amiga500OCSPAL512K).findings.contains { $0.severity == .error })
     }
+
+    func testDemoProjectsAreGroupedByTheirSoundTarget() throws {
+        XCTAssertEqual(BundledDemoProject.projects(for: .amigaOCS), [.vectorFlight, .glassTide, .tiedLines])
+        XCTAssertEqual(BundledDemoProject.projects(for: .commodoreSID), [.pulseRunner, .glidePath, .ringStation])
+        for demo in BundledDemoProject.allCases {
+            XCTAssertEqual(try demo.loadSong().soundTarget, demo.soundTarget, demo.rawValue)
+        }
+    }
+
+    func testSIDDemosCompileWithoutAnyIssue() throws {
+        for demo in BundledDemoProject.projects(for: .commodoreSID) {
+            let compilation = SIDProgramCompiler.compile(song: try demo.loadSong())
+            XCTAssertNotNil(compilation.program, demo.rawValue)
+            XCTAssertTrue(compilation.issues.isEmpty, "\(demo.rawValue): \(compilation.issues)")
+        }
+    }
+
+    func testPulseRunnerShowsTheClassicInstrumentMoves() throws {
+        let song = try BundledDemoProject.pulseRunner.loadSong()
+        let instruments = sidInstruments(of: song)
+
+        XCTAssertEqual(song.sidSettings.chipModel, .mos6581)
+        XCTAssertTrue(instruments.contains { $0.pulseWidthProgram != nil && ($0.vibrato?.delayCalls ?? 0) > 0 })
+        XCTAssertTrue(instruments.contains { $0.filterRouted && $0.filterProgram?.sweep != nil })
+        XCTAssertTrue(instruments.contains { $0.sequence.loopStart != nil && $0.sequence.steps.count == 4 }, "chords are looping step sequences")
+        let onThirdVoice = Set(cells(of: song, order: 1, channel: 2).compactMap(\.instrument).map { instruments[$0].name })
+        XCTAssertTrue(onThirdVoice.isSuperset(of: ["Kick", "Snare", "Minor Chord", "Major Chord"]), "one voice is drum kit and chord player")
+        XCTAssertTrue(song.patterns.allSatisfy { pattern in pattern.rows.allSatisfy { row in row.cells.allSatisfy { $0.effect == nil } } })
+    }
+
+    func testGlidePathPlaysItsThemeThroughTheEffectColumn() throws {
+        let song = try BundledDemoProject.glidePath.loadSong()
+        func effects(order: Int, channel: Int) -> Set<String> {
+            Set(cells(of: song, order: order, channel: channel).compactMap(\.effect).map { effect in
+                effect.code == "E" ? "E\(String(effect.argument >> 4, radix: 16, uppercase: true))" : effect.code
+            })
+        }
+
+        XCTAssertEqual(song.sidSettings.chipModel, .csg8580)
+        XCTAssertEqual(song.groove, [7, 5])
+        XCTAssertEqual(effects(order: 0, channel: 0), [], "the theme is first heard plain")
+        XCTAssertEqual(effects(order: 1, channel: 0), ["3", "4"])
+        XCTAssertEqual(effects(order: 2, channel: 0), [EffectCommand.legatoCode, "EC", "ED", "4", "2"])
+        XCTAssertEqual(effects(order: 3, channel: 0), ["3", "4", "2"])
+        XCTAssertEqual(effects(order: 1, channel: 1), ["0", "ED"])
+        XCTAssertEqual(effects(order: 2, channel: 2), ["3", "2"])
+        let theme = cells(of: song, order: 0, channel: 0).compactMap(\.note)
+        XCTAssertEqual(cells(of: song, order: 1, channel: 0).compactMap(\.note), theme, "the glided pattern plays the same notes")
+    }
+
+    func testRingStationModulatesTheSecondVoiceAndSteersTheSong() throws {
+        let song = try BundledDemoProject.ringStation.loadSong()
+        let instruments = sidInstruments(of: song)
+        let bell = try XCTUnwrap(instruments.firstIndex { $0.sequence.steps.contains(where: \.ring) })
+        let sync = try XCTUnwrap(instruments.firstIndex { $0.sequence.steps.contains(where: \.sync) })
+
+        // Ring and sync take the oscillator of the voice before.
+        XCTAssertTrue(cells(of: song, order: 1, channel: 1).compactMap(\.instrument).allSatisfy { $0 == bell })
+        XCTAssertEqual(cells(of: song, order: 2, channel: 1).compactMap(\.instrument), [sync])
+        XCTAssertEqual(instruments[sync].filterProgram?.start.mode, .bandPass)
+        XCTAssertEqual(song.orders.map(\.repeatCount), [1, 2, 1, 1, 1])
+        let flow = cells(of: song, order: 4, channel: SIDVoiceLayout.sampleVoiceChannel).compactMap(\.effect)
+        XCTAssertEqual(flow.map(\.code), ["F", "F", "F", "B"])
+        XCTAssertEqual(flow.last?.argument, 1, "the intro plays once")
+
+        let program = try XCTUnwrap(SIDProgramCompiler.compile(song: song).program)
+        let rows = 32 + 2 * 64 + 64 + 64 + 32
+        let slowedCalls = 4 * 1 + 2 * 3 + 2 * 5
+        XCTAssertEqual(SIDPlaybackReferencePlayer.traceOnePass(program: program).calls.count, rows * song.speed + slowedCalls)
+    }
+
+    private func sidInstruments(of song: PaulincheSong) -> [SIDInstrument] {
+        song.instruments.compactMap { instrument -> SIDInstrument? in
+            guard case let .sid(sid) = instrument else { return nil }
+            return sid
+        }
+    }
+
+    private func cells(of song: PaulincheSong, order: Int, channel: Int) -> [PatternCell] {
+        let pattern = song.patterns.first { $0.id == song.orders[order].patternID }!
+        return pattern.rows.map { $0.cells[channel] }
+    }
 }

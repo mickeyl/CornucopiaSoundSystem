@@ -166,12 +166,16 @@ struct PaulincheApp: App {
                     .keyboardShortcut("n", modifiers: [.command, .shift])
 
                     Menu(String(localized: "Open Demo Project", table: "DemoProjects", bundle: .module)) {
-                        ForEach(BundledDemoProject.allCases, id: \.self) { demo in
-                            Button(demo.rawValue) {
-                                presentMainWindow()
-                                model.openDemoProject(demo)
+                        ForEach(SoundTarget.allCases, id: \.self) { target in
+                            Section {
+                                ForEach(BundledDemoProject.projects(for: target), id: \.self) { demo in
+                                    Button(demo.rawValue) {
+                                        presentMainWindow()
+                                        model.openDemoProject(demo)
+                                    }
+                                    .help(demo.summary)
+                                }
                             }
-                            .help(demo.summary)
                         }
                     }
 

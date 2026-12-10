@@ -1,0 +1,45 @@
+# SID demos: Pulse Runner, Glide Path and Ring Station
+
+Three bundled demo projects for the C64 target (File > Open Demo Project).
+Each is an original composition for the three chip voices; the sample voice
+stays empty. All sound is the SID instruments defined in the generators, so
+the projects ship no recordings and no third-party material.
+
+| Project | Chip | Length | Shows |
+| --- | --- | --- | --- |
+| **Pulse Runner** | 6581 | 384 rows at speed 6, 46.0 s | The instrument model without a single pattern effect: a pulse lead with a width sweep and delayed vibrato, a sawtooth bass that claims the filter and sweeps it shut on every note, and a third voice that is drum kit (absolute-pitch step sequences) and chord player (looping step sequences) in turn. |
+| **Glide Path** | 8580 | 384 rows at groove 7+5, 46.0 s | The effect column: one theme played plain, then glided (`3xx`) with vibrato (`4xy`), then tied (`L00`), cut (`ECx`) and delayed (`EDx`), then bent with slow portamento and slides (`2xx`). The chords change from spelled-out notes to `0xy` arpeggios, and the bass scoops and dives. |
+| **Ring Station** | 6581 | 320 rows at speed 5, 32.3 s | Oscillator modulation and song flow: bells whose triangle is ring modulated by the bass voice, a sawtooth hard synced to the tune while slides sweep its own pitch through a band-pass filter, an order that repeats, a ritardando with `Fxx`, and a `Bxx` jump that loops the song past its intro. |
+
+Regenerate the projects into the app bundle:
+
+```bash
+swiftc -O -parse-as-library -module-name SIDDemos \
+    Sources/PaulincheCore/*.swift Studies/FactoryDemos/DemoKit.swift Studies/SIDDemos/*.swift \
+    -o .build/studies/compose-sid-demos
+.build/studies/compose-sid-demos
+```
+
+The generator refuses to write a song that the SID compiler reports any issue
+for. The output is deterministic; `BundledDemoProjectTests` checks the
+features each demo relies on.
+
+To check a demo against the 6510 player, export it and compare the register
+writes of the whole song in VICE:
+
+```bash
+swift run paulinche export-sid-test "Sources/PaulincheIO/Resources/Glide Path.paulinche" --output /tmp/glide-path.sid-test
+make -C /tmp/glide-path.sid-test parity
+```
+
+Measured on 2026-12-10 (VICE 3.10, cycle target 2,200, limit 3,000 per call):
+
+| Project | Calls | Writes | Worst call | Mean | Calls over the target |
+| --- | --- | --- | --- | --- | --- |
+| Pulse Runner | 2,336 | 59,885 | 2,251 | 1,150 | 108 |
+| Glide Path | 2,336 | 59,816 | 2,716 | 1,399 | 174 |
+| Ring Station | 1,652 | 42,353 | 2,431 | 1,009 | 2 |
+
+All three match the host kernel write for write. Glide Path is the expensive
+one by design: it bends all three voices while it triggers notes with hard
+restart.

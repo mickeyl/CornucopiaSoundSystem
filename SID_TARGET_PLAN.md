@@ -1,7 +1,7 @@
 # SID Target Implementation Plan
 
 **Date:** 2026-12-09, revised 2026-12-10  
-**Status:** Implementation contract. Phases 0 to 7 are done; the license is decided (GPL from version 2.0 on). Phase 8 is in progress: the export plays in VICE from the app and the contract v1 effects are in; factory content, the Target Lab report and the sample voice are open. See the dated "Phase N outcomes" sections.  
+**Status:** Implementation contract. Phases 0 to 7 are done; the license is decided (GPL from version 2.0 on). Phase 8 is in progress: the export plays in VICE from the app, the contract v1 effects are in and three demo songs are bundled; factory instruments, the Target Lab report and the sample voice are open. See the dated "Phase N outcomes" sections.  
 **Audience:** A fresh implementation context. Read this file together with `AGENTS.md` before editing.
 
 ## Mission
@@ -818,6 +818,8 @@ Exit criteria:
 - Effects run for the voices in rising order on both sides, because two delayed notes that claim the filter in one call must settle it the same way.
 
 Cost: the effects add 117 to 182 cycles to the worst call of songs that do not use them (three hard-restart triggers: 2,173, target 2,200). Effect-heavy rows exceed the target and stay under the limit; `Docs/sid-host-playback-parity.md` has the numbers and how the first version's 470 to 580 extra cycles came down. Two new fixtures, `sid-parity-row-effects` and `sid-parity-pitch-effects`, bring the proof to 567 calls and 14,504 writes.
+
+**Demo songs.** Three bundled projects open from File > Open Demo Project, grouped after the OCS ones: Pulse Runner (6581; instruments alone: width sweep, delayed vibrato, filter-swept bass, drums and looping chord sequences on one voice), Glide Path (8580, groove 7+5; one theme through the effect column) and Ring Station (6581; ring modulation, hard sync through a band-pass filter, order repeat, `Fxx` ritardando, `Bxx` jump past the intro). `Studies/SIDDemos` generates them and refuses a song the compiler reports any issue for; `BundledDemoProject.soundTarget` groups the menu. All three match the 6510 player write for write over the whole song in VICE: worst calls 2,251, 2,716 and 2,431 cycles, so every one of them exceeds the 2,200 target somewhere and none reaches the limit. They are the first whole songs through the harness, and their instruments are the seed of the factory library.
 
 Open in Phase 8: the factory instruments, a Target Lab report for SID songs (it should estimate the worst call before export), pattern packing, and the sample voice.
 
