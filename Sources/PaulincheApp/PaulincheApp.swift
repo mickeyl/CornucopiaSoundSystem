@@ -159,6 +159,12 @@ struct PaulincheApp: App {
                     }
                     .keyboardShortcut("n", modifiers: .command)
 
+                    Button(String(localized: "New C64 SID Project", table: "SID", bundle: .module)) {
+                        presentMainWindow()
+                        model.newSIDProject()
+                    }
+                    .keyboardShortcut("n", modifiers: [.command, .shift])
+
                     Menu(String(localized: "Open Demo Project", table: "DemoProjects", bundle: .module)) {
                         ForEach(BundledDemoProject.allCases, id: \.self) { demo in
                             Button(demo.rawValue) {

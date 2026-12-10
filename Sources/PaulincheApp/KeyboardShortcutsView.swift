@@ -140,6 +140,11 @@ private enum ShortcutOverviewContent {
             systemImage: "doc",
             items: [
                 ShortcutOverviewItem("⌘N", "New Project", "Create an empty \(visibleProjectTypeName)."),
+                ShortcutOverviewItem(
+                    "⇧⌘N",
+                    String(localized: "New C64 SID Project", table: "SID", bundle: .module),
+                    String(localized: "Create a project for the C64 sound chip with starter instruments.", table: "SID", bundle: .module)
+                ),
                 ShortcutOverviewItem("⌘O", "Open Project", "Open a saved \(visibleProjectTypeName) or supported module."),
                 ShortcutOverviewItem("⌘W", "Close Project", "Close the current song and return to an empty project."),
                 ShortcutOverviewItem("⌘S", "Save Project", "Write the current project."),

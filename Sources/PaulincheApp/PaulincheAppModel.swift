@@ -122,6 +122,7 @@ private enum UnsavedCloseDecision {
 private enum ProjectResetIntent: Equatable {
     case close
     case newProject
+    case newSIDProject
     case synthDemoSong
     case percussiveChipDemoSong
     case hybridWavetableDemoSong
@@ -130,7 +131,7 @@ private enum ProjectResetIntent: Equatable {
     var promptVerb: String {
         switch self {
             case .close: "Close"
-            case .newProject: "Create New"
+            case .newProject, .newSIDProject: "Create New"
             case .synthDemoSong: "Generate Demo"
             case .percussiveChipDemoSong: "Generate Demo"
             case .hybridWavetableDemoSong: "Generate Demo"
@@ -141,7 +142,7 @@ private enum ProjectResetIntent: Equatable {
     var promptAction: String {
         switch self {
             case .close: "closing"
-            case .newProject: "creating a new project"
+            case .newProject, .newSIDProject: "creating a new project"
             case .synthDemoSong: "generating the synth engine demo song"
             case .percussiveChipDemoSong: "generating the percussive chip demo song"
             case .hybridWavetableDemoSong: "generating the hybrid wavetable demo song"
@@ -155,7 +156,7 @@ private enum ProjectResetIntent: Equatable {
     var cancelledStatus: String {
         switch self {
             case .close: "Close cancelled"
-            case .newProject: "New project cancelled"
+            case .newProject, .newSIDProject: "New project cancelled"
             case .synthDemoSong: "Demo song generation cancelled"
             case .percussiveChipDemoSong: "Demo song generation cancelled"
             case .hybridWavetableDemoSong: "Demo song generation cancelled"
@@ -167,6 +168,7 @@ private enum ProjectResetIntent: Equatable {
         switch self {
             case .close: "Closed \(visibleProjectTypeName)"
             case .newProject: "Created new \(visibleProjectTypeName)"
+            case .newSIDProject: String(localized: "Created new C64 SID project", table: "SID", bundle: .module)
             case .synthDemoSong: "Generated OCS-compatible synth engine demo song"
             case .percussiveChipDemoSong: "Generated OCS-compatible percussive chip demo song"
             case .hybridWavetableDemoSong: "Generated OCS-compatible hybrid wavetable demo song"
@@ -4219,6 +4221,12 @@ final class PaulincheAppModel {
         // live-record (playing), matching MIDI input. During live playback the cursor
         // tracks the playhead (applyPlaybackTelemetry), so the note lands on the current row.
         if state.playback.isRecording, !isCountingIn {
+            guard state.acceptsInstrument(state.selectedInstrument ?? state.cell()?.instrument, onChannel: state.cursor.channel) else {
+                statusMessage = state.cursor.channel == SIDVoiceLayout.sampleVoiceChannel
+                    ? String(localized: "The sample voice plays samples only. Select a sample instrument.", table: "SID", bundle: .module)
+                    : String(localized: "A chip voice plays SID instruments only. Samples belong on channel 4.", table: "SID", bundle: .module)
+                return
+            }
             execute(.insertNote, payload: .note(note))
         }
     }
@@ -6371,6 +6379,10 @@ final class PaulincheAppModel {
         resetProject(intent: .newProject)
     }
 
+    func newSIDProject() {
+        resetProject(intent: .newSIDProject)
+    }
+
     func generateSynthDemoSong() {
         resetProject(intent: .synthDemoSong)
     }
@@ -6497,7 +6509,7 @@ final class PaulincheAppModel {
                     execute(.generateHybridWavetableDemoSong, payload: payload)
                 case .demoProject:
                     execute(.openDemoProject, payload: payload)
-                case .close, .newProject:
+                case .close, .newProject, .newSIDProject:
                     break
             }
             focusedTrackerArea = .pattern
@@ -6512,7 +6524,8 @@ final class PaulincheAppModel {
             resetMeters()
             refreshProjection()
         } else {
-            load(song: PaulincheSong(), formatLabel: SupportedSongFile.project.windowFormatLabel, projectURL: nil)
+            let song = intent == .newSIDProject ? SIDProjectTemplate.song() : PaulincheSong()
+            load(song: song, formatLabel: SupportedSongFile.project.windowFormatLabel, projectURL: nil)
         }
         statusMessage = intent.completedStatus
     }
@@ -8990,6 +9003,14 @@ final class PaulincheAppModel {
         }
     }
 
+    private func playbackFailureMessage(for error: Error) -> String {
+        guard case let SIDPlaybackError.compilationFailed(issues) = error else {
+            return "Playback failed: \(error)"
+        }
+        let summary = SIDCompileIssueDescription.summary(of: issues)
+        return String(localized: "Cannot play: \(summary)", table: "SID", bundle: .module)
+    }
+
     /// Moves the one-time setup of a SID song's chip emulation off the main
     /// thread, ahead of the first Play.
     private func prewarmSoundTarget(of song: PaulincheSong) {
@@ -9046,7 +9067,7 @@ final class PaulincheAppModel {
             isCountingIn = false
             state.playback.isPlaying = false
             state.playback.isPaused = false
-            statusMessage = "Playback failed: \(error)"
+            statusMessage = playbackFailureMessage(for: error)
             refreshProjection()
         }
     }
@@ -9285,7 +9306,7 @@ final class PaulincheAppModel {
             isCountingIn = false
             state.playback.isPlaying = false
             state.playback.isPaused = false
-            statusMessage = "Playback failed: \(error)"
+            statusMessage = playbackFailureMessage(for: error)
             refreshProjection()
         }
     }
@@ -9338,7 +9359,11 @@ final class PaulincheAppModel {
             isCountingIn = false
             state.playback.isPlaying = false
             state.playback.isPaused = false
-            statusMessage = "Pattern preview failed: \(error)"
+            statusMessage = if case SIDPlaybackError.compilationFailed = error {
+                playbackFailureMessage(for: error)
+            } else {
+                "Pattern preview failed: \(error)"
+            }
             refreshProjection()
         }
     }

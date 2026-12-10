@@ -333,6 +333,14 @@ public struct PaulincheAppState: Codable, Equatable, Sendable {
         return song.patterns.firstIndex { $0.id == patternID }
     }
 
+    /// Whether a cell on `channel` may name the instrument. Only a SID song
+    /// has a rule: chip instruments on the three chip voices, samples on the
+    /// sample voice. A reference to nothing passes; the compiler reports it.
+    public func acceptsInstrument(_ index: Int?, onChannel channel: Int) -> Bool {
+        guard song.soundTarget == .commodoreSID, let index, song.instruments.indices.contains(index) else { return true }
+        return SIDVoiceLayout.accepts(song.instruments[index], onChannel: channel)
+    }
+
     public mutating func setCell(_ cell: PatternCell, at cursor: TrackerCursor? = nil) {
         let target = cursor ?? self.cursor
         guard let patternIndex = currentPatternIndex else { return }

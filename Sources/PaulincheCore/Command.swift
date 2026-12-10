@@ -541,9 +541,11 @@ public enum PaulincheCommandExecutor {
             case .insertNote:
                 guard case let .note(note) = payload else { return }
                 let current = state.cell() ?? PatternCell()
+                let instrument = state.selectedInstrument ?? current.instrument
+                guard state.acceptsInstrument(instrument, onChannel: state.cursor.channel) else { return }
                 state.setCell(PatternCell(
                     note: note,
-                    instrument: state.selectedInstrument ?? current.instrument,
+                    instrument: instrument,
                     volume: current.volume,
                     effect: current.effect
                 ))
@@ -1501,7 +1503,7 @@ public enum PaulincheCommandExecutor {
         guard let transposed = transposedNote(sourceNote, by: delta) else { return }
         state.setCell(PatternCell(
             note: transposed,
-            instrument: current.instrument ?? state.selectedInstrument,
+            instrument: entryInstrument(for: current, state: state),
             volume: current.volume,
             effect: current.effect
         ))
@@ -1611,12 +1613,26 @@ public enum PaulincheCommandExecutor {
         state.selectedOrders = nil
     }
 
+    /// The instrument an edit gives a cell that names none: the selected
+    /// one, unless the cell's voice cannot play it.
+    private static func entryInstrument(for current: PatternCell, state: PaulincheAppState) -> Int? {
+        if let instrument = current.instrument { return instrument }
+        guard state.acceptsInstrument(state.selectedInstrument, onChannel: state.cursor.channel) else { return nil }
+        return state.selectedInstrument
+    }
+
     private static func changeCurrentCellInstrument(by delta: Int, state: inout PaulincheAppState) {
         guard delta != 0 else { return }
         let current = state.cell() ?? PatternCell()
         let maxInstrument = state.song.instruments.isEmpty ? 63 : state.song.instruments.count - 1
         let source = current.instrument ?? state.selectedInstrument ?? 0
-        let nextInstrument = min(maxInstrument, max(0, source + delta))
+        var nextInstrument = min(maxInstrument, max(0, source + delta))
+        // In a SID song the step skips instruments the voice cannot play.
+        let direction = delta < 0 ? -1 : 1
+        while !state.acceptsInstrument(nextInstrument, onChannel: state.cursor.channel) {
+            nextInstrument += direction
+            guard (0...maxInstrument).contains(nextInstrument) else { return }
+        }
         state.setCell(PatternCell(
             note: current.note,
             instrument: nextInstrument,
@@ -1634,7 +1650,7 @@ public enum PaulincheCommandExecutor {
         let nextVolume = UInt8(min(64, max(0, Int(current.volume ?? 64) + delta)))
         state.setCell(PatternCell(
             note: current.note,
-            instrument: current.instrument ?? state.selectedInstrument,
+            instrument: entryInstrument(for: current, state: state),
             volume: nextVolume,
             effect: current.effect
         ))
@@ -1650,7 +1666,7 @@ public enum PaulincheCommandExecutor {
         let nextEffect = EffectCommand(code: commands[nextIndex], argument: current.effect?.argument ?? 0)
         state.setCell(PatternCell(
             note: current.note,
-            instrument: current.instrument ?? state.selectedInstrument,
+            instrument: entryInstrument(for: current, state: state),
             volume: current.volume,
             effect: nextEffect
         ))
@@ -1664,7 +1680,7 @@ public enum PaulincheCommandExecutor {
         let nextEffect = EffectCommand(code: current.effect?.code ?? "0", argument: nextArgument)
         state.setCell(PatternCell(
             note: current.note,
-            instrument: current.instrument ?? state.selectedInstrument,
+            instrument: entryInstrument(for: current, state: state),
             volume: current.volume,
             effect: nextEffect
         ))
