@@ -2442,7 +2442,7 @@ private extension Instrument {
             case let .wavetable(wavetable):
                 "\(wavetable.frameCount)x\(wavetable.frameSize) wavetable"
             case let .sid(sid):
-                String(localized: "SID voice, \(sid.sequence.steps.count) steps", table: "SID", bundle: .module)
+                SIDInstrumentSummary.label(for: sid)
         }
     }
 

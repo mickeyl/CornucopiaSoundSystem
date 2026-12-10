@@ -233,7 +233,7 @@ private struct InstrumentEditorHeader: View {
                     "\(wavetable.frameCount) × \(AppUnitFormatter.integer(wavetable.frameSize, unit: "frames")) · \(AppUnitFormatter.integer(wavetable.frameCount * wavetable.frameSize, unit: "samples"))"
                 }
             case let .sid(sid):
-                String(localized: "SID voice, \(sid.sequence.steps.count) steps", table: "SID", bundle: .module)
+                SIDInstrumentSummary.label(for: sid)
         }
     }
 
