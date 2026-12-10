@@ -1,23 +1,3 @@
-/// A triangle sweep of the pulse width between two bounds. It starts at the
-/// instrument's pulse width moving up and advances once per player call after
-/// the trigger call.
-public struct SIDPulseWidthProgram: Codable, Equatable, Sendable {
-    public static let speedRange = 1...255
-
-    public var minimum: Int
-    public var maximum: Int
-    /// Pulse-width units per player call.
-    public var speed: Int
-
-    public init(minimum: Int, maximum: Int, speed: Int) {
-        let low = minimum.clamped(to: SIDInstrument.pulseWidthRange)
-        let high = maximum.clamped(to: SIDInstrument.pulseWidthRange)
-        self.minimum = min(low, high)
-        self.maximum = max(low, high)
-        self.speed = speed.clamped(to: Self.speedRange)
-    }
-}
-
 /// A triangle vibrato built from additions alone so the 6510 player needs no
 /// multiplication: after `delayCalls` the pitch moves by `step` per player
 /// call and reverses every `halfPeriodCalls` calls, starting upward from the
@@ -42,26 +22,45 @@ public struct SIDVibrato: Codable, Equatable, Sendable {
 }
 
 /// What an instrument does with the chip's one filter while it owns it: a
-/// start state and an optional linear cutoff move that stops at its target.
+/// start state and an optional table that moves it from there.
 public struct SIDFilterProgram: Codable, Equatable, Sendable {
-    public struct Sweep: Codable, Equatable, Sendable {
-        public static let speedRange = 1...255
+    public var start: SIDFilterSetting
+    public var table: SIDFilterTable?
 
-        public var target: Int
-        /// Cutoff units per player call toward `target`.
-        public var speed: Int
-
-        public init(target: Int, speed: Int) {
-            self.target = target.clamped(to: SIDFilterSetting.cutoffRange)
-            self.speed = speed.clamped(to: Self.speedRange)
-        }
+    public init(start: SIDFilterSetting = SIDFilterSetting(), table: SIDFilterTable? = nil) {
+        self.start = start
+        self.table = table
     }
 
-    public var start: SIDFilterSetting
-    public var sweep: Sweep?
+    /// A program whose cutoff moves to `target` at `speed` units per call
+    /// and stays there.
+    public static func sweep(from start: SIDFilterSetting, to target: Int, speed: Int) -> SIDFilterProgram {
+        SIDFilterProgram(start: start, table: .sweep(from: start, to: target, speed: speed))
+    }
 
-    public init(start: SIDFilterSetting = SIDFilterSetting(), sweep: Sweep? = nil) {
-        self.start = start
-        self.sweep = sweep
+    private enum CodingKeys: String, CodingKey {
+        case start
+        case table
+    }
+
+    /// Projects written before the table existed hold one linear sweep.
+    private enum LegacyKeys: String, CodingKey {
+        case sweep
+    }
+
+    private struct LegacySweep: Decodable {
+        var target: Int
+        var speed: Int
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        start = try container.decode(SIDFilterSetting.self, forKey: .start)
+        if let table = try container.decodeIfPresent(SIDFilterTable.self, forKey: .table) {
+            self.table = table
+        } else {
+            let sweep = try decoder.container(keyedBy: LegacyKeys.self).decodeIfPresent(LegacySweep.self, forKey: .sweep)
+            table = sweep.flatMap { .sweep(from: start, to: $0.target, speed: $0.speed) }
+        }
     }
 }

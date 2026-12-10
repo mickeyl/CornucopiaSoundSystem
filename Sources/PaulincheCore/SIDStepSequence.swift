@@ -23,6 +23,10 @@ public struct SIDStepSequence: Codable, Equatable, Sendable {
         public var gate: Bool
         public var ring: Bool
         public var sync: Bool
+        /// Holds the oscillator at zero, and wakes a noise register that a
+        /// combined waveform has emptied. A step with it sets the phase the
+        /// next step starts from.
+        public var test: Bool
         public var pitch: Pitch
 
         public init(
@@ -30,13 +34,34 @@ public struct SIDStepSequence: Codable, Equatable, Sendable {
             gate: Bool = true,
             ring: Bool = false,
             sync: Bool = false,
+            test: Bool = false,
             pitch: Pitch = .relative(semitones: 0)
         ) {
             self.waveform = waveform
             self.gate = gate
             self.ring = ring
             self.sync = sync
+            self.test = test
             self.pitch = pitch
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case waveform
+            case gate
+            case ring
+            case sync
+            case test
+            case pitch
+        }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            waveform = try container.decodeIfPresent(SIDWaveformMask.self, forKey: .waveform)
+            gate = try container.decode(Bool.self, forKey: .gate)
+            ring = try container.decode(Bool.self, forKey: .ring)
+            sync = try container.decode(Bool.self, forKey: .sync)
+            test = try container.decodeIfPresent(Bool.self, forKey: .test) ?? false
+            pitch = try container.decode(Pitch.self, forKey: .pitch)
         }
     }
 
@@ -46,6 +71,13 @@ public struct SIDStepSequence: Codable, Equatable, Sendable {
     public var loopStart: Int?
     /// Player calls each step lasts.
     public var callsPerStep: Int
+
+    /// false for a sequence that never opens the gate: the envelope stays
+    /// at zero and the voice makes no sound, while its oscillator still runs
+    /// for the ring modulation and sync of the next voice.
+    public var opensGate: Bool {
+        steps.contains(where: \.gate)
+    }
 
     public init(steps: [Step] = [Step()], loopStart: Int? = nil, callsPerStep: Int = 1) {
         let bounded = steps.isEmpty ? [Step()] : Array(steps.prefix(Self.stepCountRange.upperBound))

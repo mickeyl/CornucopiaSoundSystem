@@ -115,7 +115,7 @@ final class SIDPlayerKernelTests: XCTestCase {
     func testPulseWidthSweepBouncesBetweenItsBounds() throws {
         var instrument = lead
         instrument.pulseWidth = 1_000
-        instrument.pulseWidthProgram = SIDPulseWidthProgram(minimum: 900, maximum: 1_100, speed: 60)
+        instrument.pulseTable = .triangle(from: 1_000, minimum: 900, maximum: 1_100, speed: 60)
         var song = SIDSongFixture.song(instruments: [.sid(instrument)], speed: 31)
         song.patterns[0].rows[0].cells[0] = PatternCell(note: Note(.c, octave: 4), instrument: 0)
 
@@ -156,10 +156,7 @@ final class SIDPlayerKernelTests: XCTestCase {
     func testNewestFilteredNoteOwnsTheFilterUntilItIsReleased() throws {
         var sweep = lead
         sweep.filterRouted = true
-        sweep.filterProgram = SIDFilterProgram(
-            start: SIDFilterSetting(cutoff: 200, resonance: 12, mode: .bandPass),
-            sweep: SIDFilterProgram.Sweep(target: 260, speed: 25)
-        )
+        sweep.filterProgram = .sweep(from: SIDFilterSetting(cutoff: 200, resonance: 12, mode: .bandPass), to: 260, speed: 25)
         var fixed = lead
         fixed.filterRouted = true
         fixed.filterProgram = SIDFilterProgram(start: SIDFilterSetting(cutoff: 2_047, resonance: 3, mode: .highPass))

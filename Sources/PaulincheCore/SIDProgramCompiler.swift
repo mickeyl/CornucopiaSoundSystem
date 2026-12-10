@@ -15,6 +15,8 @@ public enum SIDProgramCompiler {
     private static let gateBit: UInt8 = 0x01
     private static let syncBit: UInt8 = 0x02
     private static let ringBit: UInt8 = 0x04
+    /// One byte addresses a table row, and row 0 is the rest.
+    private static let tableRowLimit = 256
 
     private struct Context {
         let song: PaulincheSong
@@ -26,6 +28,12 @@ public enum SIDProgramCompiler {
         var chipSlots: [Int: Int] = [:]
         var sampleSlots: [Int: Int] = [:]
         var usesSampleVoice = false
+        var pulseRows = [SIDCompiledProgram.ModulationRow.rest]
+        var filterRows = [SIDCompiledProgram.ModulationRow.rest]
+        /// Tables already in the row lists, by their rows, and where they
+        /// start: instruments with the same table share it.
+        var knownPulseTables: [[SIDCompiledProgram.ModulationRow]: Int] = [:]
+        var knownFilterTables: [[SIDCompiledProgram.ModulationRow]: Int] = [:]
 
         init(song: PaulincheSong, profile: SIDTargetProfile) {
             self.song = song
@@ -75,6 +83,8 @@ public enum SIDProgramCompiler {
                 speed: UInt8(song.speed),
                 groove: song.groove.map { UInt8($0) },
                 instruments: instruments,
+                pulseRows: pulseRows,
+                filterRows: filterRows,
                 samples: samples,
                 patterns: patterns,
                 orders: orders
@@ -100,6 +110,12 @@ public enum SIDProgramCompiler {
             }
             if instruments.count > tableLimit { report(.tooManyInstruments(instruments.count)) }
             if samples.count > tableLimit { report(.tooManyInstruments(samples.count)) }
+            if pulseRows.count > tableRowLimit {
+                report(.tooManyTableSegments(table: .pulse, count: pulseRows.count - 1))
+            }
+            if filterRows.count > tableRowLimit {
+                report(.tooManyTableSegments(table: .filter, count: filterRows.count - 1))
+            }
             return (instruments, samples)
         }
 
@@ -128,14 +144,7 @@ public enum SIDProgramCompiler {
             if !sid.adsr.isInRange { report(invalid(.adsr)) }
             if !SIDInstrument.pulseWidthRange.contains(sid.pulseWidth) { report(invalid(.pulseWidth)) }
 
-            if let sweep = sid.pulseWidthProgram {
-                let inRange = SIDInstrument.pulseWidthRange.contains(sweep.minimum)
-                    && SIDInstrument.pulseWidthRange.contains(sweep.maximum)
-                    && SIDPulseWidthProgram.speedRange.contains(sweep.speed)
-                    && sweep.minimum <= sid.pulseWidth
-                    && sid.pulseWidth <= sweep.maximum
-                if !inRange { report(invalid(.pulseWidthProgram)) }
-            }
+            if let table = sid.pulseTable, !table.isInRange { report(invalid(.pulseTable)) }
             if let vibrato = sid.vibrato {
                 let inRange = SIDVibrato.delayRange.contains(vibrato.delayCalls)
                     && SIDVibrato.halfPeriodRange.contains(vibrato.halfPeriodCalls)
@@ -143,12 +152,15 @@ public enum SIDProgramCompiler {
                     && SIDVibrato.stepRange.contains(vibrato.step)
                 if !inRange { report(invalid(.vibrato)) }
             }
-            if let filter = sid.filterProgram {
-                let sweepInRange = filter.sweep.map {
-                    SIDFilterSetting.cutoffRange.contains($0.target) && SIDFilterProgram.Sweep.speedRange.contains($0.speed)
-                } ?? true
-                if !filter.start.isInRange || !sweepInRange { report(invalid(.filterProgram)) }
+            if let filter = sid.filterProgram, !filter.start.isInRange || !(filter.table?.isInRange ?? true) {
+                report(invalid(.filterProgram))
             }
+            let pulse = place(rows(of: sid.pulseTable) { _ in 0 }, in: \.pulseRows, known: \.knownPulseTables)
+            let filter = place(
+                rows(of: sid.filterProgram?.table) { UInt8(truncatingIfNeeded: ($0.resonance << 4) | Int($0.mode.rawValue >> 4)) },
+                in: \.filterRows,
+                known: \.knownFilterTables
+            )
 
             let sequence = sid.sequence
             let loopInRange = sequence.loopStart.map(sequence.steps.indices.contains) ?? true
@@ -167,9 +179,9 @@ public enum SIDProgramCompiler {
                 attackDecay: UInt8(truncatingIfNeeded: (sid.adsr.attack << 4) | (sid.adsr.decay & 0x0f)),
                 sustainRelease: UInt8(truncatingIfNeeded: (sid.adsr.sustain << 4) | (sid.adsr.release & 0x0f)),
                 pulseWidth: UInt16(truncatingIfNeeded: sid.pulseWidth),
-                pulseSpeed: UInt8(truncatingIfNeeded: sid.pulseWidthProgram?.speed ?? 0),
-                pulseMinimum: UInt16(truncatingIfNeeded: sid.pulseWidthProgram?.minimum ?? 0),
-                pulseMaximum: UInt16(truncatingIfNeeded: sid.pulseWidthProgram?.maximum ?? 0),
+                pulseStart: pulse.start,
+                pulseRowCount: pulse.count,
+                pulseContinues: sid.pulseTable?.continuesAcrossNotes ?? false,
                 vibratoStep: UInt8(truncatingIfNeeded: sid.vibrato?.step ?? 0),
                 vibratoDelay: UInt8(truncatingIfNeeded: sid.vibrato?.delayCalls ?? 0),
                 vibratoHalfPeriod: UInt8(truncatingIfNeeded: sid.vibrato?.halfPeriodCalls ?? 0),
@@ -178,12 +190,62 @@ public enum SIDProgramCompiler {
                 filterCutoff: UInt16(truncatingIfNeeded: sid.filterProgram?.start.cutoff ?? 0),
                 filterResonance: UInt8(truncatingIfNeeded: sid.filterProgram?.start.resonance ?? 0),
                 filterMode: sid.filterProgram?.start.mode.rawValue ?? 0,
-                filterSweepSpeed: UInt8(truncatingIfNeeded: sid.filterProgram?.sweep?.speed ?? 0),
-                filterSweepTarget: UInt16(truncatingIfNeeded: sid.filterProgram?.sweep?.target ?? 0),
+                filterStart: filter.start,
+                filterRowCount: filter.count,
+                filterContinues: sid.filterProgram?.table?.continuesAcrossNotes ?? false,
                 steps: steps,
                 loopStart: UInt8(truncatingIfNeeded: sequence.loopStart ?? max(0, sequence.steps.count - 1)),
                 callsPerStep: UInt8(truncatingIfNeeded: sequence.callsPerStep)
             )
+        }
+
+        /// A table as rows that name what follows them by their place in the
+        /// table plus one, 0 for the end.
+        private func rows<Target>(
+            of table: SIDModulationTable<Target>?,
+            parameter: (Target.Setting) -> UInt8
+        ) -> [SIDCompiledProgram.ModulationRow] {
+            guard let table else { return [] }
+            return table.segments.enumerated().map { index, segment in
+                let following = index + 1 < table.segments.count ? index + 1 : table.loopStart
+                let next = UInt8(truncatingIfNeeded: following.map { $0 + 1 } ?? 0)
+                return switch segment {
+                    case let .set(setting):
+                        SIDCompiledProgram.ModulationRow(
+                            calls: 0,
+                            value: UInt16(truncatingIfNeeded: Target.value(of: setting)),
+                            parameter: parameter(setting),
+                            next: next
+                        )
+                    case let .move(delta, calls):
+                        SIDCompiledProgram.ModulationRow(
+                            calls: UInt8(truncatingIfNeeded: calls),
+                            value: UInt16(truncatingIfNeeded: delta),
+                            parameter: 0,
+                            next: next
+                        )
+                }
+            }
+        }
+
+        /// Puts a table's rows into the song's list, unless an equal table
+        /// is there already, and says where they start.
+        private mutating func place(
+            _ table: [SIDCompiledProgram.ModulationRow],
+            in list: WritableKeyPath<Context, [SIDCompiledProgram.ModulationRow]>,
+            known: WritableKeyPath<Context, [[SIDCompiledProgram.ModulationRow]: Int]>
+        ) -> (start: UInt8, count: UInt8) {
+            guard !table.isEmpty else { return (0, 0) }
+            let count = UInt8(truncatingIfNeeded: table.count)
+            if let start = self[keyPath: known][table] { return (UInt8(truncatingIfNeeded: start), count) }
+            let start = self[keyPath: list].count
+            self[keyPath: known][table] = start
+            self[keyPath: list] += table.map { row in
+                var placed = row
+                placed.next = row.next == 0 ? 0 : UInt8(truncatingIfNeeded: start + Int(row.next) - 1)
+                return placed
+            }
+            return (UInt8(truncatingIfNeeded: start), count)
         }
 
         private mutating func compile(
@@ -196,7 +258,11 @@ public enum SIDProgramCompiler {
             if waveform.combinesNoise {
                 report(.noiseCombinedWithWaveform(instrumentIndex: instrumentIndex, step: stepIndex))
             }
+            if step.ring, !waveform.contains(.triangle) {
+                report(.ringWithoutTriangle(instrumentIndex: instrumentIndex, step: stepIndex))
+            }
             let control = waveform.rawValue
+                | (step.test ? SIDRegister.testBit : 0)
                 | (step.ring ? ringBit : 0)
                 | (step.sync ? syncBit : 0)
                 | (step.gate ? gateBit : 0)

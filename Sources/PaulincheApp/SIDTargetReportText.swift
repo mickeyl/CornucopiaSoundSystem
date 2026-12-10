@@ -46,6 +46,10 @@ enum SIDTargetReportText {
                 SIDStrings.text(
                     "The sample voice takes up to \(AppUnitFormatter.integer(processorPercent, unit: "%")) of the processor while a sample plays; the longest player call then lasts about \(Self.cycles(longestCallCycles))."
                 )
+            case let .modulationSourceSilent(channel, sourceChannel, patternID, row):
+                SIDStrings.text(
+                    "Channel \(channel + 1) uses ring modulation or sync in pattern \(patternID), row \(row), but channel \(sourceChannel + 1) has not played a note by then. Both follow that channel’s oscillator and do nothing while it stands still."
+                )
         }
     }
 }

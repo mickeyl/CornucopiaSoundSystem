@@ -172,10 +172,7 @@ enum RingStation {
                 adsr: SIDADSR(attack: 3, decay: 8, sustain: 13, release: 10),
                 baseWaveform: .sawtooth,
                 filterRouted: true,
-                filterProgram: SIDFilterProgram(
-                    start: SIDFilterSetting(cutoff: 500, resonance: 10, mode: .bandPass),
-                    sweep: SIDFilterProgram.Sweep(target: 1600, speed: 4)
-                ),
+                filterProgram: .sweep(from: SIDFilterSetting(cutoff: 500, resonance: 10, mode: .bandPass), to: 1600, speed: 4),
                 sequence: SIDStepSequence(steps: [SIDStepSequence.Step(sync: true)])
             ),
             SIDDemoDrums.kick(&ids),

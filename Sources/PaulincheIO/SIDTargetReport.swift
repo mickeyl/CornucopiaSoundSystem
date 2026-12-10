@@ -49,11 +49,15 @@ public struct SIDTargetReport: Equatable, Sendable {
         /// longer by it; `longestCallCycles` is the longest such call. The
         /// budgets are about the player's own work and stay as they are.
         case sampleVoiceLoad(processorPercent: Int, longestCallCycles: Int)
+        /// A voice asks for ring modulation or sync while the voice it takes
+        /// them from has never played. Both follow that voice's oscillator
+        /// and do nothing while it stands still. Channels count from 0.
+        case modulationSourceSilent(channel: Int, sourceChannel: Int, patternID: Int, row: Int)
 
         public var isError: Bool {
             switch self {
                 case .callOverLimit, .memoryExceeded: true
-                case .callNearLimit, .callOverTarget, .sampleVoiceLoad: false
+                case .callNearLimit, .callOverTarget, .sampleVoiceLoad, .modulationSourceSilent: false
             }
         }
     }

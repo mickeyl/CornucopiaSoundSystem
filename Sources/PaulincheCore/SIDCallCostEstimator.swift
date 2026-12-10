@@ -26,8 +26,8 @@ public enum SIDCallCostEstimator {
         case hardRestartGap
         case soundingVoices
         case recomputedVoices
-        case pulseChanges
-        case filterChange
+        case pulseTables
+        case filterTable
         case effectVoices
         case arpeggios
         case slides
@@ -41,20 +41,20 @@ public enum SIDCallCostEstimator {
     }
 
     /// Cycles per unit of `Work`, in the order of `Term`: a least-squares fit
-    /// to 11,681 calls of the parity fixtures, the bundled demo songs and the
-    /// factory tour, those without samples, measured in VICE. `Docs/sid-call-cost.md` holds the fit and how to
-    /// repeat it; refit after any change to the 6510 player.
+    /// to 12,565 calls of the parity fixtures, the bundled demo songs and the
+    /// factory tour, those without samples, measured in VICE.
+    /// `Docs/sid-call-cost.md` holds the fit and how to repeat it; refit
+    /// after any change to the 6510 player.
     static let weights: [Double] = [
-        489, 191, 41, 125, 82, 47, 317, 75, 180, 61, 104, 66, -41, 50, 71, 223, 109, 62, 109, 12, 92,
+        503, 187, 47, 127, 82, 118, 301, 58, 183, 77, 98, 59, -15, 53, 60, 222, 120, 70, 93, 15, 94,
     ]
 
     /// How far the estimate of a song's most expensive call may lie from the
-    /// measured one. Over the songs of the fit it lay between 100 cycles
-    /// below and 57 above.
+    /// measured one. Over the songs of the fit it lay between 59 cycles
+    /// below and 98 above.
     public static let tolerance = 150
 
     public static func work(program: SIDCompiledProgram, trace: SIDPlaybackReferenceTrace) -> [Work] {
-        var previous: [UInt8: UInt8] = [:]
         var hadEffect = [Bool](repeating: false, count: SIDVoiceLayout.chipVoiceCount)
         return trace.calls.map { call in
             var values = Array(repeating: 0, count: Work.count)
@@ -73,20 +73,8 @@ public enum SIDCallCostEstimator {
             values[Term.bentVoices.rawValue] = Int(call.transport.bentVoices)
             values[Term.bentOctaveShifts.rawValue] = Int(call.transport.bentOctaveShifts)
 
-            // A pulse width or cutoff that differs from the last call's is a
-            // sweep at work. The first call has nothing to differ from.
-            var current = previous
-            for write in call.writes[(preamble ?? 0)...] { current[write.register] = write.value }
-            if !previous.isEmpty {
-                for voice in 0..<SIDVoiceLayout.chipVoiceCount {
-                    let base = UInt8(voice) * SIDRegister.voiceStride
-                    let pulse = [base + SIDRegister.pulseWidthLow, base + SIDRegister.pulseWidthHigh]
-                    if pulse.contains(where: { current[$0] != previous[$0] }) { values[Term.pulseChanges.rawValue] += 1 }
-                }
-                let cutoff = [SIDRegister.filterCutoffLow, SIDRegister.filterCutoffHigh]
-                if cutoff.contains(where: { current[$0] != previous[$0] }) { values[Term.filterChange.rawValue] = 1 }
-            }
-            previous = current
+            values[Term.pulseTables.rawValue] = Int(call.transport.pulseTableVoices)
+            values[Term.filterTable.rawValue] = Int(call.transport.filterTableRuns)
 
             let transport = call.transport
             guard program.patterns.indices.contains(transport.pattern),

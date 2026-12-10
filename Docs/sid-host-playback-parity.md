@@ -84,12 +84,54 @@ them as projects.
 | --- | --- |
 | `sid-parity-note-release` | One note, a three-step waveform sequence, a release, instrument memory; hard restart off |
 | `sid-parity-hard-restart` | Reset group, gap and canonical group for all seven combinations of triggered voices |
-| `sid-parity-modulation` | Pulse sweep with both bounds, vibrato with delay, filter sweeps up and down, filter ownership, absolute steps, pitch clamping at both ends of the table |
+| `sid-parity-modulation` | A pulse table that swings between two bounds, vibrato with delay, filter tables that sweep up and down and stop, filter ownership, absolute steps, pitch clamping at both ends of the table |
 | `sid-parity-transport` | Order repeats, `Fxx`, `Dxx`, and `Bxx` combined with `Dxx` |
 | `sid-parity-groove` | Groove across the song wrap, a dropped note, a four-value sample on the sample voice |
 | `sid-parity-row-effects` | Note delay, note cut and legato: triggers and releases inside a row, a delayed note that claims the filter, a delay longer than its row |
 | `sid-parity-pitch-effects` | Slides against both ends of the frequency table, portamento in both directions with its rate memory, arpeggio, effect vibrato with its memories, each also on top of instrument steps and instrument vibrato |
 | `sid-parity-sample-voice` | One-shot and looped samples at the root, at both ends of the range and in between, a sample that takes over from another, note off, `EC3`, `EC0`, a hard restart and a filter-mode change while a sample plays, the song wrap under a playing sample |
+
+| `sid-parity-tables` | Pulse and filter tables with rows that set, move, hold, loop and end, values that wrap at both registers' widths, a filter row that changes resonance and mode, a pulse table kept across notes of one instrument and started over after another, a filter table kept across voices, after a release and after the filter was given up, started over after another program, three triggers of both kinds in one call, test-bit steps with and without the gate |
+
+## Result with pulse and filter tables (2026-12-10)
+
+The sweeps of pulse width and cutoff became tables (`SIDModulationTable`,
+`advance_pulse`, `advance_filter`), a table may carry on across the notes of
+its instrument, and a step may set the test bit. Songs written before load
+as tables that do what their sweeps did: the eight older fixtures, the four
+demo songs and the factory instruments of that time produce the reference
+traces they produced before, byte for byte. All nine fixtures, the demo
+songs and the factory tour (58 instruments, 5,600 calls) match the 6510
+player write for write.
+
+| Fixture | Calls | Worst call | before | Mean |
+| --- | ---: | ---: | ---: | ---: |
+| `sid-parity-note-release` | 56 | 1,066 | 1,078 | 685 |
+| `sid-parity-hard-restart` | 48 | 2,110 | 2,126 | 1,140 |
+| `sid-parity-modulation` | 160 | 2,011 | 2,026 | 1,222 |
+| `sid-parity-transport` | 69 | 1,610 | 1,636 | 817 |
+| `sid-parity-groove` | 42 | 1,676 | 1,687 | 1,058 |
+| `sid-parity-row-effects` | 80 | 2,349 | 2,415 | 1,194 |
+| `sid-parity-pitch-effects` | 112 | 2,695 | 2,720 | 1,858 |
+| `sid-parity-sample-voice` | 96 | 1,896 | 1,946 | 853 |
+| `sid-parity-tables` | 116 | 2,365 | | 1,049 |
+
+The player assembles only what a song uses: the table code when a table has
+rows (`SONG_PULSE_ROWS`, `SONG_FILTER_ROWS` above 1, row 0 being the rest
+row), the test for a table that carries on when an instrument asks for it
+(`SONG_PULSE_CARRIES`, `SONG_FILTER_CARRIES`). That is why the older fixtures
+became cheaper although the player can do more. The full player without
+samples is 2,555 bytes; the target check reserves 2,688 (`$0A80`) and 512
+more for the sample voice.
+
+What a song with tables pays is in its triggers: 13 cycles for the place in
+the pulse table, 34 for a note that claims the filter, whose resonance and
+mode are state now that a table row can change them. The worst call of the
+tables fixture triggers three voices with hard restart, two of them into
+running tables. Pulse Runner's worst call, three triggers and a filter claim,
+rose from 2,195 to 2,271 cycles (`Studies/SIDDemos/README.md`).
+
+The sample fixture's longest call is 3,698 cycles, its longest gap 573.
 
 ## Result with packed patterns (2026-12-10)
 

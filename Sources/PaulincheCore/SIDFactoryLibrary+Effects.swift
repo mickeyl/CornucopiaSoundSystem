@@ -41,10 +41,7 @@ extension SIDFactoryLibrary {
                 adsr: SIDADSR(attack: 8, decay: 10, sustain: 10, release: 10),
                 baseWaveform: .noise,
                 filterRouted: true,
-                filterProgram: SIDFilterProgram(
-                    start: SIDFilterSetting(cutoff: 300, resonance: 13, mode: .bandPass),
-                    sweep: SIDFilterProgram.Sweep(target: 1600, speed: 10)
-                )
+                filterProgram: .sweep(from: SIDFilterSetting(cutoff: 300, resonance: 13, mode: .bandPass), to: 1600, speed: 10)
             ),
             // Ring and sync take the oscillator of the voice before this one:
             // what sounds depends on the note that voice plays.
@@ -60,6 +57,28 @@ extension SIDFactoryLibrary {
                 baseWaveform: .sawtooth,
                 vibrato: SIDVibrato(delayCalls: 10, halfPeriodCalls: 8, step: 20),
                 sequence: SIDStepSequence(steps: [SIDStepSequence.Step(sync: true)])
+            ),
+            // Modulators make no sound of their own: without a waveform and
+            // with the gate off only the oscillator runs. They go on the
+            // voice before a ring or sync instrument and set what it works on.
+            SIDInstrument(
+                name: "Silent Modulator",
+                adsr: SIDADSR(attack: 0, decay: 0, sustain: 0, release: 0),
+                baseWaveform: [],
+                sequence: SIDStepSequence(steps: [SIDStepSequence.Step(gate: false)])
+            ),
+            SIDInstrument(
+                name: "Silent Modulator Fifth",
+                adsr: SIDADSR(attack: 0, decay: 0, sustain: 0, release: 0),
+                baseWaveform: [],
+                sequence: SIDStepSequence(steps: [SIDStepSequence.Step(gate: false, pitch: .relative(semitones: 7))])
+            ),
+            SIDInstrument(
+                name: "Silent Modulator Sweep",
+                adsr: SIDADSR(attack: 0, decay: 0, sustain: 0, release: 0),
+                baseWaveform: [],
+                vibrato: SIDVibrato(delayCalls: 0, halfPeriodCalls: 48, step: 32),
+                sequence: SIDStepSequence(steps: [SIDStepSequence.Step(gate: false)])
             ),
         ]
     }

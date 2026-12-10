@@ -147,10 +147,7 @@ enum DigiBreak {
                 baseWaveform: .pulse,
                 pulseWidth: 1500,
                 filterRouted: true,
-                filterProgram: SIDFilterProgram(
-                    start: SIDFilterSetting(cutoff: 1100, resonance: 9, mode: .lowPass),
-                    sweep: SIDFilterProgram.Sweep(target: 320, speed: 60)
-                )
+                filterProgram: .sweep(from: SIDFilterSetting(cutoff: 1100, resonance: 9, mode: .lowPass), to: 320, speed: 60)
             ),
             SIDInstrument(
                 id: ids.next(), name: "Saw Lead", color: .cyan,

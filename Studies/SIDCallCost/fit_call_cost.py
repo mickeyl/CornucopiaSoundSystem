@@ -18,7 +18,7 @@ import numpy
 
 TERMS = [
     "call", "rowStart", "plainCells", "effectCells", "sampleCell", "triggers", "hardRestartGap",
-    "soundingVoices", "recomputedVoices", "pulseChanges", "filterChange", "effectVoices",
+    "soundingVoices", "recomputedVoices", "pulseTables", "filterTable", "effectVoices",
     "arpeggios", "slides", "portamentos", "vibratos", "cellsAfterEffect", "effectNotes",
     "bentVoices", "bentOctaveShifts", "patternEnd",
 ]
@@ -45,6 +45,8 @@ def main() -> None:
     parser.add_argument("--cli", type=Path, default=Path(".build/debug/paulinche"))
     parser.add_argument("--worst", type=int, default=0, help="list this many calls with the largest error either way")
     parser.add_argument("--leave-one-out", action="store_true", help="also estimate each song's worst call from a fit to the others")
+    parser.add_argument("--pin", action="append", default=[], metavar="TERM=CYCLES",
+                        help="keep a weight at this value instead of fitting it, for a term too few calls show")
     parser.add_argument("pairs", nargs="+", metavar="PROJECT=EXPORT")
     arguments = parser.parse_args()
 
@@ -61,7 +63,18 @@ def main() -> None:
 
     matrix = numpy.array(rows, dtype=float)
     target = numpy.array(costs, dtype=float)
-    weights, *_ = numpy.linalg.lstsq(matrix, target, rcond=None)
+    pinned = {TERMS.index(term): float(cycles) for term, _, cycles in (pin.partition("=") for pin in arguments.pin)}
+    free = [index for index in range(len(TERMS)) if index not in pinned]
+
+    def fit(rows_mask: numpy.ndarray) -> numpy.ndarray:
+        weights = numpy.zeros(len(TERMS))
+        for index, cycles in pinned.items():
+            weights[index] = cycles
+        rest = target[rows_mask] - matrix[rows_mask] @ weights
+        weights[free], *_ = numpy.linalg.lstsq(matrix[rows_mask][:, free], rest, rcond=None)
+        return weights
+
+    weights = fit(numpy.ones(len(costs), dtype=bool))
     residual = target - matrix @ weights
 
     print(f"calls={len(costs)}")
@@ -78,7 +91,7 @@ def main() -> None:
         print("leave one song out: the worst call of each song, estimated by a fit that never saw it")
         for name in dict.fromkeys(songs):
             held = numpy.array([n == name for n in songs])
-            others, *_ = numpy.linalg.lstsq(matrix[~held], target[~held], rcond=None)
+            others = fit(~held)
             estimate = (matrix[held] @ others).max()
             print(f"  {name:28s} measured_worst={int(target[held].max()):5d} estimated_worst={estimate:7.1f} error={estimate - target[held].max():+7.1f}")
     if arguments.worst:

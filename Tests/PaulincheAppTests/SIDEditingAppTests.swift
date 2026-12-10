@@ -49,7 +49,7 @@ final class SIDEditingAppTests: XCTestCase {
         let model = sidModel()
         defer { model.stop() }
         model.updateSIDInstrument(at: 0) {
-            $0.pulseWidthProgram = SIDPulseWidthProgram(minimum: 1_000, maximum: 3_000, speed: 8)
+            $0.pulseTable = .triangle(from: $0.pulseWidth, minimum: 1_000, maximum: 3_000, speed: 8)
         }
 
         model.updateSIDInstrument(at: 0) { $0.pulseWidth = 4_000 }
@@ -57,7 +57,8 @@ final class SIDEditingAppTests: XCTestCase {
         model.updateSIDInstrument(at: 0) { $0.vibrato?.halfPeriodCalls = 9 }
 
         let instrument = try sidInstrument(model, at: 0)
-        XCTAssertEqual(instrument.pulseWidthProgram?.maximum, 4_000)
+        XCTAssertNotNil(instrument.pulseTable)
+        XCTAssertEqual(instrument.pulseWidth, 4_000)
         XCTAssertEqual(instrument.vibrato?.halfPeriodCalls, 8)
         XCTAssertEqual(SIDProgramCompiler.compile(song: model.state.song).errors, [])
     }

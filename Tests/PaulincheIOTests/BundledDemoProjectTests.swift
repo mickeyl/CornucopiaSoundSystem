@@ -108,8 +108,8 @@ final class BundledDemoProjectTests: XCTestCase {
         let instruments = sidInstruments(of: song)
 
         XCTAssertEqual(song.sidSettings.chipModel, .mos6581)
-        XCTAssertTrue(instruments.contains { $0.pulseWidthProgram != nil && ($0.vibrato?.delayCalls ?? 0) > 0 })
-        XCTAssertTrue(instruments.contains { $0.filterRouted && $0.filterProgram?.sweep != nil })
+        XCTAssertTrue(instruments.contains { $0.pulseTable != nil && ($0.vibrato?.delayCalls ?? 0) > 0 })
+        XCTAssertTrue(instruments.contains { $0.filterRouted && $0.filterProgram?.table != nil })
         XCTAssertTrue(instruments.contains { $0.sequence.loopStart != nil && $0.sequence.steps.count == 4 }, "chords are looping step sequences")
         let onThirdVoice = Set(cells(of: song, order: 1, channel: 2).compactMap(\.instrument).map { instruments[$0].name })
         XCTAssertTrue(onThirdVoice.isSuperset(of: ["Kick", "Snare", "Minor Chord", "Major Chord"]), "one voice is drum kit and chord player")

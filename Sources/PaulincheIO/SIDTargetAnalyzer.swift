@@ -5,9 +5,9 @@ import PaulincheCore
 public enum SIDTargetAnalyzer {
     /// Memory kept free for the player's code and state. `SIDPlayer.asm`
     /// refuses to assemble when it outgrows this.
-    public static let playerReservedBytes = 0x0a00
+    public static let playerReservedBytes = 0x0a80
     /// What the sample voice's code adds to that in a song with samples.
-    public static let sampleVoiceReservedBytes = 0x0100
+    public static let sampleVoiceReservedBytes = 0x0200
     /// The player loads at `$1000` and everything must end below the I/O area
     /// at `$d000`; `SIDStandalone.asm` checks the same bound.
     public static let availableBytes = 0xd000 - 0x1000
@@ -45,7 +45,40 @@ public enum SIDTargetAnalyzer {
         if let load = sampleVoiceLoad(of: program, profile: profile, trace: trace, cycles: cycles) {
             findings.append(load)
         }
+        if let silent = silentModulationSource(of: program, trace: trace) {
+            findings.append(silent)
+        }
         return SIDTargetReport(issues: compilation.issues, callCost: callCost, memory: memory, findings: findings)
+    }
+
+    /// The first call in which a voice's control register asks for ring
+    /// modulation or sync while its source writes a frequency of zero, which
+    /// only a voice that never played does.
+    private static func silentModulationSource(
+        of program: SIDCompiledProgram,
+        trace: SIDPlaybackReferenceTrace
+    ) -> SIDTargetReport.Finding? {
+        let modulationBits: UInt8 = 0x06
+        for call in trace.calls {
+            var registers: [UInt8: UInt8] = [:]
+            for write in call.writes { registers[write.register] = write.value }
+            for voice in 0..<SIDVoiceLayout.chipVoiceCount {
+                let base = UInt8(voice) * SIDRegister.voiceStride
+                guard (registers[base + SIDRegister.control] ?? 0) & modulationBits != 0 else { continue }
+                // Each voice takes the one before it, the first the last.
+                let source = (voice + SIDVoiceLayout.chipVoiceCount - 1) % SIDVoiceLayout.chipVoiceCount
+                let sourceBase = UInt8(source) * SIDRegister.voiceStride
+                let frequency = [SIDRegister.frequencyLow, SIDRegister.frequencyHigh].map { registers[sourceBase + $0] ?? 0 }
+                guard frequency.allSatisfy({ $0 == 0 }) else { continue }
+                return .modulationSourceSilent(
+                    channel: voice,
+                    sourceChannel: source,
+                    patternID: program.patterns[call.transport.pattern].sourcePatternID,
+                    row: call.transport.row
+                )
+            }
+        }
+        return nil
     }
 
     /// Follows the sample voice through the trace: which period it plays at

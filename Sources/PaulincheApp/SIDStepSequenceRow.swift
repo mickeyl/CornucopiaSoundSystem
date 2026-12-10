@@ -47,6 +47,7 @@ struct SIDStepSequenceRow: View {
             flag(SIDStrings.text("Gate"), isOn: step.gate) { $0.gate = $1 }
             flag(SIDStrings.text("Ring"), isOn: step.ring) { $0.ring = $1 }
             flag(SIDStrings.text("Sync"), isOn: step.sync) { $0.sync = $1 }
+            flag(SIDStrings.text("Test"), isOn: step.test) { $0.test = $1 }
 
             HStack(spacing: Design.Spacing.xs) {
                 Picker(SIDStrings.text("Pitch"), selection: Binding(

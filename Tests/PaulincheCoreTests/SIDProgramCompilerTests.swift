@@ -113,14 +113,15 @@ final class SIDProgramCompilerTests: XCTestCase {
         var instrument = SIDInstrument(name: "Broken")
         instrument.pulseWidth = 5_000
         instrument.adsr.attack = 16
-        instrument.pulseWidthProgram = SIDPulseWidthProgram(minimum: 100, maximum: 200, speed: 4)
+        instrument.pulseTable = SIDPulseTable(segments: [.move(delta: 4, calls: 1)])
+        instrument.pulseTable?.segments = [.move(delta: 4, calls: 0)]
         instrument.sequence.callsPerStep = 0
         let kinds = SIDProgramCompiler.compile(song: SIDSongFixture.song(instruments: [.sid(instrument)])).errors.map(\.kind)
 
         XCTAssertEqual(Set(kinds.compactMap { kind -> SIDCompileIssue.InstrumentField? in
             guard case let .instrumentValueOutOfRange(_, field) = kind else { return nil }
             return field
-        }), [.adsr, .pulseWidth, .pulseWidthProgram, .sequence])
+        }), [.adsr, .pulseWidth, .pulseTable, .sequence])
     }
 
     func testWarnsAboutNoiseCombinationsAndTheQuietSampleVoice() {

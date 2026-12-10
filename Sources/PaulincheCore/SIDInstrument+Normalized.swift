@@ -16,28 +16,19 @@ extension SIDStepSequence.Step {
 }
 
 extension SIDInstrument {
-    /// The instrument with every value inside its range and the sweep bounds
-    /// around the pulse width. Editors mutate single fields; this is the one
-    /// place that turns the result into something the compiler accepts.
+    /// The instrument with every value inside its range. Editors mutate
+    /// single fields; this is the one place that turns the result into
+    /// something the compiler accepts.
     public func normalized() -> SIDInstrument {
         var copy = self
         copy.adsr = SIDADSR(attack: adsr.attack, decay: adsr.decay, sustain: adsr.sustain, release: adsr.release)
         copy.pulseWidth = pulseWidth.clamped(to: Self.pulseWidthRange)
-        copy.pulseWidthProgram = pulseWidthProgram.map {
-            SIDPulseWidthProgram(
-                minimum: min($0.minimum, copy.pulseWidth),
-                maximum: max($0.maximum, copy.pulseWidth),
-                speed: $0.speed
-            )
-        }
+        copy.pulseTable = pulseTable?.normalized()
         copy.vibrato = vibrato.map {
             SIDVibrato(delayCalls: $0.delayCalls, halfPeriodCalls: $0.halfPeriodCalls, step: $0.step)
         }
         copy.filterProgram = filterProgram.map {
-            SIDFilterProgram(
-                start: $0.start.normalized(),
-                sweep: $0.sweep.map { SIDFilterProgram.Sweep(target: $0.target, speed: $0.speed) }
-            )
+            SIDFilterProgram(start: $0.start.normalized(), table: $0.table?.normalized())
         }
         copy.sequence = SIDStepSequence(
             steps: sequence.steps.map { $0.normalized() },

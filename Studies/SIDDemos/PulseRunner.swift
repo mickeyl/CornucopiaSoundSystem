@@ -161,7 +161,7 @@ enum PulseRunner {
                 adsr: SIDADSR(attack: 0, decay: 9, sustain: 11, release: 9),
                 baseWaveform: .pulse,
                 pulseWidth: 2048,
-                pulseWidthProgram: SIDPulseWidthProgram(minimum: 700, maximum: 3300, speed: 44),
+                pulseTable: .triangle(from: 2048, minimum: 700, maximum: 3300, speed: 44),
                 vibrato: SIDVibrato(delayCalls: 14, halfPeriodCalls: 6, step: 14)
             ),
             SIDInstrument(
@@ -169,10 +169,7 @@ enum PulseRunner {
                 adsr: SIDADSR(attack: 0, decay: 8, sustain: 9, release: 4),
                 baseWaveform: .sawtooth,
                 filterRouted: true,
-                filterProgram: SIDFilterProgram(
-                    start: SIDFilterSetting(cutoff: 1250, resonance: 11, mode: .lowPass),
-                    sweep: SIDFilterProgram.Sweep(target: 280, speed: 70)
-                )
+                filterProgram: .sweep(from: SIDFilterSetting(cutoff: 1250, resonance: 11, mode: .lowPass), to: 280, speed: 70)
             ),
             SIDDemoDrums.kick(&ids),
             SIDDemoDrums.snare(&ids),

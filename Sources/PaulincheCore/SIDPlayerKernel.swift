@@ -39,7 +39,12 @@ public struct SIDPlayerKernel: Sendable {
         var step: UInt8 = 0
         var stepCalls: UInt8 = 0
         var pulseWidth: Int = 0
-        var pulseRising = true
+        /// Row of the pulse table the next call works on; 0 rests.
+        var pulseRow: UInt8 = 0
+        /// Calls the row still moves the width.
+        var pulseCalls: UInt8 = 0
+        /// The trigger of this call left the pulse table running.
+        var pulseContinued = false
         var vibratoDelay: UInt8 = 0
         var vibratoCalls: UInt8 = 0
         var vibratoOffset: Int = 0
@@ -66,6 +71,14 @@ public struct SIDPlayerKernel: Sendable {
     /// Chip voice whose instrument runs the filter, or -1.
     private var filterOwner = -1
     private var filterCutoff = 0
+    private var filterResonance: UInt8 = 0
+    private var filterMode: UInt8 = 0
+    private var filterRow: UInt8 = 0
+    private var filterCalls: UInt8 = 0
+    /// The instrument whose program the filter state belongs to: 0 for
+    /// none, else index + 1. A note of the same instrument can carry on
+    /// from it.
+    private var filterInstrument: UInt8 = 0
     private var selectedSample: UInt8 = 0
     /// Call of the row on which the sample voice's note cut falls, or -1.
     private var sampleCutCall = -1
@@ -126,6 +139,7 @@ public struct SIDPlayerKernel: Sendable {
     /// Swaps the program under the running song after a live edit. Position
     /// and sounding notes carry over where the new tables still hold them.
     public mutating func replaceProgram(_ newProgram: SIDCompiledProgram) {
+        let oldProgram = program
         program = newProgram
         speed = Int(program.speed)
         guard !program.orders.isEmpty else { return }
@@ -150,12 +164,52 @@ public struct SIDPlayerKernel: Sendable {
             voices[index].step = min(voices[index].step, UInt8(instrument.steps.count - 1))
             voices[index].stepCalls = 0
             if instrument.vibratoStep == 0 { voices[index].vibratoOffset = 0 }
+            let oldInstrument = oldProgram.instruments[Int(voices[index].instrument) - 1]
+            (voices[index].pulseRow, voices[index].pulseCalls) = Self.carriedOver(
+                row: voices[index].pulseRow,
+                calls: voices[index].pulseCalls,
+                from: (oldInstrument.pulseStart, oldInstrument.pulseRowCount),
+                to: (instrument.pulseStart, instrument.pulseRowCount),
+                rows: program.pulseRows
+            )
         }
         if filterOwner >= 0 {
             let owner = voices[filterOwner]
             let stillClaims = owner.isSounding && program.instruments[Int(owner.instrument) - 1].claimsFilter
             if !stillClaims { filterOwner = -1 }
         }
+        guard filterInstrument != 0, Int(filterInstrument) <= program.instruments.count else {
+            filterInstrument = 0
+            filterRow = 0
+            return
+        }
+        let oldInstrument = oldProgram.instruments[Int(filterInstrument) - 1]
+        let instrument = program.instruments[Int(filterInstrument) - 1]
+        (filterRow, filterCalls) = Self.carriedOver(
+            row: filterRow,
+            calls: filterCalls,
+            from: (oldInstrument.filterStart, oldInstrument.filterRowCount),
+            to: (instrument.filterStart, instrument.filterRowCount),
+            rows: program.filterRows
+        )
+    }
+
+    /// A place in an instrument's table, moved to where a new program holds
+    /// that table. Rows are numbered across the song, so any edit can shift
+    /// them; the place within the table stays while the table still has it.
+    private static func carriedOver(
+        row: UInt8,
+        calls: UInt8,
+        from old: (start: UInt8, count: UInt8),
+        to new: (start: UInt8, count: UInt8),
+        rows: [SIDCompiledProgram.ModulationRow]
+    ) -> (row: UInt8, calls: UInt8) {
+        guard row != 0, row >= old.start else { return (0, 0) }
+        let offset = row - old.start
+        guard offset < new.count else { return (0, 0) }
+        let moved = new.start + offset
+        let rowCalls = rows[Int(moved)].calls
+        return (moved, rowCalls == 0 ? 0 : min(max(1, calls), rowCalls))
     }
 
     public mutating func advancePlayerCall(into output: inout SIDPlayerCallBuffer) {
@@ -163,7 +217,10 @@ public struct SIDPlayerKernel: Sendable {
         guard !program.orders.isEmpty, !isFinished else { return }
         let pattern = program.patterns[program.orders[order].pattern]
 
-        for index in voices.indices { voices[index].triggered = false }
+        for index in voices.indices {
+            voices[index].triggered = false
+            voices[index].pulseContinued = false
+        }
         var filterClaimedNow = false
         if tick == 0 {
             decodeRow(of: pattern, into: &output, filterClaimedNow: &filterClaimedNow)
@@ -186,11 +243,16 @@ public struct SIDPlayerKernel: Sendable {
         for index in voices.indices {
             runEffect(ofVoice: index, into: &output, filterClaimedNow: &filterClaimedNow)
         }
-        for index in voices.indices where voices[index].isSounding && !voices[index].triggered {
-            advanceProgram(ofVoice: index)
+        for index in voices.indices where voices[index].isSounding {
+            if !voices[index].triggered {
+                advanceProgram(ofVoice: index)
+                advancePulse(ofVoice: index, into: &output)
+            } else if voices[index].pulseContinued {
+                advancePulse(ofVoice: index, into: &output)
+            }
         }
         if filterOwner >= 0, !filterClaimedNow {
-            advanceFilterSweep()
+            advanceFilter(into: &output)
         }
 
         emitTriggerPreamble(into: &output)
@@ -258,7 +320,15 @@ public struct SIDPlayerKernel: Sendable {
         let instrument = program.instruments[Int(voices[index].instrument) - 1]
         if instrument.claimsFilter {
             filterOwner = index
+            // A table that carries on advances in this call like in any
+            // other; one that starts over rests in the call that starts it.
+            guard !instrument.filterContinues || filterInstrument != voices[index].instrument else { return }
+            filterInstrument = voices[index].instrument
             filterCutoff = Int(instrument.filterCutoff)
+            filterResonance = instrument.filterResonance
+            filterMode = instrument.filterMode
+            filterRow = instrument.filterStart
+            filterCalls = program.filterRows[Int(filterRow)].calls
             filterClaimedNow = true
         } else if filterOwner == index {
             // The owning note ended with this trigger.
@@ -363,6 +433,7 @@ public struct SIDPlayerKernel: Sendable {
     }
 
     private mutating func trigger(voice index: Int, midiNote: UInt8) {
+        let repeatsInstrument = voices[index].isSounding && voices[index].instrument == voices[index].selectedInstrument
         voices[index].instrument = voices[index].selectedInstrument
         let instrument = program.instruments[Int(voices[index].instrument) - 1]
         voices[index].midiNote = midiNote
@@ -372,8 +443,12 @@ public struct SIDPlayerKernel: Sendable {
         voices[index].triggered = true
         voices[index].step = 0
         voices[index].stepCalls = 0
-        voices[index].pulseWidth = Int(instrument.pulseWidth)
-        voices[index].pulseRising = true
+        voices[index].pulseContinued = instrument.pulseContinues && repeatsInstrument
+        if !voices[index].pulseContinued {
+            voices[index].pulseWidth = Int(instrument.pulseWidth)
+            voices[index].pulseRow = instrument.pulseStart
+            voices[index].pulseCalls = program.pulseRows[Int(instrument.pulseStart)].calls
+        }
         voices[index].vibratoDelay = instrument.vibratoDelay
         // The triangle starts at its centre, so the first leg is half a leg.
         voices[index].vibratoCalls = instrument.vibratoHalfPeriod / 2
@@ -393,22 +468,6 @@ public struct SIDPlayerKernel: Sendable {
             voices[index].step = isLast ? instrument.loopStart : voices[index].step + 1
         }
 
-        if instrument.pulseSpeed != 0 {
-            if voices[index].pulseRising {
-                voices[index].pulseWidth += Int(instrument.pulseSpeed)
-                if voices[index].pulseWidth >= Int(instrument.pulseMaximum) {
-                    voices[index].pulseWidth = Int(instrument.pulseMaximum)
-                    voices[index].pulseRising = false
-                }
-            } else {
-                voices[index].pulseWidth -= Int(instrument.pulseSpeed)
-                if voices[index].pulseWidth <= Int(instrument.pulseMinimum) {
-                    voices[index].pulseWidth = Int(instrument.pulseMinimum)
-                    voices[index].pulseRising = true
-                }
-            }
-        }
-
         guard instrument.vibratoStep != 0 else { return }
         guard voices[index].vibratoDelay == 0 else {
             voices[index].vibratoDelay -= 1
@@ -423,16 +482,56 @@ public struct SIDPlayerKernel: Sendable {
         }
     }
 
-    private mutating func advanceFilterSweep() {
-        let instrument = program.instruments[Int(voices[filterOwner].instrument) - 1]
-        guard instrument.filterSweepSpeed != 0 else { return }
-        let target = Int(instrument.filterSweepTarget)
-        let speed = Int(instrument.filterSweepSpeed)
-        if filterCutoff < target {
-            filterCutoff = min(target, filterCutoff + speed)
-        } else {
-            filterCutoff = max(target, filterCutoff - speed)
+    private mutating func advancePulse(ofVoice index: Int, into output: inout SIDPlayerCallBuffer) {
+        guard voices[index].pulseRow != 0 else { return }
+        output.transport.pulseTableVoices += 1
+        var voice = voices[index]
+        Self.advance(
+            row: &voice.pulseRow,
+            calls: &voice.pulseCalls,
+            value: &voice.pulseWidth,
+            mask: SIDInstrument.pulseWidthRange.upperBound,
+            in: program.pulseRows
+        )
+        voices[index] = voice
+    }
+
+    private mutating func advanceFilter(into output: inout SIDPlayerCallBuffer) {
+        guard filterRow != 0 else { return }
+        output.transport.filterTableRuns += 1
+        let row = program.filterRows[Int(filterRow)]
+        if row.calls == 0 {
+            filterResonance = row.parameter >> 4
+            filterMode = row.parameter << 4
         }
+        Self.advance(
+            row: &filterRow,
+            calls: &filterCalls,
+            value: &filterCutoff,
+            mask: SIDFilterSetting.cutoffRange.upperBound,
+            in: program.filterRows
+        )
+    }
+
+    /// One call of a table: the row sets the value or adds to it, wrapping
+    /// like the register, and hands over to its successor when it is done.
+    private static func advance(
+        row: inout UInt8,
+        calls: inout UInt8,
+        value: inout Int,
+        mask: Int,
+        in rows: [SIDCompiledProgram.ModulationRow]
+    ) {
+        let current = rows[Int(row)]
+        if current.calls == 0 {
+            value = Int(current.value)
+        } else {
+            value = (value + Int(current.value)) & mask
+            calls -= 1
+            guard calls == 0 else { return }
+        }
+        row = current.next
+        calls = rows[Int(row)].calls
     }
 
     // MARK: Writes
@@ -525,10 +624,9 @@ public struct SIDPlayerKernel: Sendable {
         let resonance: UInt8
         let mode: UInt8
         if filterOwner >= 0 {
-            let instrument = program.instruments[Int(voices[filterOwner].instrument) - 1]
             cutoff = filterCutoff
-            resonance = instrument.filterResonance
-            mode = instrument.filterMode
+            resonance = filterResonance
+            mode = filterMode
         } else {
             cutoff = Int(program.idleFilterCutoff)
             resonance = program.idleFilterResonance

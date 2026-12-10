@@ -2,14 +2,14 @@ import PaulincheCore
 import SwiftUI
 
 /// What the chip's filter does from the moment a note of this instrument is
-/// triggered: a start state and an optional cutoff move.
+/// triggered: a start state and an optional table that moves it from there.
 struct SIDFilterProgramCard: View {
     var program: SIDFilterProgram?
     var isRouted: Bool
     var edit: SIDInstrumentEdit
 
     private var shown: SIDFilterProgram { program ?? SIDFilterProgram() }
-    private var shownSweep: SIDFilterProgram.Sweep { shown.sweep ?? Self.seedSweep(from: shown.start.cutoff) }
+    private var shownTable: SIDFilterTable { shown.table ?? Self.seedTable(from: shown.start) }
 
     var body: some View {
         EditorCard(
@@ -37,44 +37,61 @@ struct SIDFilterProgramCard: View {
                 }
             }
 
-            Toggle(SIDStrings.text("Move the cutoff after the trigger"), isOn: Binding(
-                get: { shown.sweep != nil },
+            Toggle(SIDStrings.text("Move the filter after the trigger"), isOn: Binding(
+                get: { shown.table != nil },
                 set: { isOn in
-                    edit { $0.filterProgram?.sweep = isOn ? Self.seedSweep(from: shown.start.cutoff) : nil }
+                    edit { $0.filterProgram?.table = isOn ? Self.seedTable(from: shown.start) : nil }
                 }
             ))
             .toggleStyle(.checkbox)
 
             Group {
-                SIDRegisterRow(
-                    title: SIDStrings.text("Target Cutoff"),
-                    value: shownSweep.target,
-                    range: SIDFilterSetting.cutoffRange
-                ) { value in
-                    edit(continuous: true) { $0.filterProgram?.sweep?.target = value }
-                }
+                SIDModulationTableEditor<SIDFilterCutoffTarget, SIDFilterSegmentEditor>(
+                    table: shownTable,
+                    start: shown.start.cutoff,
+                    seed: shown.start,
+                    edit: { mutate in
+                        edit {
+                            guard var table = $0.filterProgram?.table else { return }
+                            mutate(&table)
+                            $0.filterProgram?.table = table
+                        }
+                    },
+                    setEditor: { setting, change in
+                        SIDFilterSegmentEditor(setting: setting, onChange: change)
+                    }
+                )
 
-                SIDRegisterRow(
-                    title: SIDStrings.text("Speed"),
-                    value: shownSweep.speed,
-                    range: SIDFilterProgram.Sweep.speedRange,
-                    detail: sweepText
-                ) { value in
-                    edit(continuous: true) { $0.filterProgram?.sweep?.speed = value }
+                Menu(SIDStrings.text("Start From")) {
+                    Button(SIDStrings.text("Sweep Down, Then Hold")) {
+                        edit { $0.filterProgram?.table = SIDFilterTable(segments: [.move(delta: -24, calls: 30)]) }
+                    }
+                    Button(SIDStrings.text("Sweep Up, Then Hold")) {
+                        edit { $0.filterProgram?.table = SIDFilterTable(segments: [.move(delta: 24, calls: 30)]) }
+                    }
+                    Button(SIDStrings.text("Wobble")) {
+                        edit {
+                            $0.filterProgram?.table = SIDFilterTable(
+                                segments: [.move(delta: 40, calls: 6), .move(delta: -40, calls: 12), .move(delta: 40, calls: 6)],
+                                loopStart: 0
+                            )
+                        }
+                    }
                 }
+                .controlSize(.small)
+                .fixedSize()
+
+                Text(SIDStrings.text("A segment adds to the cutoff on every call it lasts, or sets cutoff, resonance and mode in one call. The table moves only while a note of this instrument holds the filter."))
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .disabled(shown.sweep == nil)
-            .opacity(shown.sweep == nil ? 0.35 : 1)
+            .disabled(shown.table == nil)
+            .opacity(shown.table == nil ? 0.35 : 1)
         }
     }
 
-    private var sweepText: String? {
-        let distance = abs(shownSweep.target - shown.start.cutoff)
-        guard distance > 0 else { return nil }
-        return SIDCallTime.text(calls: (Double(distance) / Double(shownSweep.speed)).rounded(.up))
-    }
-
-    private static func seedSweep(from cutoff: Int) -> SIDFilterProgram.Sweep {
-        SIDFilterProgram.Sweep(target: cutoff > 512 ? cutoff / 4 : 1_536, speed: 24)
+    private static func seedTable(from start: SIDFilterSetting) -> SIDFilterTable {
+        SIDFilterTable(segments: [.move(delta: start.cutoff > 1_024 ? -24 : 24, calls: 30)])
     }
 }

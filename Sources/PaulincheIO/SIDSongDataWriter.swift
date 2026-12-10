@@ -27,6 +27,8 @@ public enum SIDSongDataWriter {
     static let stepSize = 3
     private static let filterRoutedFlag = 0x01
     private static let claimsFilterFlag = 0x80
+    private static let filterCarriesFlag = 0x40
+    private static let pulseCarriesFlag = 0x20
     private static let bytesPerLine = 16
 
     public static func write(_ program: SIDCompiledProgram, title: String) -> Output {
@@ -44,6 +46,13 @@ public enum SIDSongDataWriter {
             ("SONG_IDLE_RESONANCE", Int(program.idleFilterResonance)),
             ("SONG_IDLE_FILTER_MODE", Int(program.idleFilterMode)),
             ("SONG_MAXIMUM_PITCH", program.frequencyTable.maximumPitch),
+            // Rows of the pulse and filter tables, the rest row included, and
+            // whether any instrument lets a table carry on across its notes.
+            // The player leaves out what a song does not use.
+            ("SONG_PULSE_ROWS", program.pulseRows.count),
+            ("SONG_FILTER_ROWS", program.filterRows.count),
+            ("SONG_PULSE_CARRIES", program.instruments.contains(where: \.pulseContinues) ? 1 : 0),
+            ("SONG_FILTER_CARRIES", program.instruments.contains(where: \.filterContinues) ? 1 : 0),
             ("SONG_SAMPLE_COUNT", program.samples.count),
             // Semitones under a sample's root note the latch table starts
             // at, and the table's length.
@@ -105,24 +114,25 @@ public enum SIDSongDataWriter {
         instrumentTable("ins_sustain_release") { Int($0.sustainRelease) }
         instrumentTable("ins_pulse_lo") { Int($0.pulseWidth & 0xff) }
         instrumentTable("ins_pulse_hi") { Int($0.pulseWidth >> 8) }
-        instrumentTable("ins_pulse_speed") { Int($0.pulseSpeed) }
-        instrumentTable("ins_pulse_min_lo") { Int($0.pulseMinimum & 0xff) }
-        instrumentTable("ins_pulse_min_hi") { Int($0.pulseMinimum >> 8) }
-        instrumentTable("ins_pulse_max_lo") { Int($0.pulseMaximum & 0xff) }
-        instrumentTable("ins_pulse_max_hi") { Int($0.pulseMaximum >> 8) }
+        // A table's first row and the calls that row counts, so a trigger
+        // loads both without a look into the table.
+        instrumentTable("ins_pulse_row") { Int($0.pulseStart) }
+        instrumentTable("ins_pulse_calls") { Int(program.pulseRows[Int($0.pulseStart)].calls) }
         instrumentTable("ins_vibrato_step") { Int($0.vibratoStep) }
         instrumentTable("ins_vibrato_delay") { Int($0.vibratoDelay) }
         instrumentTable("ins_vibrato_half") { Int($0.vibratoHalfPeriod) }
         instrumentTable("ins_flags") {
-            ($0.filterRouted ? filterRoutedFlag : 0) | ($0.claimsFilter ? claimsFilterFlag : 0)
+            ($0.filterRouted ? filterRoutedFlag : 0)
+                | ($0.claimsFilter ? claimsFilterFlag : 0)
+                | ($0.filterContinues ? filterCarriesFlag : 0)
+                | ($0.pulseContinues ? pulseCarriesFlag : 0)
         }
         instrumentTable("ins_cutoff_lo") { Int($0.filterCutoff & 0xff) }
         instrumentTable("ins_cutoff_hi") { Int($0.filterCutoff >> 8) }
         instrumentTable("ins_resonance") { Int($0.filterResonance) << 4 }
         instrumentTable("ins_filter_mode") { Int($0.filterMode) }
-        instrumentTable("ins_sweep_speed") { Int($0.filterSweepSpeed) }
-        instrumentTable("ins_sweep_target_lo") { Int($0.filterSweepTarget & 0xff) }
-        instrumentTable("ins_sweep_target_hi") { Int($0.filterSweepTarget >> 8) }
+        instrumentTable("ins_filter_row") { Int($0.filterStart) }
+        instrumentTable("ins_filter_calls") { Int(program.filterRows[Int($0.filterStart)].calls) }
         instrumentTable("ins_calls_per_step") { Int($0.callsPerStep) }
         instrumentTable("ins_last_step") { ($0.steps.count - 1) * stepSize }
         instrumentTable("ins_loop_step") { Int($0.loopStart) * stepSize }
@@ -147,6 +157,16 @@ public enum SIDSongDataWriter {
                 [Int(step.control), Int(step.pitch) + pitchBias, step.isAbsolute ? 1 : 0]
             })
         }
+        // Row 0 of either table is the rest: a table that ends names it.
+        table("ptab_calls", program.pulseRows.map { Int($0.calls) })
+        table("ptab_lo", program.pulseRows.map { Int($0.value & 0xff) })
+        table("ptab_hi", program.pulseRows.map { Int($0.value >> 8) })
+        table("ptab_next", program.pulseRows.map { Int($0.next) })
+        table("ftab_calls", program.filterRows.map { Int($0.calls) })
+        table("ftab_lo", program.filterRows.map { Int($0.value & 0xff) })
+        table("ftab_hi", program.filterRows.map { Int($0.value >> 8) })
+        table("ftab_parameter", program.filterRows.map { Int($0.parameter) })
+        table("ftab_next", program.filterRows.map { Int($0.next) })
         let packed = SIDPatternPacker.pack(program)
         for (index, pattern) in packed.patterns.enumerated() {
             for (suffix, selector) in [("lo", "<"), ("hi", ">")] {

@@ -1,7 +1,7 @@
 # SID Target Implementation Plan
 
 **Date:** 2026-12-09, revised 2026-12-10  
-**Status:** Implementation contract. Phases 0 to 7 are done; the license is decided (GPL from version 2.0 on). Phase 8 is in progress: the export plays in VICE from the app, the contract v1 effects are in, four demo songs are bundled, the C64 target check estimates call cost and memory, the sample voice plays on host and target, a factory library of 50 chip instruments is in and patterns are stored packed. Phase 8 is complete but for the listening checks only the owner can make. Phase 9 is done: a song exports as a `.sid` file. Phase 10 is optional and not started. See the dated "Phase N outcomes" sections.  
+**Status:** Implementation contract. Phases 0 to 7 are done; the license is decided (GPL from version 2.0 on). Phase 8 is in progress: the export plays in VICE from the app, the contract v1 effects are in, four demo songs are bundled, the C64 target check estimates call cost and memory, the sample voice plays on host and target, a factory library of 50 chip instruments is in and patterns are stored packed. Phase 8 is complete but for the listening checks only the owner can make. Phase 9 is done: a song exports as a `.sid` file. Phase 10 is optional and not started; the growth of the instrument model it needs is done (pulse and filter tables, test bit, silent modulators). See the dated "Phase N outcomes" sections.  
 **Audience:** A fresh implementation context. Read this file together with `AGENTS.md` before editing.
 
 ## Mission
@@ -123,7 +123,7 @@ public struct SIDInstrument: Codable, Equatable, Identifiable, Sendable {
     public var baseWaveform: SIDWaveformMask
     public var filterRouted: Bool
     public var pulseWidth: Int                  // 0...4095
-    public var pulseWidthProgram: SIDPulseWidthProgram?
+    public var pulseTable: SIDPulseTable?
     public var vibrato: SIDVibrato?
     public var glide: SIDGlide?
     public var sequence: SIDStepSequence
@@ -889,7 +889,7 @@ Not done: author and release fields in the song, a start page for players that r
 
 Do not start before Phase 8. This is a separate product surface.
 
-Feasibility was surveyed on 2026-12-10; `Docs/sid-hvsc-import-feasibility.md` holds the findings and `Studies/HVSCSurvey` the scripts. In short: whole-song import is out of reach as a general feature, sound import is realistic, and it needs the instrument model to grow first (pulse table or direction and free-run, a filter table per step, a test-bit step flag). Only 19% of the easy tunes fit the model as it is, 76% once pulse and filter can follow tables. A first version captures with `vsid` and needs no 6510 core in the app. Nothing from HVSC ships with the app.
+Feasibility was surveyed on 2026-12-10; `Docs/sid-hvsc-import-feasibility.md` holds the findings and `Studies/HVSCSurvey` the scripts. In short: whole-song import is out of reach as a general feature, sound import is realistic, and it needed the instrument model to grow first (pulse table or direction and free-run, a filter table per step, a test-bit step flag). Only 19% of the easy tunes fitted the model as it was, 76% once pulse and filter can follow tables. That growth is done; see the outcomes below. A first version captures with `vsid` and needs no 6510 core in the app. Nothing from HVSC ships with the app.
 
 Long-term goal:
 
@@ -904,6 +904,32 @@ Long-term goal:
   - normalized editable `SIDInstrument` approximation.
 
 The key expectation management is: HVSC can yield many raw candidates, but not automatically tens of thousands of good playable presets. Driver-aware extraction should be preferred when a known player is recognized; trace-based inference is fallback.
+
+#### Phase 10 groundwork outcomes (2026-12-10): tables, test bit, modulators
+
+Done before the trace lab, because every sound an import yields has to fit the instrument model.
+
+**Tables.** `SIDModulationTable` (PaulincheCore) replaces the pulse triangle sweep and the one linear filter sweep: 1 to 64 segments, each either a set (one call; a filter set brings resonance and mode with the cutoff) or a move (`delta` on each of 1 to 255 calls, 0 holds), an optional loop start, otherwise the last value stays. A value that leaves its range wraps like the register (12 bits, 11 bits). `SIDInstrument.pulseTable` and `SIDFilterProgram.table` are the two uses (`SIDPulseTable`, `SIDFilterTable`). A table rests in the call that starts it.
+
+**Carrying on.** `continuesAcrossNotes` makes a table free-running. Pulse: a trigger keeps width and place when the voice was sounding with the same instrument; the table then advances in the trigger call too. Filter: a claiming trigger keeps cutoff, resonance, mode and place when the last program that ran on the filter was this instrument's, on whichever voice; the table moves only while a note holds the filter and rests in between. Another instrument's program starts everything over.
+
+**Old projects.** `pulseWidthProgram` and `filterProgram.sweep` are still read and become tables that do exactly what the sweeps did (`SIDPulseTable.triangle`, `SIDFilterProgram.sweep`, which the factory instruments and the demo generators use as constructors). Proof: the eight older fixtures, the four demo songs and the factory tour of that time give byte-identical reference traces from their old project files.
+
+**Test bit.** `SIDStepSequence.Step.test` sets bit 3 of the control register for the step. Nothing in the player changed for it. The hard restart writes the test bit as before.
+
+**Ring and sync.** The compiler warns about a ring step without the triangle (`ringWithoutTriangle`), the target check notes a voice that asks for ring or sync while its source voice has never played (`modulationSourceSilent`), and the factory library has three silent modulators: no waveform, gate never open, so only the oscillator runs (`SIDStepSequence.opensGate` is false). They go on the voice before the ring or sync instrument. The tour plays them under Ring Bell.
+
+**Compiled form and player.** Tables are song-wide rows (`SIDCompiledProgram.pulseRows`, `filterRows`): calls (0 sets), a 16-bit value or two's-complement delta, for the filter a parameter byte (resonance in the high nibble, mode in the low), and the next row, 0 ending the table on the rest row. Equal tables share their rows; a song holds 255 rows of each kind at most (`tooManyTableSegments`). The 6510 player reads `ptab_*` and `ftab_*`, an instrument its first row and that row's calls (`ins_pulse_row`, `ins_pulse_calls`, `ins_filter_row`, `ins_filter_calls`) and two flag bits for carrying on. Table code and the carry tests are assembled only for songs that use them (`SONG_PULSE_ROWS`, `SONG_FILTER_ROWS`, `SONG_PULSE_CARRIES`, `SONG_FILTER_CARRIES`).
+
+**Editor.** The Modulation and Filter groups show a table as a curve over its first pass and loop, its length in milliseconds and one row per segment (Move or Set, value fields, the value reached, loop marker), with "Carry on across notes of this instrument" and a "Start From" menu of shapes. The step table has a Test column. Texts in `SID.strings`, both languages. `SIDInstrumentEditorLayoutTests` renders the editor with every table feature into `$TMPDIR/paulinche-sid-editor-qa` for a look without clicking.
+
+**Factory library.** 58 instruments now: Free PWM Lead (a pulse table that carries on), Wobble Bass (a looping filter table that carries on), Long Opening Pad (a filter that opens over four seconds of notes), Vowel Keys (a filter row that changes the mode), Phase Kick (test bit on the first step) and the three modulators.
+
+**Measured (VICE 3.10).** New fixture `sid-parity-tables`; nine fixtures, four demos and the tour match write for write. Songs without tables became cheaper (hard-restart fixture 2,126 to 2,110) because unused parts are not assembled; songs with tables pay 13 cycles per trigger and 34 per filter claim, which lifts Pulse Runner's worst call from 2,195 to 2,271, over the target of 2,200 on 108 calls. The call-cost fit is renewed (12,565 calls, 32 cycles RMS, worst call of a song between 59 too low and 98 too high); `Docs/sid-host-playback-parity.md` and `Docs/sid-call-cost.md` have the numbers. The full player is 2,555 bytes without samples; the target check reserves `$0A80`, plus `$0200` for the sample voice (the old sample reserve of `$0100` disagreed with the assembler's own size check).
+
+**Still outside the model**, from the survey's list: envelope registers that change inside a note (15% of the surveyed tunes) and waveform programs longer than 32 steps (8%). Pattern effects that set pulse width or cutoff from the effect column do not exist either; a table is the only way to move them.
+
+Not done: listening. Every check here is register writes and cycle counts; nobody has heard the five new instruments or the modulators on a 6581.
 
 ## Verification matrix
 

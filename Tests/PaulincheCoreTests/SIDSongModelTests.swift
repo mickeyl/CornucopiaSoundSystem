@@ -27,16 +27,23 @@ final class SIDSongModelTests: XCTestCase {
             adsr: SIDADSR(attack: 1, decay: 4, sustain: 12, release: 6),
             baseWaveform: .pulse,
             pulseWidth: 1_024,
-            pulseWidthProgram: SIDPulseWidthProgram(minimum: 512, maximum: 3_072, speed: 24),
+            pulseTable: SIDPulseTable(
+                segments: [.move(delta: 24, calls: 10), .set(512), .move(delta: -8, calls: 3)],
+                loopStart: 1,
+                continuesAcrossNotes: true
+            ),
             vibrato: SIDVibrato(delayCalls: 12, halfPeriodCalls: 6, step: 16),
             filterRouted: true,
             filterProgram: SIDFilterProgram(
                 start: SIDFilterSetting(cutoff: 300, resonance: 9, mode: [.lowPass, .bandPass]),
-                sweep: SIDFilterProgram.Sweep(target: 1_800, speed: 30)
+                table: SIDFilterTable(segments: [
+                    .move(delta: 30, calls: 50),
+                    .set(SIDFilterSetting(cutoff: 900, resonance: 2, mode: .highPass)),
+                ])
             ),
             sequence: SIDStepSequence(
                 steps: [
-                    SIDStepSequence.Step(waveform: .noise, pitch: .absolute(midiNote: 96)),
+                    SIDStepSequence.Step(waveform: .noise, test: true, pitch: .absolute(midiNote: 96)),
                     SIDStepSequence.Step(pitch: .relative(semitones: 12)),
                     SIDStepSequence.Step(sync: true),
                 ],
@@ -67,8 +74,11 @@ final class SIDSongModelTests: XCTestCase {
         XCTAssertEqual(SIDWaveformMask(rawValue: 0xff), .all)
         XCTAssertEqual(SIDVibrato(halfPeriodCalls: 7, step: 0), SIDVibrato(halfPeriodCalls: 6, step: 1))
 
-        let sweep = SIDPulseWidthProgram(minimum: 3_000, maximum: 100, speed: 0)
-        XCTAssertEqual([sweep.minimum, sweep.maximum, sweep.speed], [100, 3_000, 1])
+
+        XCTAssertEqual(SIDPulseTable(segments: [.move(delta: 9_000, calls: 0)]).segments, [.move(delta: 4_095, calls: 1)])
+        XCTAssertEqual(SIDPulseTable(segments: []).segments.count, 1)
+        XCTAssertEqual(SIDPulseTable(segments: Array(repeating: .set(1), count: 80)).segments.count, 64)
+        XCTAssertNil(SIDFilterTable(segments: [.move(delta: 1, calls: 1)], loopStart: 3).loopStart)
     }
 
     func testStepSequenceIsBoundedAndNeverEmpty() {

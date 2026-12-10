@@ -18,6 +18,7 @@ public enum SIDPlayerParityFixtures {
             rowEffects(),
             pitchEffects(),
             sampleVoice(),
+            tables(),
         ]
     }
 
@@ -77,7 +78,7 @@ public enum SIDPlayerParityFixtures {
         let arpeggio = SIDInstrument(
             name: "Swept Arpeggio",
             pulseWidth: 2048,
-            pulseWidthProgram: SIDPulseWidthProgram(minimum: 50, maximum: 2100, speed: 255),
+            pulseTable: .triangle(from: 2048, minimum: 50, maximum: 2100, speed: 255),
             vibrato: SIDVibrato(delayCalls: 4, halfPeriodCalls: 8, step: 24),
             sequence: SIDStepSequence(
                 steps: [
@@ -93,10 +94,7 @@ public enum SIDPlayerParityFixtures {
             name: "Opening Bass",
             baseWaveform: .sawtooth,
             filterRouted: true,
-            filterProgram: SIDFilterProgram(
-                start: SIDFilterSetting(cutoff: 200, resonance: 12, mode: .lowPass),
-                sweep: SIDFilterProgram.Sweep(target: 1800, speed: 37)
-            )
+            filterProgram: .sweep(from: SIDFilterSetting(cutoff: 200, resonance: 12, mode: .lowPass), to: 1800, speed: 37)
         )
         let drum = SIDInstrument(
             name: "Drum",
@@ -118,10 +116,7 @@ public enum SIDPlayerParityFixtures {
             name: "Closing Bass",
             baseWaveform: .sawtooth,
             filterRouted: true,
-            filterProgram: SIDFilterProgram(
-                start: SIDFilterSetting(cutoff: 1500, resonance: 4, mode: [.lowPass, .bandPass]),
-                sweep: SIDFilterProgram.Sweep(target: 100, speed: 255)
-            )
+            filterProgram: .sweep(from: SIDFilterSetting(cutoff: 1500, resonance: 4, mode: [.lowPass, .bandPass]), to: 100, speed: 255)
         )
 
         var pattern = Pattern(id: 0, name: "Modulation", rowCount: 32, channelCount: SIDVoiceLayout.channelCount)

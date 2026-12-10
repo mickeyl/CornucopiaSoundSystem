@@ -83,6 +83,19 @@ extension SIDFactoryLibrary {
                 pulseWidth: 700,
                 sequence: SIDStepSequence(steps: [.fixed(94, .noise), .fixed(76), .fixed(76, gate: false)])
             ),
+            // The test bit holds the oscillator at zero for the first call
+            // while the envelope opens, so every hit starts at the same
+            // phase and sounds the same.
+            SIDInstrument(
+                name: "Phase Kick",
+                adsr: SIDADSR(attack: 0, decay: 8, sustain: 0, release: 8),
+                baseWaveform: .triangle,
+                sequence: SIDStepSequence(steps: [
+                    SIDStepSequence.Step(test: true, pitch: .absolute(midiNote: 55)),
+                    .fixed(55), .fixed(48), .fixed(43), .fixed(38), .fixed(33),
+                    .fixed(30, gate: false),
+                ])
+            ),
         ]
     }
 }

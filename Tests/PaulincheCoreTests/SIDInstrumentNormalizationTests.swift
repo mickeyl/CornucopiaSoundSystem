@@ -20,8 +20,13 @@ final class SIDInstrumentNormalizationTests: XCTestCase {
         instrument.vibrato?.step = 0
         instrument.filterProgram = SIDFilterProgram()
         instrument.filterProgram?.start.cutoff = 5_000
-        instrument.filterProgram?.sweep = SIDFilterProgram.Sweep(target: 100, speed: 1)
-        instrument.filterProgram?.sweep?.speed = 0
+        var wideOpen = SIDFilterSetting()
+        wideOpen.cutoff = 9_000
+        instrument.filterProgram?.table = SIDFilterTable(segments: [.move(delta: -10, calls: 5)])
+        instrument.filterProgram?.table?.segments = [.move(delta: -9_000, calls: 0), .set(wideOpen)]
+        instrument.filterProgram?.table?.loopStart = 7
+        instrument.pulseTable = SIDPulseTable(segments: [.move(delta: 8, calls: 4)])
+        instrument.pulseTable?.segments = [.set(-5), .move(delta: 70_000, calls: 900)]
         instrument.sequence.steps = [
             SIDStepSequence.Step(pitch: .relative(semitones: 90)),
             SIDStepSequence.Step(pitch: .absolute(midiNote: 200)),
@@ -39,7 +44,12 @@ final class SIDInstrumentNormalizationTests: XCTestCase {
         XCTAssertEqual(normalized.vibrato?.halfPeriodCalls, 6)
         XCTAssertEqual(normalized.vibrato?.step, 1)
         XCTAssertEqual(normalized.filterProgram?.start.cutoff, 2_047)
-        XCTAssertEqual(normalized.filterProgram?.sweep?.speed, 1)
+        XCTAssertEqual(normalized.filterProgram?.table?.segments, [
+            .move(delta: -2_047, calls: 1),
+            .set(SIDFilterSetting(cutoff: 2_047)),
+        ])
+        XCTAssertNil(normalized.filterProgram?.table?.loopStart)
+        XCTAssertEqual(normalized.pulseTable?.segments, [.set(0), .move(delta: 4_095, calls: 255)])
         XCTAssertEqual(normalized.sequence.steps.map(\.pitch), [
             .relative(semitones: 48),
             .absolute(midiNote: SIDStepSequence.Step.absoluteMIDINoteRange.upperBound),
@@ -48,16 +58,10 @@ final class SIDInstrumentNormalizationTests: XCTestCase {
         XCTAssertEqual(normalized.sequence.callsPerStep, 16)
     }
 
-    func testSweepBoundsFollowAPulseWidthThatLeftThem() {
-        var instrument = SIDInstrument(name: "Sweep", pulseWidth: 2_048)
-        instrument.pulseWidthProgram = SIDPulseWidthProgram(minimum: 1_000, maximum: 3_000, speed: 12)
-
-        instrument.pulseWidth = 3_500
-        XCTAssertEqual(instrument.normalized().pulseWidthProgram, SIDPulseWidthProgram(minimum: 1_000, maximum: 3_500, speed: 12))
-
-        instrument.pulseWidth = 400
-        XCTAssertEqual(instrument.normalized().pulseWidthProgram, SIDPulseWidthProgram(minimum: 400, maximum: 3_000, speed: 12))
-        XCTAssertEqual(errors(of: instrument.normalized()), [])
+    func testAFactoryInstrumentStaysAsItIs() {
+        for entry in SIDFactoryLibrary.entries {
+            XCTAssertEqual(entry.instrument.normalized(), entry.instrument, entry.instrument.name)
+        }
     }
 
     func testAValidInstrumentStaysAsItIs() {

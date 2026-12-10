@@ -48,10 +48,18 @@ PAL, one SID):
 | Fits the model as it is on every criterion | 19% |
 | Fits on everything except pulse and filter | 76% |
 
-Pulse and filter tables are the lever, not the exotic cases. In the model of
-today the pulse width restarts on every trigger and always rises first, the
-filter has one linear sweep with a fixed resonance and mode, a step has no test
-bit, and the envelope belongs to the instrument.
+Pulse and filter tables are the lever, not the exotic cases. In the model the
+survey measured against, the pulse width restarted on every trigger and
+always rose first, the filter had one linear sweep with a fixed resonance and
+mode, a step had no test bit, and the envelope belonged to the instrument.
+
+Since 2026-12-10 the model has pulse and filter tables (segments that set or
+move, a loop, a filter row that changes resonance and mode), tables that
+carry on across the notes of an instrument, and a test bit per step; see the
+groundwork outcomes under Phase 10 in `SID_TARGET_PLAN.md`. Of the rows above
+that leaves the envelope inside a note (15%) and waveform programs longer
+than 32 frames (8%). The shares were not measured again: the 76% is what the
+survey predicted for a model with tables, not a result of the new one.
 
 Two further limits concern songs and not sounds. Patterns span all channels,
 where most C64 players keep a sequence per voice with transposition, and
@@ -102,6 +110,7 @@ Sound import, in this order:
 1. Grow the instrument model, with the kernel, the 6510 player and parity
    fixtures in step: a pulse table, or at least a start direction and a
    free-running mode; a filter table per step; a test-bit flag per step.
+   Done on 2026-12-10.
 2. Capture traces with `vsid -sounddev dump`, reusing the parity parser,
    restricted to PSID, vertical blank, PAL and one SID. This needs no 6510
    core in the app.

@@ -9,18 +9,19 @@ final class SIDTargetAnalyzerTests: XCTestCase {
     /// with samples this is the player's own cost, without the interrupts of
     /// the sample voice that fell into the call.
     private static let measuredWorstCycles: [String: Int] = [
-        "sid-parity-groove": 1_687,
-        "sid-parity-hard-restart": 2_126,
-        "sid-parity-modulation": 2_026,
-        "sid-parity-note-release": 1_078,
-        "sid-parity-pitch-effects": 2_720,
-        "sid-parity-row-effects": 2_415,
-        "sid-parity-sample-voice": 1_946,
-        "sid-parity-transport": 1_636,
-        "Pulse Runner": 2_195,
-        "Glide Path": 2_621,
-        "Ring Station": 2_397,
-        "Digi Break": 2_430,
+        "sid-parity-groove": 1_676,
+        "sid-parity-hard-restart": 2_110,
+        "sid-parity-modulation": 2_011,
+        "sid-parity-note-release": 1_066,
+        "sid-parity-pitch-effects": 2_695,
+        "sid-parity-row-effects": 2_349,
+        "sid-parity-sample-voice": 1_896,
+        "sid-parity-tables": 2_365,
+        "sid-parity-transport": 1_610,
+        "Pulse Runner": 2_271,
+        "Glide Path": 2_668,
+        "Ring Station": 2_416,
+        "Digi Break": 2_450,
     ]
 
     private func estimatedWorstCycles(of song: PaulincheSong) throws -> Int {
@@ -134,5 +135,37 @@ final class SIDTargetAnalyzerTests: XCTestCase {
         XCTAssertTrue(report.findings.contains {
             if case .memoryExceeded = $0 { true } else { false }
         })
+    }
+
+    private func ringSong(withModulator: Bool) throws -> PaulincheSong {
+        let bell = try XCTUnwrap(SIDFactoryLibrary.instrument(named: "Ring Bell"))
+        let modulator = try XCTUnwrap(SIDFactoryLibrary.instrument(named: "Silent Modulator Fifth"))
+        var pattern = Pattern(id: 0, name: "Ring", rowCount: 8, channelCount: SIDVoiceLayout.channelCount)
+        pattern.rows[2].cells[1] = PatternCell(note: Note(.c, octave: 4), instrument: 0)
+        if withModulator {
+            pattern.rows[0].cells[0] = PatternCell(note: Note(.g, octave: 3), instrument: 1)
+        }
+        return PaulincheSong(
+            title: "Ring",
+            speed: 3,
+            orders: [OrderEntry(patternID: 0)],
+            patterns: [pattern],
+            instruments: [.sid(bell), .sid(modulator)],
+            soundTarget: .commodoreSID
+        )
+    }
+
+    func testRingModulationWithoutANoteOnItsSourceIsPointedOut() throws {
+        let report = SIDTargetAnalyzer.analyze(song: try ringSong(withModulator: false))
+
+        XCTAssertEqual(report.findings, [.modulationSourceSilent(channel: 1, sourceChannel: 0, patternID: 0, row: 2)])
+        XCTAssertEqual(report.status, .passedWithNotes)
+    }
+
+    func testASilentModulatorOnTheSourceVoiceIsEnough() throws {
+        let report = SIDTargetAnalyzer.analyze(song: try ringSong(withModulator: true))
+
+        XCTAssertEqual(report.findings, [])
+        XCTAssertEqual(report.status, .passed)
     }
 }

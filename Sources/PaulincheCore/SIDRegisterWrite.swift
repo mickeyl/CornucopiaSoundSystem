@@ -72,6 +72,10 @@ public struct SIDCallTransport: Codable, Equatable, Sendable {
     /// Octaves the bent voices lie below the frequency table's own: the
     /// lookup shifts the table entry once for each.
     public var bentOctaveShifts: UInt8 = 0
+    /// Chip voices whose pulse table worked in this call.
+    public var pulseTableVoices: UInt8 = 0
+    /// 1 when the filter table worked in this call.
+    public var filterTableRuns: UInt8 = 0
     public var sampleCommand: SIDSampleCommand = .none
 
     public init() {}

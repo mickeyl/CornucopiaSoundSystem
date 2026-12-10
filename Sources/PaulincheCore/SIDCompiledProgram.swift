@@ -3,12 +3,29 @@
 /// looks at the editable song again.
 public struct SIDCompiledProgram: Equatable, Sendable {
     public struct Step: Equatable, Sendable {
-        /// Control-register value while the note is held: waveform, ring,
-        /// sync and gate bits.
+        /// Control-register value while the note is held: waveform, test,
+        /// ring, sync and gate bits.
         public var control: UInt8
         public var isAbsolute: Bool
         /// MIDI note when absolute, else semitones relative to the note.
         public var pitch: Int8
+    }
+
+    /// One segment of a pulse or filter table as the player reads it. All
+    /// instruments of a song share one list per table; row 0 is the rest a
+    /// finished or absent table stands on.
+    public struct ModulationRow: Hashable, Sendable {
+        public static let rest = ModulationRow(calls: 0, value: 0, parameter: 0, next: 0)
+
+        /// Player calls the row adds `value` on; 0 sets `value` in one call.
+        public var calls: UInt8
+        /// The value to set, or the two's complement of what a call adds.
+        public var value: UInt16
+        /// For a filter row that sets: resonance in the high nibble, the
+        /// mode bits in the low one.
+        public var parameter: UInt8
+        /// Row that follows; 0 ends the table.
+        public var next: UInt8
     }
 
     public struct Instrument: Equatable, Sendable {
@@ -18,10 +35,12 @@ public struct SIDCompiledProgram: Equatable, Sendable {
         public var attackDecay: UInt8
         public var sustainRelease: UInt8
         public var pulseWidth: UInt16
-        /// 0 disables the sweep.
-        public var pulseSpeed: UInt8
-        public var pulseMinimum: UInt16
-        public var pulseMaximum: UInt16
+        /// First row of the pulse table; 0 for a width that stays.
+        public var pulseStart: UInt8
+        /// Host only: rows from `pulseStart`, to carry a place in the table
+        /// over a live edit.
+        public var pulseRowCount: UInt8
+        public var pulseContinues: Bool
         /// 0 disables the vibrato.
         public var vibratoStep: UInt8
         public var vibratoDelay: UInt8
@@ -31,9 +50,10 @@ public struct SIDCompiledProgram: Equatable, Sendable {
         public var filterCutoff: UInt16
         public var filterResonance: UInt8
         public var filterMode: UInt8
-        /// 0 disables the filter sweep.
-        public var filterSweepSpeed: UInt8
-        public var filterSweepTarget: UInt16
+        /// First row of the filter table; 0 for a filter that stays.
+        public var filterStart: UInt8
+        public var filterRowCount: UInt8
+        public var filterContinues: Bool
         public var steps: [Step]
         /// Step that follows the last one; the last index itself holds it.
         public var loopStart: UInt8
@@ -99,6 +119,9 @@ public struct SIDCompiledProgram: Equatable, Sendable {
     /// Player calls per row, cycling over the row stream; empty uses `speed`.
     public var groove: [UInt8]
     public var instruments: [Instrument]
+    /// Rows of all pulse tables, behind the rest row.
+    public var pulseRows: [ModulationRow]
+    public var filterRows: [ModulationRow]
     public var samples: [Sample]
     public var patterns: [Pattern]
     public var orders: [Order]

@@ -242,7 +242,7 @@ enum GlidePath {
                 adsr: SIDADSR(attack: 1, decay: 9, sustain: 11, release: 9),
                 baseWaveform: .pulse,
                 pulseWidth: 1600,
-                pulseWidthProgram: SIDPulseWidthProgram(minimum: 1000, maximum: 2600, speed: 24)
+                pulseTable: .triangle(from: 1600, minimum: 1000, maximum: 2600, speed: 24)
             ),
             SIDInstrument(
                 id: ids.next(), name: "Pluck", color: .lime,
@@ -261,10 +261,7 @@ enum GlidePath {
                 adsr: SIDADSR(attack: 0, decay: 9, sustain: 10, release: 5),
                 baseWaveform: .sawtooth,
                 filterRouted: true,
-                filterProgram: SIDFilterProgram(
-                    start: SIDFilterSetting(cutoff: 700, resonance: 9, mode: .lowPass),
-                    sweep: SIDFilterProgram.Sweep(target: 180, speed: 45)
-                )
+                filterProgram: .sweep(from: SIDFilterSetting(cutoff: 700, resonance: 9, mode: .lowPass), to: 180, speed: 45)
             ),
             SIDDemoDrums.kick(&ids),
             SIDDemoDrums.snare(&ids),

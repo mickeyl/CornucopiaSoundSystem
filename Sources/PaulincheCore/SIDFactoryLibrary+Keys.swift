@@ -6,7 +6,7 @@ extension SIDFactoryLibrary {
                 adsr: SIDADSR(attack: 0, decay: 6, sustain: 0, release: 6),
                 baseWaveform: .pulse,
                 pulseWidth: 1800,
-                pulseWidthProgram: SIDPulseWidthProgram(minimum: 1000, maximum: 2600, speed: 80)
+                pulseTable: .triangle(from: 1800, minimum: 1000, maximum: 2600, speed: 80)
             ),
             SIDInstrument(
                 name: "Glass Bell",
@@ -41,6 +41,22 @@ extension SIDFactoryLibrary {
                 baseWaveform: .pulse,
                 pulseWidth: 2048,
                 sequence: .relative([0, 12], loopStart: 0)
+            ),
+            // The filter changes its kind while the note decays.
+            SIDInstrument(
+                name: "Vowel Keys",
+                adsr: SIDADSR(attack: 0, decay: 9, sustain: 4, release: 7),
+                baseWaveform: .pulse,
+                pulseWidth: 1400,
+                filterRouted: true,
+                filterProgram: SIDFilterProgram(
+                    start: SIDFilterSetting(cutoff: 1500, resonance: 10, mode: .lowPass),
+                    table: SIDFilterTable(segments: [
+                        .move(delta: -110, calls: 6),
+                        .set(SIDFilterSetting(cutoff: 900, resonance: 13, mode: .bandPass)),
+                        .move(delta: -35, calls: 10),
+                    ])
+                )
             ),
         ]
     }

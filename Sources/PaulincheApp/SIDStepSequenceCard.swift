@@ -18,6 +18,7 @@ struct SIDStepSequenceCard: View {
                     header(SIDStrings.text("Gate"))
                     header(SIDStrings.text("Ring"))
                     header(SIDStrings.text("Sync"))
+                    header(SIDStrings.text("Test"))
                     header(SIDStrings.text("Pitch"))
                     Color.clear.frame(width: 1, height: 1)
                 }
@@ -79,7 +80,7 @@ struct SIDStepSequenceCard: View {
                 }
             }
 
-            Text(SIDStrings.text("Gate applies while the note is held; a released note always plays with the gate off. Ring and sync take the voice before this one as their source: channel 3 for channel 1, 1 for 2, 2 for 3. A fixed pitch ignores the tracker note, as drum steps need."))
+            Text(SIDStrings.text("Gate applies while the note is held; a released note always plays with the gate off. Ring and sync take the voice before this one as their source: channel 3 for channel 1, 1 for 2, 2 for 3. A fixed pitch ignores the tracker note, as drum steps need. Test holds the oscillator at zero and wakes a noise generator that has gone silent, so the step after it starts from a known phase."))
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
                 .fixedSize(horizontal: false, vertical: true)

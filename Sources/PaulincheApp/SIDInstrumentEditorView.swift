@@ -12,6 +12,11 @@ struct SIDInstrumentEditorView: View {
         [GridItem(.adaptive(minimum: 260, maximum: 420), spacing: Design.Spacing.md, alignment: .top)]
     }
 
+    /// Cards that hold a table need the width of its rows.
+    private var tableColumns: [GridItem] {
+        [GridItem(.adaptive(minimum: 400, maximum: 560), spacing: Design.Spacing.md, alignment: .top)]
+    }
+
     private var edit: SIDInstrumentEdit {
         SIDInstrumentEdit { continuous, mutate in
             model.updateSIDInstrument(at: index, continuous: continuous, mutate)
@@ -29,20 +34,20 @@ struct SIDInstrumentEditorView: View {
                 }
 
                 EditorGroup(title: SIDStrings.text("Modulation")) {
-                    LazyVGrid(columns: cardColumns, alignment: .leading, spacing: Design.Spacing.md) {
-                        SIDPulseSweepCard(instrument: instrument, edit: edit)
+                    LazyVGrid(columns: tableColumns, alignment: .leading, spacing: Design.Spacing.md) {
+                        SIDPulseTableCard(instrument: instrument, edit: edit)
                         SIDVibratoCard(vibrato: instrument.vibrato, edit: edit)
                     }
                 }
 
                 EditorGroup(title: SIDStrings.text("Filter")) {
-                    LazyVGrid(columns: cardColumns, alignment: .leading, spacing: Design.Spacing.md) {
-                        SIDFilterRoutingCard(isRouted: instrument.filterRouted, edit: edit)
+                    LazyVGrid(columns: tableColumns, alignment: .leading, spacing: Design.Spacing.md) {
                         SIDFilterProgramCard(
                             program: instrument.filterProgram,
                             isRouted: instrument.filterRouted,
                             edit: edit
                         )
+                        SIDFilterRoutingCard(isRouted: instrument.filterRouted, edit: edit)
                     }
                 }
 

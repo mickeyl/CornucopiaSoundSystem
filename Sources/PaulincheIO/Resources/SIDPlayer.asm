@@ -67,6 +67,12 @@ FX_LEGATO       = 12
 ; Phase of an effect vibrato that is not running.
 VIBRATO_RESTS   = $80
 STEP_SIZE       = 3
+; Bits of ins_flags besides bit 0, which routes the voice through the filter.
+FLAG_CLAIMS_FILTER  = $80
+FLAG_FILTER_CARRIES = $40
+FLAG_PULSE_CARRIES  = $20
+; v_triggered of a note that left its pulse table running.
+TRIGGER_CARRIES = 2
 ; Step pitches are stored with this offset so a note plus a negative relative
 ; step stays an unsigned byte.
 PITCH_BIAS      = 64
@@ -332,20 +338,33 @@ play            lda #0
                 jsr run_effects
 
                 ldx #2
--               lda v_sounding,x
-                beq +
+_voice          lda v_sounding,x
+                beq _next
                 lda v_triggered,x
-                bne +
+        .if SONG_PULSE_CARRIES
+                beq _program
+                ; A fresh note rests its tables in this call; only a pulse
+                ; table that carries on from the note before moves.
+                cmp #TRIGGER_CARRIES
+                bne _next
+                jsr advance_pulse
+                jmp _next
+_program
+        .else
+                bne _next
+        .endif
                 jsr advance_program
-+               dex
-                bpl -
+_next           dex
+                bpl _voice
 
+        .if SONG_FILTER_ROWS > 1
                 ldx filter_owner
                 bmi +
                 lda filter_claimed
                 bne +
                 jsr advance_filter
 +
+        .endif
                 jsr compute_voices
                 jsr compute_shared
                 jsr emit
@@ -521,11 +540,36 @@ trigger         sec
                 sbc #1
                 sta v_note,x
                 sta v_target,x
+        .if SONG_PULSE_CARRIES
+                ; A note that repeats the voice's instrument may keep the
+                ; pulse width and the place in its table. Before the first
+                ; note v_instrument is 0, which is no instrument's number.
+                lda ins_flags,y
+                and #FLAG_PULSE_CARRIES
+                beq _pulse_starts
+                tya
+                cmp v_instrument,x
+                bne _pulse_starts
+                lda #TRIGGER_CARRIES
+                bne _pulse_done
+_pulse_starts
+        .endif
+                lda ins_pulse_lo,y
+                sta v_pw_lo,x
+                lda ins_pulse_hi,y
+                sta v_pw_hi,x
+        .if SONG_PULSE_ROWS > 1
+                lda ins_pulse_row,y
+                sta v_pt_row,x
+                lda ins_pulse_calls,y
+                sta v_pt_calls,x
+        .endif
+                lda #1
+_pulse_done     sta v_triggered,x
                 tya
                 sta v_instrument,x
                 lda #1
                 sta v_sounding,x
-                sta v_triggered,x
                 sta v_dirty,x
                 lda trigger_mask
                 ora voice_bit,x
@@ -535,7 +579,6 @@ trigger         sec
                 lda #0
                 sta v_step,x
                 sta v_step_calls,x
-                sta v_pw_falling,x
                 sta v_vib_falling,x
                 sta v_fine,x
                 ; The bend starts at what an effect vibrato of this row holds,
@@ -544,10 +587,6 @@ trigger         sec
                 sta v_vib_lo,x
                 lda v_fxvib_hi,x
                 sta v_vib_hi,x
-                lda ins_pulse_lo,y
-                sta v_pw_lo,x
-                lda ins_pulse_hi,y
-                sta v_pw_hi,x
                 lda ins_vibrato_delay,y
                 sta v_vib_delay,x
                 ; The triangle starts at its centre: the first leg is half one.
@@ -557,12 +596,32 @@ trigger         sec
                 lda ins_flags,y
                 bpl _no_claim
                 stx filter_owner
+        .if SONG_FILTER_CARRIES
+                ; A filter table that carries on from the last note of this
+                ; instrument advances in this call like in any other; one
+                ; that starts over rests in the call that starts it.
+                and #FLAG_FILTER_CARRIES
+                beq _filter_starts
+                cpy filter_instrument
+                beq _claimed
+_filter_starts  sty filter_instrument
+        .endif
                 lda ins_cutoff_lo,y
                 sta filter_cutoff
                 lda ins_cutoff_hi,y
                 sta filter_cutoff + 1
+                lda ins_resonance,y
+                sta filter_resonance
+                lda ins_filter_mode,y
+                sta filter_mode
+        .if SONG_FILTER_ROWS > 1
+                lda ins_filter_row,y
+                sta filter_row
+                lda ins_filter_calls,y
+                sta filter_calls
+        .endif
                 inc filter_claimed
-                rts
+_claimed        rts
 _no_claim       cpx filter_owner
                 bne +
                 lda #$ff
@@ -893,17 +952,18 @@ on_delay        lda tick
 
 ; --- Instrument programs ----------------------------------------------------
 
-; X = voice.
+; X = voice. The step sequence and the vibrato of a running note; its pulse
+; table follows.
 advance_program ldy v_instrument,x
                 ; A sequence resting on a last step that loops to itself has
                 ; nothing left to count.
                 lda v_step,x
                 cmp ins_hold_step,y
-                beq _pulse
+                beq _vibrato
                 inc v_step_calls,x
                 lda v_step_calls,x
                 cmp ins_calls_per_step,y
-                bcc _pulse
+                bcc _vibrato
                 lda #0
                 sta v_step_calls,x
                 lda v_step,x
@@ -916,55 +976,13 @@ _loop           lda ins_loop_step,y
 _store_step     sta v_step,x
                 inc v_dirty,x
 
-_pulse          lda ins_pulse_speed,y
-                beq _vibrato
-                sta zp_tmp
-                lda v_pw_falling,x
-                bne _pulse_down
-                clc
-                lda v_pw_lo,x
-                adc zp_tmp
-                sta v_pw_lo,x
-                bcc +
-                inc v_pw_hi,x
-+               lda v_pw_lo,x
-                cmp ins_pulse_max_lo,y
-                lda v_pw_hi,x
-                sbc ins_pulse_max_hi,y
-                bcc _vibrato
-                lda ins_pulse_max_lo,y
-                sta v_pw_lo,x
-                lda ins_pulse_max_hi,y
-                sta v_pw_hi,x
-                inc v_pw_falling,x
-                bne _vibrato
-_pulse_down     sec
-                lda v_pw_lo,x
-                sbc zp_tmp
-                sta v_pw_lo,x
-                lda v_pw_hi,x
-                sbc #0
-                sta v_pw_hi,x
-                bcc _pulse_floor
-                lda ins_pulse_min_lo,y
-                cmp v_pw_lo,x
-                lda ins_pulse_min_hi,y
-                sbc v_pw_hi,x
-                bcc _vibrato
-_pulse_floor    lda ins_pulse_min_lo,y
-                sta v_pw_lo,x
-                lda ins_pulse_min_hi,y
-                sta v_pw_hi,x
-                lda #0
-                sta v_pw_falling,x
-
 _vibrato        lda ins_vibrato_step,y
-                beq _done
+                beq advance_pulse
                 sta zp_tmp
                 lda v_vib_delay,x
                 beq +
                 dec v_vib_delay,x
-                rts
+                jmp advance_pulse
 +               lda v_vib_falling,x
                 bne _vibrato_down
                 clc
@@ -982,54 +1000,86 @@ _vibrato_down   sec
                 dec v_vib_hi,x
 _vibrato_leg    inc v_dirty,x
                 dec v_vib_calls,x
-                bne _done
+                bne advance_pulse
                 lda v_vib_falling,x
                 eor #1
                 sta v_vib_falling,x
                 lda ins_vibrato_half,y
                 sta v_vib_calls,x
-_done           rts
 
-; X = filter-owning voice.
-advance_filter  ldy v_instrument,x
-                lda ins_sweep_speed,y
+; X = voice. One call of the voice's pulse table: the row adds to the width
+; for its calls or sets it in one, then hands over to the row it names. Row 0
+; is the rest of a width that stays. The width wraps at twelve bits like the
+; register.
+advance_pulse
+        .if SONG_PULSE_ROWS > 1
+                ldy v_pt_row,x
                 beq _done
-                sta zp_tmp
-                lda filter_cutoff
-                cmp ins_sweep_target_lo,y
-                lda filter_cutoff + 1
-                sbc ins_sweep_target_hi,y
-                bcs _down
+                lda ptab_calls,y
+                beq _set
+                clc
+                lda v_pw_lo,x
+                adc ptab_lo,y
+                sta v_pw_lo,x
+                lda v_pw_hi,x
+                adc ptab_hi,y
+                and #$0f
+                sta v_pw_hi,x
+                dec v_pt_calls,x
+                bne _done
+_next           lda ptab_next,y
+                sta v_pt_row,x
+                tay
+                lda ptab_calls,y
+                sta v_pt_calls,x
+_done           rts
+_set            lda ptab_lo,y
+                sta v_pw_lo,x
+                lda ptab_hi,y
+                sta v_pw_hi,x
+                jmp _next
+        .else
+                rts
+        .endif
+
+; One call of the filter table, which works like a pulse table on the eleven
+; bits of the cutoff. A row that sets brings resonance and mode with it.
+        .if SONG_FILTER_ROWS > 1
+advance_filter  ldy filter_row
+                beq _done
+                lda ftab_calls,y
+                beq _set
                 clc
                 lda filter_cutoff
-                adc zp_tmp
-                sta filter_cutoff
-                bcc +
-                inc filter_cutoff + 1
-+               lda filter_cutoff
-                cmp ins_sweep_target_lo,y
-                lda filter_cutoff + 1
-                sbc ins_sweep_target_hi,y
-                bcc _done
-                bcs _arrive
-_down           sec
-                lda filter_cutoff
-                sbc zp_tmp
+                adc ftab_lo,y
                 sta filter_cutoff
                 lda filter_cutoff + 1
-                sbc #0
+                adc ftab_hi,y
+                and #$07
                 sta filter_cutoff + 1
-                bcc _arrive
-                lda filter_cutoff
-                cmp ins_sweep_target_lo,y
-                lda filter_cutoff + 1
-                sbc ins_sweep_target_hi,y
-                bcs _done
-_arrive         lda ins_sweep_target_lo,y
-                sta filter_cutoff
-                lda ins_sweep_target_hi,y
-                sta filter_cutoff + 1
+                dec filter_calls
+                bne _done
+_next           lda ftab_next,y
+                sta filter_row
+                tay
+                lda ftab_calls,y
+                sta filter_calls
 _done           rts
+_set            lda ftab_lo,y
+                sta filter_cutoff
+                lda ftab_hi,y
+                sta filter_cutoff + 1
+                lda ftab_parameter,y
+                and #$f0
+                sta filter_resonance
+                lda ftab_parameter,y
+                asl a
+                asl a
+                asl a
+                asl a
+                sta filter_mode
+                jmp _next
+        .endif
 
 ; --- Register values --------------------------------------------------------
 
@@ -1175,7 +1225,6 @@ compute_shared  lda v_route
                 sta routing
                 ldx filter_owner
                 bmi _idle
-                ldy v_instrument,x
                 lda filter_cutoff
                 and #$07
                 sta sh_cutoff_lo
@@ -1192,10 +1241,10 @@ compute_shared  lda v_route
                 lsr a
                 ora zp_tmp
                 sta sh_cutoff_hi
-                lda ins_resonance,y
+                lda filter_resonance
                 ora routing
                 sta sh_resonance
-                lda ins_filter_mode,y
+                lda filter_mode
                 ora #SONG_MASTER_VOLUME
                 sta sh_mode_volume
                 rts
@@ -1426,6 +1475,13 @@ pending_jump    .byte 0
 pending_break   .byte 0
 filter_owner    .byte 0
 filter_cutoff   .word 0
+; Resonance in the high nibble and the mode bits as the registers take them.
+filter_resonance .byte 0
+filter_mode     .byte 0
+filter_row      .byte 0
+filter_calls    .byte 0
+; The instrument the filter state belongs to; a note of it can carry on.
+filter_instrument .byte 0
 filter_claimed  .byte 0
 routing         .byte 0
 cell_offset     .byte 0
@@ -1442,7 +1498,8 @@ v_step          .fill 3
 v_step_calls    .fill 3
 v_pw_lo         .fill 3
 v_pw_hi         .fill 3
-v_pw_falling    .fill 3
+v_pt_row        .fill 3
+v_pt_calls      .fill 3
 v_vib_delay     .fill 3
 v_vib_calls     .fill 3
 v_vib_lo        .fill 3
@@ -1484,4 +1541,4 @@ state_end
 
                 ; `SIDTargetAnalyzer.playerReservedBytes` promises the song data
                 ; the memory behind this much player.
-                .cerror * - PLAYER_BASE > (SONG_SAMPLE_COUNT > 0 ? $0c00 : $0a00), "the player outgrew the memory the target check reserves for it"
+                .cerror * - PLAYER_BASE > (SONG_SAMPLE_COUNT > 0 ? $0c80 : $0a80), "the player outgrew the memory the target check reserves for it"

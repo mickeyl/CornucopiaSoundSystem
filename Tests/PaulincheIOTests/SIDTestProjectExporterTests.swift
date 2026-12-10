@@ -61,6 +61,42 @@ final class SIDTestProjectExporterTests: XCTestCase {
         XCTAssertEqual(try bytes(of: "ins_hold_step", in: data)[3], "$09")
     }
 
+    func testTablesAreRowsBehindARestRow() throws {
+        let program = try program("sid-parity-tables")
+        let output = SIDSongDataWriter.write(program, title: "")
+        let configuration = output.configuration.split(separator: "\n").map(String.init)
+
+        XCTAssertTrue(configuration.contains("SONG_PULSE_ROWS         = 8"))
+        XCTAssertTrue(configuration.contains("SONG_FILTER_ROWS        = 7"))
+        XCTAssertTrue(configuration.contains("SONG_PULSE_CARRIES      = 1"))
+        XCTAssertTrue(configuration.contains("SONG_FILTER_CARRIES     = 1"))
+
+        // Free Pulse: 80 on four calls, set 512, hold two, -40 on three and
+        // back to the set. Ending Pulse follows and ends on the rest row.
+        XCTAssertEqual(try bytes(of: "ptab_calls", in: output.data), ["$00", "$04", "$00", "$02", "$03", "$02", "$00", "$05"])
+        XCTAssertEqual(try bytes(of: "ptab_lo", in: output.data), ["$00", "$50", "$00", "$00", "$d8", "$64", "$b8", "$f9"])
+        XCTAssertEqual(try bytes(of: "ptab_hi", in: output.data), ["$00", "$00", "$02", "$00", "$ff", "$00", "$0b", "$ff"])
+        XCTAssertEqual(try bytes(of: "ptab_next", in: output.data), ["$00", "$02", "$03", "$04", "$02", "$06", "$07", "$00"])
+        // A trigger takes the first row and its calls from the instrument.
+        XCTAssertEqual(try bytes(of: "ins_pulse_row", in: output.data), ["$00", "$01", "$05", "$00", "$00", "$00"])
+        XCTAssertEqual(try bytes(of: "ins_pulse_calls", in: output.data), ["$00", "$04", "$02", "$00", "$00", "$00"])
+        // A row that sets the filter holds resonance and mode in one byte.
+        XCTAssertEqual(try bytes(of: "ftab_parameter", in: output.data), ["$00", "$00", "$f2", "$00", "$24", "$00", "$00"])
+        // Carrying on is a flag of the instrument, next to routing and claim.
+        XCTAssertEqual(try bytes(of: "ins_flags", in: output.data), ["$00", "$20", "$00", "$c1", "$81", "$00"])
+    }
+
+    func testASongWithoutTablesLetsThePlayerLeaveThemOut() throws {
+        let output = SIDSongDataWriter.write(try program("sid-parity-hard-restart"), title: "")
+        let configuration = output.configuration.split(separator: "\n").map(String.init)
+
+        XCTAssertTrue(configuration.contains("SONG_PULSE_ROWS         = 1"))
+        XCTAssertTrue(configuration.contains("SONG_FILTER_ROWS        = 1"))
+        XCTAssertTrue(configuration.contains("SONG_PULSE_CARRIES      = 0"))
+        XCTAssertTrue(configuration.contains("SONG_FILTER_CARRIES     = 0"))
+        XCTAssertEqual(try bytes(of: "ptab_calls", in: output.data), ["$00"])
+    }
+
     func testAPatternIsTheAddressesOfItsPackedRows() throws {
         let data = SIDSongDataWriter.write(try program("sid-parity-note-release"), title: "").data
         let low = try bytes(of: "rowlo_0", in: data)

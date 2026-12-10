@@ -13,33 +13,36 @@ long. Each count has a weight in cycles; the estimate is their sum.
 
 | Term | What it counts | Cycles |
 | --- | --- | --- |
-| call | every call | 489 |
-| rowStart | the call decodes a row | 191 |
-| plainCells | chip cells of the row without a pitch effect | 41 |
-| effectCells | chip cells of the row with one | 125 |
+| call | every call | 503 |
+| rowStart | the call decodes a row | 187 |
+| plainCells | chip cells of the row without a pitch effect | 47 |
+| effectCells | chip cells of the row with one | 127 |
 | sampleCell | a cell on the sample voice | 82 |
-| triggers | notes started in the call | 47 |
-| hardRestartGap | the call waits out the hard restart | 317 |
-| soundingVoices | voices that run an instrument program | 75 |
-| recomputedVoices | voices whose pitch had to be worked out anew | 180 |
-| pulseChanges | voices whose pulse width moved | 61 |
-| filterChange | the cutoff moved | 104 |
-| effectVoices | voices under a pitch effect in this row | 66 |
-| arpeggios | of these, arpeggios | -41 |
-| slides | slides after the row's first call | 50 |
-| portamentos | portamentos after the row's first call | 71 |
-| vibratos | effect vibratos after the row's first call | 223 |
-| cellsAfterEffect | cells on a voice whose last row had an effect | 109 |
-| effectNotes | effect cells that carry a note | 62 |
-| bentVoices | recomputed voices whose pitch lies between two notes | 109 |
-| bentOctaveShifts | octaves these lie below the frequency table's own | 12 |
-| patternEnd | the call that ends a pattern | 92 |
+| triggers | notes started in the call | 118 |
+| hardRestartGap | the call waits out the hard restart | 301 |
+| soundingVoices | voices that run an instrument program | 58 |
+| recomputedVoices | voices whose pitch had to be worked out anew | 183 |
+| pulseTables | voices whose pulse table worked on a row | 77 |
+| filterTable | the filter table worked on a row | 98 |
+| effectVoices | voices under a pitch effect in this row | 59 |
+| arpeggios | of these, arpeggios | -15 |
+| slides | slides after the row's first call | 53 |
+| portamentos | portamentos after the row's first call | 60 |
+| vibratos | effect vibratos after the row's first call | 222 |
+| cellsAfterEffect | cells on a voice whose last row had an effect | 120 |
+| effectNotes | effect cells that carry a note | 70 |
+| bentVoices | recomputed voices whose pitch lies between two notes | 93 |
+| bentOctaveShifts | octaves these lie below the frequency table's own | 15 |
+| patternEnd | the call that ends a pattern | 94 |
 
-Three counts come from the kernel, which reports them with every call
-(`SIDCallTransport.soundingVoices`, `recomputedVoices`, `bentVoices` and
-`bentOctaveShifts`): they mirror the player's dirty flag and its two ways
-through the frequency lookup, which no register write shows. The others
-follow from the trace's writes and the pattern cells.
+Six counts come from the kernel, which reports them with every call
+(`SIDCallTransport.soundingVoices`, `recomputedVoices`, `bentVoices`,
+`bentOctaveShifts`, `pulseTableVoices` and `filterTableRuns`): they mirror the
+player's dirty flag, its two ways through the frequency lookup and the tables
+that still have a row to work on, none of which a register write shows. A
+table row that holds its value costs what a row that moves it does, and a
+table that has ended costs nothing. The others follow from the trace's writes
+and the pattern cells.
 
 A song with samples gets four counted additions on top, which are read off
 the player's code and set against the three songs with samples rather than
@@ -62,20 +65,26 @@ Only the sum means something.
 
 ## How good it is
 
-The weights are a least-squares fit to 11,681 calls: the six parity fixtures
-without samples, the three bundled demo songs without samples and the tour of
-the factory instruments, measured in VICE 3.10 on 2026-12-10 with packed
-patterns.
+The weights are a least-squares fit to 12,565 calls: the seven parity
+fixtures without samples, the three bundled demo songs without samples and
+the tour of the factory instruments, measured in VICE 3.10 on 2026-12-10 with
+pulse and filter tables.
 
-- Single calls: 40 cycles root mean square error; the worst misses are 336
-  cycles too low and 133 too high, on calls far from a song's most expensive.
+- Single calls: 32 cycles root mean square error; the worst misses are 357
+  cycles too low and 183 too high, on calls far from a song's most expensive.
 - The most expensive call of a song, which is what the check reports: between
-  100 cycles too low and 57 too high over the ten songs.
-- The same for each song from a fit that never saw it: between 107 too low and
-  99 too high.
-- The three songs with samples, which the fit does not see: 70 too low
-  (`sid-parity-groove`), 14 too low (`sid-parity-sample-voice`) and 38 too
+  59 cycles too low and 98 too high over the eleven songs.
+- The same for each song from a fit that never saw it: between 120 too low and
+  100 too high.
+- The three songs with samples, which the fit does not see: 2 too low
+  (`sid-parity-groove`), 75 too high (`sid-parity-sample-voice`) and 36 too
   high (Digi Break).
+
+The weight of `sampleCell` is not fitted any more. In the songs of the fit
+only eight calls of Ring Station show the term, far too few to tell it from
+what else those rows do, and a free fit moves it by 150 cycles from one
+player version to the next. It stays at the 82 cycles the sample voice's
+counted additions were set against (`--pin sampleCell=82`).
 
 `SIDCallCostEstimator.tolerance` is therefore 150 cycles. The check blocks a
 song only when the estimate less the tolerance exceeds the limit, and tells
@@ -100,7 +109,7 @@ After any change to `SIDPlayer.asm` that moves cycle counts:
 
 ```bash
 make sid-parity-fixtures
-python3 Studies/SIDCallCost/fit_call_cost.py --leave-one-out \
+python3 Studies/SIDCallCost/fit_call_cost.py --leave-one-out --pin sampleCell=82 \
     /tmp/paulinche-sid-parity-projects/sid-parity-groove.paulinche=/tmp/paulinche-sid-parity-tests/sid-parity-groove \
     …
 ```

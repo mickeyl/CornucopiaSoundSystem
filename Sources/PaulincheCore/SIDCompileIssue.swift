@@ -10,7 +10,7 @@ public struct SIDCompileIssue: Equatable, Sendable {
     public enum InstrumentField: String, Equatable, Sendable {
         case adsr
         case pulseWidth
-        case pulseWidthProgram
+        case pulseTable
         case vibrato
         case filterProgram
         case sequence
@@ -44,6 +44,12 @@ public struct SIDCompileIssue: Equatable, Sendable {
         case tempoEffect(argument: UInt8)
         case jumpBeyondArrangement(order: Int)
         case noiseCombinedWithWaveform(instrumentIndex: Int, step: Int)
+        /// Ring modulation replaces the triangle's fold; no other waveform
+        /// hears it.
+        case ringWithoutTriangle(instrumentIndex: Int, step: Int)
+        /// The player addresses a table segment with one byte, across all
+        /// instruments of the song.
+        case tooManyTableSegments(table: ModulationTable, count: Int)
         /// The sample voice clocks its values out no faster than two
         /// semitones above a sample's root note and has no period for a note
         /// more than three octaves below it.
@@ -51,6 +57,11 @@ public struct SIDCompileIssue: Equatable, Sendable {
         /// The packed sample leaves this part of the instrument out.
         case sampleFeatureIgnored(instrumentIndex: Int, feature: SampleFeature)
         case sampleVoiceQuietOnChipModel(SIDChipModel)
+    }
+
+    public enum ModulationTable: Equatable, Sendable {
+        case pulse
+        case filter
     }
 
     public enum SampleFeature: Equatable, Sendable {
@@ -74,7 +85,7 @@ public struct SIDCompileIssue: Equatable, Sendable {
 
     public var severity: Severity {
         switch kind {
-            case .noiseCombinedWithWaveform, .sampleFeatureIgnored, .sampleVoiceQuietOnChipModel: .warning
+            case .noiseCombinedWithWaveform, .ringWithoutTriangle, .sampleFeatureIgnored, .sampleVoiceQuietOnChipModel: .warning
             default: .error
         }
     }

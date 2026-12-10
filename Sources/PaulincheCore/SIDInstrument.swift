@@ -52,8 +52,9 @@ public struct SIDInstrument: Codable, Equatable, Identifiable, Sendable {
     public var adsr: SIDADSR
     /// Waveform of every sequence step that names none.
     public var baseWaveform: SIDWaveformMask
+    /// The width a note starts with; `pulseTable` moves it from there.
     public var pulseWidth: Int
-    public var pulseWidthProgram: SIDPulseWidthProgram?
+    public var pulseTable: SIDPulseTable?
     public var vibrato: SIDVibrato?
     /// Routes the voice through the chip's filter (`$D417`).
     public var filterRouted: Bool
@@ -68,7 +69,7 @@ public struct SIDInstrument: Codable, Equatable, Identifiable, Sendable {
         adsr: SIDADSR = SIDADSR(),
         baseWaveform: SIDWaveformMask = .pulse,
         pulseWidth: Int = 2048,
-        pulseWidthProgram: SIDPulseWidthProgram? = nil,
+        pulseTable: SIDPulseTable? = nil,
         vibrato: SIDVibrato? = nil,
         filterRouted: Bool = false,
         filterProgram: SIDFilterProgram? = nil,
@@ -80,10 +81,64 @@ public struct SIDInstrument: Codable, Equatable, Identifiable, Sendable {
         self.adsr = adsr
         self.baseWaveform = baseWaveform
         self.pulseWidth = pulseWidth.clamped(to: Self.pulseWidthRange)
-        self.pulseWidthProgram = pulseWidthProgram
+        self.pulseTable = pulseTable
         self.vibrato = vibrato
         self.filterRouted = filterRouted
         self.filterProgram = filterProgram
         self.sequence = sequence
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case color
+        case adsr
+        case baseWaveform
+        case pulseWidth
+        case pulseTable
+        case vibrato
+        case filterRouted
+        case filterProgram
+        case sequence
+    }
+
+    /// Projects written before the table existed hold a triangle sweep.
+    private enum LegacyKeys: String, CodingKey {
+        case pulseWidthProgram
+    }
+
+    private struct LegacyPulseSweep: Decodable {
+        var minimum: Int
+        var maximum: Int
+        var speed: Int
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        color = try container.decodeIfPresent(InstrumentColor.self, forKey: .color)
+        adsr = try container.decode(SIDADSR.self, forKey: .adsr)
+        baseWaveform = try container.decode(SIDWaveformMask.self, forKey: .baseWaveform)
+        pulseWidth = try container.decode(Int.self, forKey: .pulseWidth)
+        vibrato = try container.decodeIfPresent(SIDVibrato.self, forKey: .vibrato)
+        filterRouted = try container.decode(Bool.self, forKey: .filterRouted)
+        filterProgram = try container.decodeIfPresent(SIDFilterProgram.self, forKey: .filterProgram)
+        sequence = try container.decode(SIDStepSequence.self, forKey: .sequence)
+        if let table = try container.decodeIfPresent(SIDPulseTable.self, forKey: .pulseTable) {
+            pulseTable = table
+        } else {
+            let sweep = try decoder.container(keyedBy: LegacyKeys.self)
+                .decodeIfPresent(LegacyPulseSweep.self, forKey: .pulseWidthProgram)
+            let width = pulseWidth.clamped(to: Self.pulseWidthRange)
+            pulseTable = sweep.map {
+                .triangle(
+                    from: width,
+                    minimum: min($0.minimum, width).clamped(to: Self.pulseWidthRange),
+                    maximum: max($0.maximum, width).clamped(to: Self.pulseWidthRange),
+                    speed: $0.speed.clamped(to: 1...255)
+                )
+            }
+        }
     }
 }

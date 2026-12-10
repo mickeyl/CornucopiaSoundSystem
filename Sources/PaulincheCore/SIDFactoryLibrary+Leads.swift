@@ -6,7 +6,7 @@ extension SIDFactoryLibrary {
                 adsr: SIDADSR(attack: 0, decay: 9, sustain: 11, release: 9),
                 baseWaveform: .pulse,
                 pulseWidth: 1200,
-                pulseWidthProgram: SIDPulseWidthProgram(minimum: 600, maximum: 2400, speed: 40),
+                pulseTable: .triangle(from: 1200, minimum: 600, maximum: 2400, speed: 40),
                 vibrato: SIDVibrato(delayCalls: 16, halfPeriodCalls: 6, step: 14)
             ),
             SIDInstrument(
@@ -43,10 +43,7 @@ extension SIDFactoryLibrary {
                 baseWaveform: .sawtooth,
                 vibrato: SIDVibrato(delayCalls: 14, halfPeriodCalls: 6, step: 12),
                 filterRouted: true,
-                filterProgram: SIDFilterProgram(
-                    start: SIDFilterSetting(cutoff: 900, resonance: 12, mode: .bandPass),
-                    sweep: SIDFilterProgram.Sweep(target: 1500, speed: 24)
-                )
+                filterProgram: .sweep(from: SIDFilterSetting(cutoff: 900, resonance: 12, mode: .bandPass), to: 1500, speed: 24)
             ),
             // A square that stays a square: only odd harmonics. Triangle and
             // pulse combined would be the other hollow sound, but a 6581
@@ -57,6 +54,16 @@ extension SIDFactoryLibrary {
                 baseWaveform: .pulse,
                 pulseWidth: 2048,
                 vibrato: SIDVibrato(delayCalls: 16, halfPeriodCalls: 8, step: 8)
+            ),
+            // The width keeps moving through the notes, as a free-running
+            // LFO would: a run of fast notes does not restart the sweep.
+            SIDInstrument(
+                name: "Free PWM Lead",
+                adsr: SIDADSR(attack: 0, decay: 8, sustain: 12, release: 8),
+                baseWaveform: .pulse,
+                pulseWidth: 2048,
+                pulseTable: SIDPulseTable.triangle(from: 2048, minimum: 500, maximum: 3600, speed: 28).continuingAcrossNotes(),
+                vibrato: SIDVibrato(delayCalls: 20, halfPeriodCalls: 6, step: 12)
             ),
         ]
     }

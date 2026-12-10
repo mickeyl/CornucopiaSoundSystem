@@ -19,7 +19,7 @@ public enum SIDProjectTemplate {
             adsr: SIDADSR(attack: 0, decay: 9, sustain: 10, release: 9),
             baseWaveform: .pulse,
             pulseWidth: 2048,
-            pulseWidthProgram: SIDPulseWidthProgram(minimum: 1024, maximum: 3072, speed: 32),
+            pulseTable: .triangle(from: 2048, minimum: 1024, maximum: 3072, speed: 32),
             vibrato: SIDVibrato(delayCalls: 14, halfPeriodCalls: 6, step: 12)
         )
     }
@@ -30,10 +30,7 @@ public enum SIDProjectTemplate {
             adsr: SIDADSR(attack: 0, decay: 8, sustain: 9, release: 5),
             baseWaveform: .sawtooth,
             filterRouted: true,
-            filterProgram: SIDFilterProgram(
-                start: SIDFilterSetting(cutoff: 1100, resonance: 9, mode: .lowPass),
-                sweep: SIDFilterProgram.Sweep(target: 260, speed: 48)
-            )
+            filterProgram: .sweep(from: SIDFilterSetting(cutoff: 1100, resonance: 9, mode: .lowPass), to: 260, speed: 48)
         )
     }
 

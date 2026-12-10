@@ -5,8 +5,9 @@ extension SIDFactoryLibrary {
     public static func tourSong() -> PaulincheSong {
         let entries = entries
         let carrier = entries.firstIndex { $0.instrument.name == "Sub Triangle" } ?? 0
+        let modulated = entries.firstIndex { $0.instrument.name == "Ring Bell" } ?? 0
         let patterns = entries.enumerated().map { index, entry in
-            tourPattern(id: index, entry: entry, instrument: index, carrier: carrier)
+            tourPattern(id: index, entry: entry, instrument: index, carrier: carrier, modulated: modulated)
         }
         return PaulincheSong(
             title: "SID Factory Tour",
@@ -21,7 +22,7 @@ extension SIDFactoryLibrary {
     private static let tourRows = 16
     private static let tourVoice = 1
 
-    private static func tourPattern(id: Int, entry: Entry, instrument: Int, carrier: Int) -> Pattern {
+    private static func tourPattern(id: Int, entry: Entry, instrument: Int, carrier: Int, modulated: Int) -> Pattern {
         var pattern = Pattern(
             id: id, name: entry.instrument.name, rowCount: tourRows, channelCount: SIDVoiceLayout.channelCount
         )
@@ -31,6 +32,17 @@ extension SIDFactoryLibrary {
                 instrument: instrument,
                 effect: release ? EffectCommand(code: EffectCommand.nativeNoteOffCode) : nil
             )
+        }
+        // A modulator is heard only through the instrument it works on, so
+        // it takes the voice before and a ring instrument plays the notes.
+        guard entry.instrument.sequence.opensGate else {
+            put(0, 43, voice: tourVoice - 1, instrument: instrument)
+            put(8, 50, voice: tourVoice - 1, instrument: instrument)
+            for (row, midiNote) in [(0, 60), (4, 64), (8, 67), (12, 72)] {
+                put(row, midiNote, instrument: modulated)
+            }
+            put(tourRows - 1, nil, release: true)
+            return pattern
         }
         let notes: [(row: Int, midiNote: Int)] = switch entry.category {
             case .leads, .keys: [(0, 60), (4, 64), (8, 67), (12, 72)]

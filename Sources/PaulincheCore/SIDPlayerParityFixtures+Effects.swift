@@ -22,10 +22,7 @@ extension SIDPlayerParityFixtures {
             name: "Filtered Bass",
             baseWaveform: .sawtooth,
             filterRouted: true,
-            filterProgram: SIDFilterProgram(
-                start: SIDFilterSetting(cutoff: 900, resonance: 8, mode: [.lowPass]),
-                sweep: SIDFilterProgram.Sweep(target: 300, speed: 40)
-            )
+            filterProgram: .sweep(from: SIDFilterSetting(cutoff: 900, resonance: 8, mode: [.lowPass]), to: 300, speed: 40)
         )
         var pattern = Pattern(id: 0, name: "Row Effects", rowCount: 12, channelCount: SIDVoiceLayout.channelCount)
         pattern.rows[0].cells[0] = PatternCell(note: Note(.c, octave: 4), instrument: 0)

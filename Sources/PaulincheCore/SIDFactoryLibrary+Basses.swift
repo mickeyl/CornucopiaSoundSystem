@@ -7,37 +7,28 @@ extension SIDFactoryLibrary {
                 baseWaveform: .pulse,
                 pulseWidth: 1500,
                 filterRouted: true,
-                filterProgram: SIDFilterProgram(
-                    start: SIDFilterSetting(cutoff: 1100, resonance: 9, mode: .lowPass),
-                    sweep: SIDFilterProgram.Sweep(target: 320, speed: 60)
-                )
+                filterProgram: .sweep(from: SIDFilterSetting(cutoff: 1100, resonance: 9, mode: .lowPass), to: 320, speed: 60)
             ),
             SIDInstrument(
                 name: "Resonant Saw Bass",
                 adsr: SIDADSR(attack: 0, decay: 8, sustain: 9, release: 5),
                 baseWaveform: .sawtooth,
                 filterRouted: true,
-                filterProgram: SIDFilterProgram(
-                    start: SIDFilterSetting(cutoff: 1400, resonance: 14, mode: .lowPass),
-                    sweep: SIDFilterProgram.Sweep(target: 300, speed: 80)
-                )
+                filterProgram: .sweep(from: SIDFilterSetting(cutoff: 1400, resonance: 14, mode: .lowPass), to: 300, speed: 80)
             ),
             SIDInstrument(
                 name: "Opening Bass",
                 adsr: SIDADSR(attack: 0, decay: 9, sustain: 11, release: 5),
                 baseWaveform: .sawtooth,
                 filterRouted: true,
-                filterProgram: SIDFilterProgram(
-                    start: SIDFilterSetting(cutoff: 300, resonance: 10, mode: .lowPass),
-                    sweep: SIDFilterProgram.Sweep(target: 1400, speed: 40)
-                )
+                filterProgram: .sweep(from: SIDFilterSetting(cutoff: 300, resonance: 10, mode: .lowPass), to: 1400, speed: 40)
             ),
             SIDInstrument(
                 name: "Pulse Bass",
                 adsr: SIDADSR(attack: 0, decay: 8, sustain: 8, release: 5),
                 baseWaveform: .pulse,
                 pulseWidth: 1024,
-                pulseWidthProgram: SIDPulseWidthProgram(minimum: 800, maximum: 1800, speed: 24)
+                pulseTable: .triangle(from: 1024, minimum: 800, maximum: 1800, speed: 24)
             ),
             SIDInstrument(
                 name: "Sub Triangle",
@@ -58,6 +49,20 @@ extension SIDFactoryLibrary {
                 baseWaveform: .pulse,
                 pulseWidth: 900,
                 sequence: SIDStepSequence(steps: [.fixed(90, .noise), .offset(0)])
+            ),
+            SIDInstrument(
+                name: "Wobble Bass",
+                adsr: SIDADSR(attack: 0, decay: 9, sustain: 12, release: 5),
+                baseWaveform: .sawtooth,
+                filterRouted: true,
+                filterProgram: SIDFilterProgram(
+                    start: SIDFilterSetting(cutoff: 260, resonance: 12, mode: .lowPass),
+                    table: SIDFilterTable(
+                        segments: [.move(delta: 70, calls: 12), .move(delta: -70, calls: 12)],
+                        loopStart: 0,
+                        continuesAcrossNotes: true
+                    )
+                )
             ),
         ]
     }

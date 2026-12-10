@@ -65,6 +65,15 @@ enum SIDCompileIssueDescription {
                 String(localized: "The jump leads to position \(order), which does not exist.", table: "SID", bundle: .module)
             case let .noiseCombinedWithWaveform(index, step):
                 String(localized: "Instrument \(index + 1), sequence entry \(step + 1): noise together with another waveform can silence the voice.", table: "SID", bundle: .module)
+            case let .ringWithoutTriangle(index, step):
+                String(localized: "Instrument \(index + 1), sequence entry \(step + 1): ring modulation only acts on the triangle waveform.", table: "SID", bundle: .module)
+            case let .tooManyTableSegments(table, count):
+                switch table {
+                    case .pulse:
+                        String(localized: "The pulse tables of all instruments have \(count) segments together; the player takes 255.", table: "SID", bundle: .module)
+                    case .filter:
+                        String(localized: "The filter tables of all instruments have \(count) segments together; the player takes 255.", table: "SID", bundle: .module)
+                }
             case .sampleNoteOutOfRange:
                 String(localized: "The note is outside the sample voice’s range: from three octaves below a sample’s root note to two semitones above it.", table: "SID", bundle: .module)
             case let .sampleFeatureIgnored(index, feature):
@@ -85,7 +94,7 @@ enum SIDCompileIssueDescription {
         switch field {
             case .adsr: String(localized: "the envelope", table: "SID", bundle: .module)
             case .pulseWidth: String(localized: "the pulse width", table: "SID", bundle: .module)
-            case .pulseWidthProgram: String(localized: "the pulse-width sweep", table: "SID", bundle: .module)
+            case .pulseTable: String(localized: "the pulse table", table: "SID", bundle: .module)
             case .vibrato: String(localized: "the vibrato", table: "SID", bundle: .module)
             case .filterProgram: String(localized: "the filter program", table: "SID", bundle: .module)
             case .sequence: String(localized: "the step sequence", table: "SID", bundle: .module)
