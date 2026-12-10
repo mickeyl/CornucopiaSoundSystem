@@ -414,6 +414,9 @@ struct PaulincheApp: App {
                 Button(model.song.soundTarget == .commodoreSID ? SIDStrings.text("Check C64 Target…") : "Check OCS Target...") {
                     model.runTargetLabCheck()
                 }
+                if model.song.soundTarget == .commodoreSID {
+                    C64TargetCommands(model: model)
+                }
                 Divider()
                 AudioOutputMenu(model: model)
             }

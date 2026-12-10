@@ -103,7 +103,8 @@ final class SIDTestProjectExporterTests: XCTestCase {
         let files = try FileManager.default.contentsOfDirectory(atPath: outputURL.path).sorted()
         XCTAssertEqual(files, [
             "Makefile", "README.md", "parity.py", "player.asm", "reference-trace.txt",
-            "run-emulator.sh", "song-config.asm", "song-data.asm", "standalone.asm", "test-project.json",
+            "run-emulator.sh", "showcase-text.asm", "showcase.asm", "song-config.asm", "song-data.asm",
+            "standalone.asm", "test-project.json",
         ])
         XCTAssertEqual(manifest.playerABI, 0)
         XCTAssertEqual(manifest.loadAddress, 0x1000)
@@ -115,7 +116,90 @@ final class SIDTestProjectExporterTests: XCTestCase {
         let makefile = try String(contentsOf: outputURL.appendingPathComponent("Makefile"), encoding: .utf8)
         XCTAssertTrue(makefile.contains("TRACE_CALLS = \(manifest.traceCalls)"))
         XCTAssertTrue(makefile.contains("-D PLAYER_BASE=4096 -D PLAYER_ZP=251"))
+        XCTAssertTrue(makefile.contains("$(BUILD)/song.prg: MODE = -D TRACE=0 -D SHOWCASE=1"))
+        XCTAssertTrue(makefile.contains("$(BUILD)/trace.prg: MODE = -D TRACE=1 -D TRACE_CALLS=$(TRACE_CALLS) -D SHOWCASE=0"))
         XCTAssertTrue(FileManager.default.isExecutableFile(atPath: outputURL.appendingPathComponent("run-emulator.sh").path))
+    }
+
+    func testEmulatorScriptStartsTheSongsChip() throws {
+        for (chipModel, engineModel) in [(SIDChipModel.mos6581, 256), (.csg8580, 257)] {
+            let outputURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent("paulinche-sid-test-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: outputURL) }
+            var song = try fixture("sid-parity-transport")
+            song.sidSettings.chipModel = chipModel
+
+            let manifest = try SIDTestProjectExporter.export(song: song, to: outputURL)
+
+            let script = try String(contentsOf: outputURL.appendingPathComponent("run-emulator.sh"), encoding: .utf8)
+            XCTAssertEqual(manifest.chipModel, chipModel.rawValue)
+            XCTAssertTrue(script.contains("ENGINE_MODEL=${SID_ENGINE_MODEL:-\(engineModel)}"), script)
+            XCTAssertTrue(script.contains("-sidenginemodel \"$ENGINE_MODEL\" -autostartprgmode 1 -autostart \"$PROGRAM\""))
+        }
+    }
+
+    func testShowcaseTextKeepsToTheCharactersOfTheDisplay() {
+        XCTAssertEqual(SIDShowcaseTextWriter.displayText("Glass Tide"), "GLASS TIDE")
+        XCTAssertEqual(SIDShowcaseTextWriter.displayText("Größenwahn \u{2013} Café \"Übermut\""), "GROESSENWAHN - CAFE UEBERMUT")
+        XCTAssertEqual(SIDShowcaseTextWriter.displayText("  a\tb  \u{1F3B5}  "), "A B")
+        XCTAssertEqual(
+            SIDShowcaseTextWriter.displayText(String(repeating: "x", count: 60)).count,
+            SIDShowcaseTextWriter.maximumLength
+        )
+    }
+
+    func testShowcaseTextNamesTitleChipAndTrackerInstrumentNumbers() throws {
+        var song = try fixture("sid-parity-groove")
+        song.title = ""
+        song.sidSettings.chipModel = .csg8580
+        let program = try XCTUnwrap(SIDProgramCompiler.compile(song: song).program)
+
+        let text = SIDShowcaseTextWriter.write(song: song, program: program)
+
+        XCTAssertTrue(text.contains("SHOWCASE_TITLE  = \"UNTITLED\""), text)
+        XCTAssertTrue(text.contains("SHOWCASE_INFO   = \"SID 8580 - GROOVE "), text)
+        let numbers = try bytes(of: "showcase_instrument_number", in: text)
+        XCTAssertEqual(numbers.first, "$00")
+        XCTAssertEqual(
+            numbers.dropFirst().map { $0 },
+            program.instruments.map { String(format: "$%02x", $0.sourceInstrumentIndex + 1) }
+        )
+    }
+
+    /// The display is assembler source nothing else in the test suite reads;
+    /// without this, a mistake in it shows only in `make sid-parity-fixtures`.
+    func testEveryBuildOfTheProjectAssembles() throws {
+        let assembler = ["/opt/homebrew/bin/64tass", "/usr/local/bin/64tass", "/usr/bin/64tass"]
+            .first { FileManager.default.isExecutableFile(atPath: $0) }
+        guard let assembler else { throw XCTSkip("64tass is not installed") }
+        let outputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("paulinche-sid-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: outputURL) }
+        try SIDTestProjectExporter.export(song: try fixture("sid-parity-modulation"), to: outputURL)
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/make")
+        process.arguments = [
+            "ASSEMBLER=\(assembler)",
+            "build/song.prg", "build/song-plain.prg", "build/trace.prg", "build/trace-showcase.prg",
+        ]
+        process.currentDirectoryURL = outputURL
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = output
+        try process.run()
+        let log = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+
+        XCTAssertEqual(process.terminationStatus, 0, log)
+        let build = outputURL.appendingPathComponent("build")
+        let showcase = try Data(contentsOf: build.appendingPathComponent("song.prg"))
+        let plain = try Data(contentsOf: build.appendingPathComponent("song-plain.prg"))
+        // Both hold the same player and song at the same address; the
+        // display only fills the room in front of it.
+        XCTAssertEqual(showcase.count, plain.count)
+        let playerOffset = 2 + SIDTestProjectExporter.loadAddress - 0x0801
+        XCTAssertEqual(showcase.dropFirst(playerOffset), plain.dropFirst(playerOffset))
     }
 
     func testExportReportsSampleVoiceWarnings() throws {

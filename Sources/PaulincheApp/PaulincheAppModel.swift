@@ -742,6 +742,7 @@ final class PaulincheAppModel {
     @ObservationIgnored private var continuousWavetableParameterInstrumentID: UUID?
     @ObservationIgnored private var continuousWavetableParameterEditTask: Task<Void, Never>?
     @ObservationIgnored private var continuousSIDSettingsEditTask: Task<Void, Never>?
+    @ObservationIgnored let exportedProjectRunner = ExportedProjectRunner()
     private var patternWaveformLaneRefreshTick = 0
     /// FIXED VEL: incoming keybed notes are forced to full velocity before any
     /// recording/audition path sees them. Input policy, deliberately client-side.

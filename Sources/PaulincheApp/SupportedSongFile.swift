@@ -38,6 +38,10 @@ extension UTType {
     static var paulincheOCSTestProject: UTType {
         UTType(exportedAs: "media.vanille.paulinche.ocs-test")
     }
+
+    static var paulincheC64TestProject: UTType {
+        UTType(exportedAs: "media.vanille.paulinche.sid-test")
+    }
 }
 
 enum SupportedSongFile: Equatable {

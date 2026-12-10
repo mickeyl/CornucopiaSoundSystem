@@ -28,8 +28,11 @@
 ; times nothing: the measurement overhead the host subtracts, so a call's
 ; cost runs from the caller's JSR to the return of its RTS.
 ;
-; PLAYER_BASE, PLAYER_ZP, TRACE and TRACE_CALLS come from the assembler's
-; command line; see the Makefile.
+; SHOWCASE = 1 adds the display of showcase.asm around the same frame loop.
+; The player call stays where it is, so both builds play the same writes.
+;
+; PLAYER_BASE, PLAYER_ZP, TRACE, TRACE_CALLS and SHOWCASE come from the
+; assembler's command line; see the Makefile.
 
 RASTER          = $d012
 CIA1_TA         = $dc04
@@ -38,6 +41,8 @@ DEBUGCART       = $d7ff
 ; First line below the display. The next badline is about 6800 cycles away,
 ; so no player call is stretched by one and the hard restart gap is exact.
 CALL_RASTER     = $fb
+; Border colour while a player call runs: its height is the call's cost.
+CALL_BAND       = 11
 
                 .include "song-config.asm"
 
@@ -69,6 +74,9 @@ start           sei
                 sta $dd0d
                 lda $dc0d
                 lda $dd0d
+        .if SHOWCASE
+                jsr showcase_init
+        .endif
                 lda #0
                 jsr player_init
         .if TRACE
@@ -82,6 +90,10 @@ start           sei
         .endif
 
 frame           jsr wait_frame
+        .if SHOWCASE
+                lda #CALL_BAND
+                sta BORDER
+        .endif
         .if TRACE
                 lda calls_left
                 ora calls_left + 1
@@ -95,6 +107,9 @@ frame           jsr wait_frame
 +               dec calls_left
         .else
                 jsr player_play
+        .endif
+        .if SHOWCASE
+                jsr showcase_frame
         .endif
                 jmp frame
 
@@ -113,6 +128,10 @@ wait_frame      lda RASTER
                 cmp #CALL_RASTER
                 bne -
                 rts
+
+        .if SHOWCASE
+                .include "showcase.asm"
+        .endif
 
                 .cerror * > PLAYER_BASE, "the program wrapper runs into the player"
 

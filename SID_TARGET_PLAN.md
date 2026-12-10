@@ -1,7 +1,7 @@
 # SID Target Implementation Plan
 
 **Date:** 2026-12-09, revised 2026-12-10  
-**Status:** Implementation contract. Phases 0 to 7 are done; the license is decided (GPL from version 2.0 on). Next is Phase 8. See the dated "Phase N outcomes" sections.  
+**Status:** Implementation contract. Phases 0 to 7 are done; the license is decided (GPL from version 2.0 on). Phase 8 is in progress: the export plays in VICE from the app; effects, content and the sample voice are open. See the dated "Phase N outcomes" sections.  
 **Audience:** A fresh implementation context. Read this file together with `AGENTS.md` before editing.
 
 ## Mission
@@ -792,6 +792,22 @@ Exit criteria:
 - Compare ordered write traces against the Swift kernel.
 - No parity fixture regresses.
 - Target Lab catches unsupported content before export.
+
+#### Phase 8 outcomes (2026-12-10, in progress)
+
+**Owner decisions.** The soft cycle target is 2,200 per call (was 1,500). Phase 4 measured 1,991 for three voices triggering with hard restart, 300 of which are the restart gap; 1,500 was only ever met by calls without a trigger, so it flagged every busy row of every song and told nobody anything. The hard limit of 3,000 is unchanged. The project is GPL-3.0-or-later, the exported 68000 player is MIT like the 6510 player, and there will be no App Store build; see "Licensing outcome".
+
+**Display (showcase).** `SIDShowcase.asm` (MIT, exported as `showcase.asm`) is a text-mode display around the unchanged frame loop of `standalone.asm`: song title, chip and speed, order and row, and per chip voice the note, the tracker's instrument number, the waveform bits of its control register and a bar that follows the gate. The border is grey while `play` runs, so the band in the lower border is the call's cost; a line counts its raster lines, now and at its peak. The sample voice is listed as not played. The display only reads the player's state labels and writes no SID register. `SHOWCASE=1` on the assembler command line switches it on; it lives between the BASIC stub and the player at `$1000`, so the player and the song sit at the same addresses in every build. `showcase-text.asm` is generated per song by `SIDShowcaseTextWriter`: title and info line reduced to the characters of the display, and the table from the player's instrument numbers back to the tracker's.
+
+**Builds of an exported project.** `make` builds `build/song.prg` with the display, `make plain` the same song behind a blank screen, `make parity` and `make parity-showcase` the two trace builds. `make run` goes through `run-emulator.sh`, which finds `x64sc` (`VICE_BIN`, the `PATH`, Homebrew's and VICE's own folders) and starts it with `-pal`, reSID for the song's chip (`-sidenginemodel 256` or `257`, override with `SID_ENGINE_MODEL`) and the program injected into memory.
+
+**Cadence check.** `parity.py` now also requires that consecutive player calls start one frame (19,656 cycles) apart, within 18 cycles; the raster poll of the frame loop accounts for 8. A wrapper that takes longer than a frame would otherwise play the right writes too slowly and still pass. `make sid-parity-fixtures` runs the five fixtures and the modulation fixture once more with the display on: same 160 calls, same 4,036 writes, same worst cost.
+
+**App and CLI.** For a SID song the Target menu and the toolbar offer "Play in C64 Emulator" (Option-Command-R): `PaulincheAppModel.playSongInC64Emulator()` exports into `~/Library/Caches/Paulinche/C64 Preview/` and runs `make run` there. "Export C64 Test Project…" and "Export and Play in C64 Emulator…" do the same through a save panel. `ExportedProjectRunner` runs make with Homebrew's tool folders on the `PATH`, writes its output to `run.log` in the project, reports a failure with the last line a tool wrote, and ends the emulator of the previous run before it starts the next. `make sid-project-run PROJECT=…` and `paulinche export-sid-test … --run-emulator` do it from the shell.
+
+**Emulator choice.** VICE's `x64sc`: cycle-exact, reSID for both chips, every option on the command line, and already the machine of the parity harness, so what plays is what was proven. Homebrew installs it (`make sid-tools-install`).
+
+Open in Phase 8: the contract v1 effects, the factory instruments and demo songs, the unsupported-effect matrix, a Target Lab report for SID songs, pattern packing, and the sample voice.
 
 ### Phase 9 — optional PSID/.sid writer
 

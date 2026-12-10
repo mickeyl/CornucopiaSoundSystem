@@ -392,9 +392,9 @@ warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See
 [LICENSE](LICENSE) for the full text. Versions up to 1.1.0 were released under
 the MIT License.
 
-- The 6510 SID player and its program wrapper
-  (`Sources/PaulincheIO/Resources/SIDPlayer.asm` and `SIDStandalone.asm`)
-  become part of every exported C64 program. They are licensed under the MIT
+- The 6510 SID player, its program wrapper and its display
+  (`Sources/PaulincheIO/Resources/SIDPlayer.asm`, `SIDStandalone.asm` and
+  `SIDShowcase.asm`) become part of every exported C64 program. They are licensed under the MIT
   License printed in their headers, not under the GPL, so music exported with
   them stays its author's to license.
 - The 68000 player that the OCS exporter writes into exported Amiga programs

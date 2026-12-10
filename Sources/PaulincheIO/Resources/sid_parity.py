@@ -6,6 +6,9 @@ VICE's `dump` sound device logs one write per line: `<cycles since previous
 write> <register> <value>`. The trace build ends every player call with a
 marker on the unused registers $1e/$1f that carries the raw CIA timer value
 of the call; the first marker times nothing and is the measurement overhead.
+
+The calls also have to start one frame apart: a program around the player
+that takes too long, like a display, would otherwise slow the song unseen.
 """
 
 from __future__ import annotations
@@ -19,6 +22,8 @@ from pathlib import Path
 
 MARKER_LOW, MARKER_HIGH = 0x1E, 0x1F
 BOOT_CYCLES = 30_000_000
+# The frame loop polls the raster register; one poll takes 9 cycles.
+CADENCE_TOLERANCE = 18
 
 
 @dataclass
@@ -32,6 +37,7 @@ class Write:
 class Call:
     writes: list[Write]
     raw_timer: int
+    end_cycle: int
 
 
 @dataclass
@@ -102,7 +108,7 @@ def read_dump(path: Path) -> list[Call]:
             continue
         if len(pending) < 2 or pending[-2].register != MARKER_LOW:
             fail(f"malformed trace marker at cycle {write.cycle}")
-        calls.append(Call(pending[:-2], (write.value << 8) | pending[-2].value))
+        calls.append(Call(pending[:-2], (write.value << 8) | pending[-2].value, pending[-2].cycle))
         pending = []
     if pending:
         fail("the dump ends inside a player call")
@@ -141,6 +147,19 @@ def compare(expected: list[ExpectedCall], traced: list[Call]) -> tuple[int, int]
     return writes, gaps
 
 
+def check_cadence(expected: list[ExpectedCall], calls: list[Call], costs: list[int], frame_cycles: int) -> int:
+    starts = [call.end_cycle - cost for call, cost in zip(calls, costs)]
+    worst = 0
+    for index in range(1, len(starts)):
+        distance = starts[index] - starts[index - 1]
+        deviation = abs(distance - frame_cycles)
+        if deviation > CADENCE_TOLERANCE:
+            fail(f"call {expected[index].position} starts {distance} cycles after the one before; "
+                 f"a frame has {frame_cycles}")
+        worst = max(worst, deviation)
+    return worst
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--program", type=Path, required=True)
@@ -162,7 +181,8 @@ def main() -> None:
     costs = [0xFFFF - call.raw_timer - overhead for call in traced[1:]]
     worst = max(range(len(costs)), key=costs.__getitem__)
     mean = sum(costs) / len(costs)
-    summary = (f"calls={len(costs)} writes={writes} gaps={gaps} "
+    jitter = check_cadence(expected, traced[1:], costs, arguments.frame_cycles)
+    summary = (f"calls={len(costs)} writes={writes} gaps={gaps} frame_jitter={jitter} "
                f"worst_cost={costs[worst]} at call {expected[worst].position!r} mean_cost={mean:.0f} "
                f"soft={arguments.soft_budget} hard={arguments.hard_budget}")
     if costs[worst] > arguments.hard_budget:

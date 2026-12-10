@@ -24,8 +24,9 @@ over the target are counted in the result line.
 ## How a run works
 
 ```bash
-make sid-parity-fixtures                       # all fixtures
-make sid-parity PROJECT=/path/song.paulinche   # one project
+make sid-parity-fixtures                            # all fixtures
+make sid-parity PROJECT=/path/song.paulinche        # one project
+make sid-project-run PROJECT=/path/song.paulinche   # listen to it in VICE
 ```
 
 Both need `64tass` and `x64sc`; `make sid-tools-check` verifies them.
@@ -39,6 +40,15 @@ Both need `64tass` and `x64sc`; `make sid-tools-check` verifies them.
 3. `x64sc` runs it headless in warp mode with `-sounddev dump`, which logs
    every SID write with its distance in cycles to the previous one.
 4. `parity.py` splits the log into calls and compares them with the reference.
+5. It also checks the cadence: consecutive calls have to start one frame
+   (19,656 cycles) apart, within 18 cycles. The frame loop polls the raster
+   register, which accounts for up to 9. A program around the player that
+   takes longer than a frame would otherwise play the right writes too slowly.
+
+`make parity-showcase` is the same run with the display of `showcase.asm`
+around the frame loop. The display only reads the player's state, so the
+result has to be identical; `make sid-parity-fixtures` runs it for the
+modulation fixture.
 
 ### Trace build conventions
 

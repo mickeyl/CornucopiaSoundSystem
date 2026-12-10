@@ -161,6 +161,12 @@ struct ContentView: View {
             ) {
                 model.runTargetLabCheck()
             }
+
+            if model.song.soundTarget == .commodoreSID {
+                WindowToolbarButton(title: SIDStrings.text("Play in C64 Emulator"), systemImage: "play.tv") {
+                    model.playSongInC64Emulator()
+                }
+            }
         }
 
         ToolbarItemGroup(placement: .primaryAction) {

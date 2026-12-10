@@ -129,3 +129,12 @@
 "Check C64 Target" = "C64-Ziel prüfen";
 "Check C64 Target…" = "C64-Ziel prüfen …";
 "New SID Instrument" = "Neues SID-Instrument";
+"Play in C64 Emulator" = "Im C64-Emulator abspielen";
+"Export C64 Test Project" = "C64-Testprojekt exportieren";
+"Export C64 Test Project…" = "C64-Testprojekt exportieren …";
+"Export and Play in C64 Emulator…" = "Exportieren und im C64-Emulator abspielen …";
+"Exported %@" = "%@ exportiert";
+"Building %@ and starting it in VICE" = "%@ wird gebaut und in VICE gestartet";
+"C64 export failed: %@" = "C64-Export fehlgeschlagen: %@";
+"C64 build or VICE start failed (exit %lld): %@" = "C64-Build oder VICE-Start fehlgeschlagen (Exit %lld): %@";
+"VICE start failed: %@" = "VICE-Start fehlgeschlagen: %@";

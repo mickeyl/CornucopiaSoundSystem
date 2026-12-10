@@ -411,9 +411,10 @@ func run(_ arguments: [String]) throws {
             for warning in manifest.warnings {
                 print("Warning: \(warning)")
             }
-            print("Run: cd \(outputURL.path) && make parity")
+            print("Play: cd \(outputURL.path) && make run")
+            print("Check: cd \(outputURL.path) && make parity")
             if options.runsEmulator {
-                try runEmulatorScript(at: outputURL)
+                try runMake(target: "run", at: outputURL)
             }
         case "make-ocs-sketch-project":
             guard arguments.count >= 2 else { throw CLIError.missingPath }
@@ -613,6 +614,19 @@ func targetLabInputFiles(at url: URL) -> [URL] {
         return values?.isRegularFile == true ? file : nil
     }
     .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+}
+
+/// For projects whose emulator script expects the program to be built.
+func runMake(target: String, at projectURL: URL) throws {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/make")
+    process.arguments = [target]
+    process.currentDirectoryURL = projectURL
+    try process.run()
+    process.waitUntilExit()
+    if process.terminationStatus != 0 {
+        throw CLIError.emulatorLaunchFailed(process.terminationStatus)
+    }
 }
 
 func runEmulatorScript(at projectURL: URL) throws {
