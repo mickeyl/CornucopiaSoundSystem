@@ -54,7 +54,7 @@ let targets: [Target] = [
         ),
         .target(
             name: "PaulincheEngine",
-            dependencies: ["PaulincheCore"],
+            dependencies: ["PaulincheCore", "CResidfp"],
             swiftSettings: [
                 .unsafeFlags(["-O"], .when(configuration: .debug)),
             ],
@@ -137,6 +137,27 @@ let targets: [Target] = [
             name: "PaulincheCompleteControlAdapterTests",
             dependencies: ["PaulincheCompleteControlAdapter", "PaulincheCore", "PaulincheControl"]
         ),
+        // Vendored GPL-2.0-or-later chip emulation; see Sources/CResidfp/VENDORING.md.
+        .target(
+            name: "CResidfp",
+            exclude: [
+                "VENDORING.md",
+                "libresidfp/COPYING",
+                "libresidfp/AUTHORS",
+                "libresidfp/README.md",
+                "libresidfp/NEWS.md",
+                "libresidfp/src/siddefs-fp.h.in",
+                "libresidfp/src/residfp/sidversion.h.in",
+                "libresidfp/src/resample/test.cpp",
+            ],
+            cxxSettings: [
+                .headerSearchPath("libresidfp/src"),
+                .headerSearchPath("generated"),
+                // An unoptimized chip emulation is several times slower than
+                // real time, which would make debug builds unusable.
+                .unsafeFlags(["-O2"], .when(configuration: .debug)),
+            ]
+        ),
         .systemLibrary(
             name: "CLibXMP",
             pkgConfig: "libxmp",
@@ -152,5 +173,6 @@ let package = Package(
     platforms: [.macOS(.v26)],
     products: products,
     dependencies: packageDependencies,
-    targets: targets
+    targets: targets,
+    cxxLanguageStandard: .cxx17
 )

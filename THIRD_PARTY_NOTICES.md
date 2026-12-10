@@ -1,7 +1,31 @@
 # Third-Party Notices
 
-Parts of CornucopiaSoundSystem are ports of other MIT-licensed projects. Their
-notices follow.
+CornucopiaSoundSystem contains code from other projects. Their notices follow.
+
+## libresidfp
+
+The SID chip emulation in `Sources/CResidfp/libresidfp` is libresidfp 1.3.0
+(https://github.com/libsidplayfp/libresidfp, tag `v1.3.0`, commit
+`5393471a02a505ff43aa710148b2d35289b72c31`), copied without change. What this
+project adds around it is listed in `Sources/CResidfp/VENDORING.md`.
+
+```text
+Authors of reSIDfp.
+
+Dag Lem: Designed and programmed complete emulation engine.
+Antti S. Lankila: Distortion simulation and calculation of combined waveforms
+Ken Händel: source code conversion to Java
+Leandro Nini: port back to c++, merge with reSID 1.0, further improvements
+```
+
+libresidfp is free software; you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation; either version 2 of the License, or (at your option) any later
+version. CornucopiaSoundSystem uses it under version 3. The text of version 2
+is in `Sources/CResidfp/libresidfp/COPYING`, the text of version 3 in
+`LICENSE`.
+
+The two projects below are ported under the MIT License.
 
 ## NostalgicPlayer
 

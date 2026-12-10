@@ -43,7 +43,9 @@ public struct SIDChipRuntime<Chip: SIDChipEmulation> {
         self.chip.reset()
         cyclesPerCall = program.profile.cyclesPerPlayerCall
         cycleInCall = cyclesPerCall
-        let capacity = Int(Double(Self.chunkCycles) * sampleRate / Double(program.profile.clockHz)) + 2
+        // An emulation's resampler need not hit the nominal ratio exactly.
+        let nominal = Double(Self.chunkCycles) * sampleRate / Double(program.profile.clockHz)
+        let capacity = Int(nominal * 1.01) + 8
         scratch = [Int16](repeating: 0, count: capacity)
         samples = [Float](repeating: 0, count: capacity)
     }

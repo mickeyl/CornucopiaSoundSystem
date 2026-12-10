@@ -62,6 +62,9 @@ def main():
     licenses.mkdir()
     shutil.copy2(ROOT / 'LICENSE', licenses / 'Cornucopia-LICENSE')
     shutil.copy2(ROOT / 'THIRD_PARTY_NOTICES.md', licenses / 'THIRD_PARTY_NOTICES.md')
+    residfp = ROOT / 'Sources/CResidfp/libresidfp'
+    shutil.copy2(residfp / 'COPYING', licenses / 'libresidfp-COPYING')
+    shutil.copy2(residfp / 'AUTHORS', licenses / 'libresidfp-AUTHORS')
     for name in ('CompleteControl', 'CornucopiaCore'):
         for parent in (ROOT.parent, ROOT.parent.parent):
             candidate = parent / name / 'LICENSE'

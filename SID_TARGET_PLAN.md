@@ -1,7 +1,7 @@
 # SID Target Implementation Plan
 
 **Date:** 2026-12-09, revised 2026-12-10  
-**Status:** Implementation contract. Phases 0, 2, 3 and 4 are done; the license decision is open and blocks Phase 1. See the dated "Phase N outcomes" sections.  
+**Status:** Implementation contract. Phases 0 to 4 are done and Phase 5 has its vertical slice; the license is decided (GPL from version 2.0 on). Next is Phase 6. See the dated "Phase N outcomes" sections.  
 **Audience:** A fresh implementation context. Read this file together with `AGENTS.md` before editing.
 
 ## Mission
@@ -445,6 +445,19 @@ Before copying or vendoring libresidfp:
 
 Unresolved product question: GPL third-party code effectively rules out Apple App Store distribution. Direct macOS distribution remains viable. Confirm before public packaging.
 
+### Licensing outcome (2026-12-10)
+
+Owner decision: CornucopiaSoundSystem 2.0 becomes GPL as a whole, so that it is license-compatible with libresidfp.
+
+Implemented as **GPL-3.0-or-later**, the default this plan recommended. The owner named "GPL" without a version; version 3 or later is what the tree now says and is the one point still to confirm before a public release. GPL-2.0-or-later would also be compatible with libresidfp and is a change of `LICENSE` and three paragraphs.
+
+- `LICENSE` is the unmodified GPL 3 text; `README.md` carries the copyright line, the "version 3 or later" grant and the note that versions up to 1.1.0 were MIT.
+- `Sources/CResidfp/libresidfp` keeps its own `COPYING` (GPL 2 text) and `AUTHORS`; `THIRD_PARTY_NOTICES.md` names tag, commit and authors; `Scripts/release-macos.py` copies both files into the app bundle next to the other notices.
+- **The 6510 player stays MIT.** `SIDPlayer.asm` and `SIDStandalone.asm` become part of every exported program. Their headers carry the full MIT text and say why: music exported with them must stay its author's to license. MIT code inside a GPL project is unproblematic.
+- **Open, owner's call:** the 68000 player that `OCSTestProjectExporter` writes into exported Amiga programs has no such carve-out. Under "GPL as a whole" exported OCS programs contain GPL player code. If exports are meant to be free of that, the OCS player needs the same MIT statement.
+- **Before a release:** GPL 3 section 6 wants the corresponding source offered with every binary. The download page must link the exact source revision next to the app. App Store distribution is not compatible with the GPL; direct distribution is.
+- The version number itself is not bumped yet; that belongs to the release.
+
 ## Phased implementation plan
 
 Each phase should land as a small, reviewable commit or commit series. Do not merge all phases as one large change.
@@ -479,7 +492,7 @@ Exit criteria:
 - **libresidfp:** tag `v1.3.0` = `5393471a02a505ff43aa710148b2d35289b72c31`, confirmed against the upstream repository. Vendoring layout: upstream sources unmodified under `Sources/CResidfp/libresidfp/`, the C bridge next to them in `Sources/CResidfp/`, its public header in `Sources/CResidfp/include/`.
 - **OCS golden baseline:** `OCSGoldenPCMTests` (PaulincheEngineTests) hashes the raw Float32 output of `OfflineRenderer` and `RealtimeSongRenderer` for four fixtures. Run `swift test --filter OCSGoldenPCMTests` before and after every shared-code change.
 - **Reproduce:** `make sid-tools-install`, `make sid-tools-check`, `make sid-spike`. Details in `Studies/SIDToolchainSpike/README.md`.
-- **Still open:** the outbound license (question 6). Nothing GPL enters the tree before it is answered; Phases 2 to 4 do not depend on it.
+- **License:** decided on 2026-12-10, see "Licensing outcome".
 
 ### Phase 1 — standalone libresidfp bridge
 
@@ -499,6 +512,18 @@ Exit criteria:
 - Debug-build performance is usable.
 
 Do not integrate AVAudioEngine yet.
+
+#### Phase 1 outcomes (2026-12-10)
+
+Files: `Sources/CResidfp/` (`libresidfp/` upstream copy, `generated/` configure-time headers, `include/CResidfp.h`, `CResidfp.cpp`, `VENDORING.md`), `Sources/PaulincheEngine/ResidfpChip.swift`. Tests: `ResidfpChipTests`.
+
+- libresidfp 1.3.0 compiles unmodified as a SwiftPM C++ target; the package language standard is C++17. Two headers that upstream's `configure` generates are checked in with fixed values; `VENDORING.md` says which and how to update.
+- The C interface is six functions around one opaque chip: create, destroy, reset, write, clock, version. No C++ exception crosses it. `clock` refuses a buffer that cannot be guaranteed to hold the result instead of overrunning it.
+- The chip resamples itself to the host rate with reSIDfp's sinc resampler (`RESAMPLE`).
+- PAL constants come from `SIDTargetProfile.c64PAL` only.
+- Triangle, sawtooth, pulse and noise sound on both models; the same writes give the same samples; 6581 and 8580 differ; reset silences.
+- **Measured, debug build** (the target is compiled with `-O2` there): the first chip of a process takes about 110 ms to build because it computes the filter tables; every later one under 1 ms. Five seconds of audio at 48 kHz render in 0.25 s (6581) or 0.18 s (8580), about 5 % of one core. Consequence for Phase 6: build the first chip off the audio thread, well before playback.
+- **Measured resampler ratio:** reSIDfp produces about 0.03 % more samples than clock and sample rate say (11,028 instead of 11,025 for a quarter second at 44.1 kHz). Inaudible as pitch, but over five minutes it is 80 ms. Song position must therefore come from the kernel's call count, never from counted samples. Buffer bounds on both sides of the bridge leave room for it.
 
 ### Phase 2 — song target, SID model and migration boundaries
 
@@ -664,6 +689,19 @@ Exit criteria:
 
 Still no app integration required.
 
+#### Phase 5 outcomes (2026-12-10)
+
+Files, all in `PaulincheEngine`: `SIDChipEmulation` (protocol), `SIDChipRuntime`, `SIDOfflineRenderer`, `ResidfpChip`. Tests: `SIDChipRuntimeTests`, `ResidfpChipTests`. CLI: `render-project` renders SID projects to WAV.
+
+- `SIDChipRuntime` is generic over the chip. It runs the kernel once per 19,656 cycles, applies each write on its contract cycle (call start plus the delays in front of it), clocks the chip from one write to the next in chunks of at most 1,024 cycles and hands out samples one by one. It holds no musical logic.
+- A recording chip proves the schedule: every write of the reference trace arrives on its cycle, including those 300 cycles into a call.
+- Host mute is a mask on the write path: a muted voice keeps its gate and loses its waveform bits. The kernel does not know about it.
+- All buffers are sized at construction; `nextSample` allocates nothing.
+- Renders are repeatable sample for sample, with the recording chip and with reSIDfp.
+- `SIDOfflineRenderer.render(song:sampleRate:)` compiles, builds a reSIDfp chip and renders one run through the arrangement.
+
+Not done in this phase and owed to Phase 6: the kernel's per-call instrument copies were not profiled on an audio thread (see "Phase 3 outcomes"); output gain staging and the 6581's DC offset are passed through as the chip delivers them; the sample voice is silent.
+
 ### Phase 6 — realtime/offline playback integration
 
 Deliverables:
@@ -790,7 +828,7 @@ These are deliberately spike-owned rather than solved on paper:
 7. Sample voice: base sample rate and its upper limit, the exact tolerance of the hard-restart gap under an active NMI, and whether the handler needs a stable-timing variant — owner: Phase 8, before the driver is written.
 4. Whether explicit per-step filter tables replace or augment the initial linear sweep — owner: after Phase 4, before factory content.
 5. ~~Whether `OrderEntry.repeatCount` is supported in the first SID export~~ — supported, see "Phase 3 outcomes".
-6. Exact public license outcome if the owner chooses GPL-2.0-or-later rather than the recommended GPL-3.0-or-later — owner: Phase 0 licensing commit.
+6. ~~Exact public license outcome~~ — GPL from version 2.0 on, implemented as GPL-3.0-or-later; see "Licensing outcome" for the two points the owner still has to confirm.
 
 Resolve each in the owning phase and write the decision back into this file before scaling implementation.
 

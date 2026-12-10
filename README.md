@@ -381,7 +381,26 @@ The inspector shows separate Surface and MIDI activity rows. Event text stays re
 
 ## License
 
-CornucopiaSoundSystem is released under the [MIT License](LICENSE).
+Copyright (c) 2026 Dr. Michael Lauer.
+
+From version 2.0 on, CornucopiaSoundSystem is free software: you can
+redistribute it and/or modify it under the terms of the GNU General Public
+License as published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version. It is distributed in the hope
+that it will be useful, but WITHOUT ANY WARRANTY; without even the implied
+warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See
+[LICENSE](LICENSE) for the full text. Versions up to 1.1.0 were released under
+the MIT License.
+
+- The 6510 SID player and its program wrapper
+  (`Sources/PaulincheIO/Resources/SIDPlayer.asm` and `SIDStandalone.asm`)
+  become part of every exported C64 program. They are licensed under the MIT
+  License printed in their headers, not under the GPL, so music exported with
+  them stays its author's to license.
+- `Sources/CResidfp/libresidfp` is libresidfp 1.3.0, the reSIDfp SID
+  emulation by Dag Lem, Antti S. Lankila, Ken Händel and Leandro Nini,
+  licensed under the GNU General Public License, version 2 or later. See
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 - The modules in `Examples/Modules` are compositions by the author. They may be
   redistributed unmodified for testing and demonstrating this project. Their
@@ -391,10 +410,10 @@ CornucopiaSoundSystem is released under the [MIT License](LICENSE).
   not part of this repository.
 - The Hippel importer (`Sources/PaulincheIO/Hippel*.swift`) ports the module
   layout and replay logic of NostalgicPlayer's Hippel player, Copyright (c)
-  2023 Thomas Neumann, also released under the MIT License.
+  2023 Thomas Neumann, released under the MIT License.
 - The TFMX importer (`Sources/PaulincheIO/TFMX*.swift`) and its test songs
   (`Tests/PaulincheIOTests/TFMXTestSongs.swift`) port TFMXreplay, Copyright (c)
-  2026 James Chapman, also released under the MIT License. Both notices are
+  2026 James Chapman, released under the MIT License. Both notices are
   reproduced in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - Amiga is a trademark of its respective owner. Komplete Kontrol, MASCHINE and
   Native Instruments are trademarks of Native Instruments GmbH. They are used
