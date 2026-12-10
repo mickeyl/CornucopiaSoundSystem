@@ -24,6 +24,8 @@ public struct SIDCompileIssue: Equatable, Sendable {
         case tooManyOrders(Int)
         case tooManyPatterns(Int)
         case tooManyInstruments(Int)
+        /// The player addresses a row with one byte.
+        case patternRowCountOutOfRange(patternID: Int, rowCount: Int)
         case repeatCountOutOfRange(Int)
         case speedOutOfRange(Int)
         case grooveStepOutOfRange(Int)

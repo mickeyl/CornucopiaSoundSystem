@@ -1,7 +1,7 @@
 # SID Target Implementation Plan
 
 **Date:** 2026-12-09, revised 2026-12-10  
-**Status:** Implementation contract. Phase 0 is done except for the license decision; see "Phase 0 outcomes".  
+**Status:** Implementation contract. Phases 0, 2, 3 and 4 are done; the license decision is open and blocks Phase 1. See the dated "Phase N outcomes" sections.  
 **Audience:** A fresh implementation context. Read this file together with `AGENTS.md` before editing.
 
 ## Mission
@@ -406,7 +406,7 @@ Use explicit profile fields rather than informal raster language:
 - include the 300-cycle hard-restart window in the worst-case accounting;
 - measure with a CIA timer or another deterministic on-target method and report in the generated parity artifacts.
 
-These numbers are initial guardrails, not claims about what every demo or game would budget. Adjust them only with measurement evidence and update this file.
+These numbers are initial guardrails, not claims about what every demo or game would budget. Adjust them only with measurement evidence and update this file. First measurements are in "Phase 4 outcomes": the limit holds, the target is exceeded on calls that trigger two or three voices with hard restart.
 
 ### Trace and parity
 
@@ -621,6 +621,29 @@ Exit criteria:
 
 Do not start the full editor before this phase proves the contract is target-implementable.
 
+#### Phase 4 outcomes (2026-12-10)
+
+Files: `Sources/PaulincheIO/Resources/SIDPlayer.asm` (the player), `SIDStandalone.asm` (BASIC stub, frame loop, trace build), `sid_parity.py` (comparator); `SIDSongDataWriter`, `SIDReferenceTraceText`, `SIDTestProjectExporter` in `PaulincheIO`; `SIDPlayerParityFixtures` in `PaulincheCore`. CLI: `make-sid-parity-projects`, `export-sid-test`. Make: `sid-parity-projects`, `sid-parity-fixtures`, `sid-parity PROJECT=/path/song.paulinche`. Proof and measurements: `Docs/sid-host-playback-parity.md`.
+
+**Scope.** The player implements everything the kernel does, not only the bring-up subset: step sequences, pulse sweep, vibrato, filter sweep and ownership, the pitch conversion with clamping, speed, groove, order repeats, `Bxx`, `Dxx`, note off, both hard restart modes. There is therefore no player capability gate at export; whatever compiles, plays. The sample voice is the exception: its cells steer the song and write nothing.
+
+**Result.** Five fixtures, 375 calls, 9,617 writes and 62 hard restart gaps match the kernel exactly. The comparator was checked with three deliberate faults.
+
+**Player ABI v0 (question 1).**
+
+- `init` at load address + 0, `play` at + 3, default load address `$1000`. `play` is called once per PAL frame.
+- Zero page: four bytes from `PLAYER_ZP`, default `$fb` to `$fe`, used only inside the two calls. All other state lives behind the code (86 bytes).
+- The player takes and masks no interrupt and touches no timer.
+- Size: 1,685 bytes of code, tables and state. Fixed song data on top: the 192-entry frequency table (384 bytes) and one ready frequency per whole note (214 bytes).
+- Load address and zero page are assembler symbols (`PLAYER_BASE`, `PLAYER_ZP`); a song's settings are assembler constants in `song-config.asm`, so a song without hard restart or groove does not carry their code.
+- The hard restart needs its branches inside one page. The write routine therefore sits at the start of the player, and the assembler refuses a layout that breaks this.
+
+**Data layout.** Instrument tables are structures of arrays indexed by instrument number; number 0 is "none" and holds zeros, which is what an untouched voice writes. A step is three bytes: control, pitch plus 64, absolute flag. A pattern is 16 bytes per row, four per cell: instrument, note, effect, argument. Patterns are not packed yet; a pattern is limited to 256 rows, which the compiler now checks.
+
+**Cost (cycle budget).** Worst measured call 1,991 cycles: three voices triggered with hard restart. Three sounding voices without movement take 702. The limit of 3,000 holds; the target of 1,500 holds for every call without a trigger and is exceeded when two or three voices trigger together, because the 300-cycle gap is dead time inside the call. Decision for now: keep both numbers and keep reporting calls over the target. The gap cannot absorb the computation, since that is not constant-time; spreading the hard restart over two calls would, at the price of a different contract. Unpacked rows cost about 45 cycles per empty cell on a row's first call; packing them is Phase 8 work and saves memory first.
+
+**Badlines.** The gap is exact where `standalone.asm` calls the player, at raster line `$fb`. A host that calls `play` across a badline stretches it by up to 43 cycles. This is a property of the caller, stated in the exported README.
+
 ### Phase 5 — host chip runtime and offline audio vertical slice
 
 Deliverables:
@@ -761,7 +784,7 @@ Follow `AGENTS.md`; do not run broad checks for documentation-only edits.
 
 These are deliberately spike-owned rather than solved on paper:
 
-1. Exact zero-page and memory layout for the 6510 player — owner: Phase 0/4.
+1. ~~Exact zero-page and memory layout for the 6510 player~~ — fixed as player ABI v0, see "Phase 4 outcomes".
 2. ~~Exact fixed-point representation for pitch slides and vibrato~~ — resolved for pitch and vibrato, see "Phase 3 outcomes". Slides take the same 1/256-semitone domain; their per-call rates are defined with the effects in Phase 8.
 3. ~~Exact canonical write ordering within each voice group~~ — frozen as player ABI v0, see "Phase 3 outcomes".
 7. Sample voice: base sample rate and its upper limit, the exact tolerance of the hard-restart gap under an active NMI, and whether the handler needs a stable-timing variant — owner: Phase 8, before the driver is written.

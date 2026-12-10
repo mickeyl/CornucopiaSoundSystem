@@ -11,6 +11,7 @@ public enum SIDProgramCompiler {
 
     private static let tableLimit = 255
     private static let speedRange = 1...31
+    private static let rowCountRange = 1...256
     private static let gateBit: UInt8 = 0x01
     private static let syncBit: UInt8 = 0x02
     private static let ringBit: UInt8 = 0x04
@@ -217,6 +218,9 @@ public enum SIDProgramCompiler {
         }
 
         private mutating func compile(_ pattern: Pattern) -> SIDCompiledProgram.Pattern {
+            if !rowCountRange.contains(pattern.rows.count) {
+                report(.patternRowCountOutOfRange(patternID: pattern.id, rowCount: pattern.rows.count))
+            }
             var cells: [SIDCompiledProgram.Cell] = []
             cells.reserveCapacity(pattern.rows.count * SIDVoiceLayout.channelCount)
             for (rowIndex, row) in pattern.rows.enumerated() {

@@ -380,6 +380,36 @@ func run(_ arguments: [String]) throws {
                 print("  \(fixture.purpose)")
             }
             print("Saved \(fixtures.count) OCS parity projects to \(outputURL.path)")
+        case "make-sid-parity-projects":
+            guard arguments.count >= 2 else { throw CLIError.missingPath }
+            let outputURL = URL(fileURLWithPath: arguments[1], isDirectory: true)
+            try FileManager.default.createDirectory(at: outputURL, withIntermediateDirectories: true)
+            let fixtures = SIDPlayerParityFixtures.all()
+            for fixture in fixtures {
+                let url = outputURL.appendingPathComponent(fixture.id).appendingPathExtension("paulinche")
+                try ProjectStore.save(fixture.song, to: url)
+                print("Saved \(fixture.id): \(url.path)")
+                print("  \(fixture.purpose)")
+            }
+            print("Saved \(fixtures.count) SID parity projects to \(outputURL.path)")
+        case "export-sid-test":
+            guard arguments.count >= 2 else { throw CLIError.missingPath }
+            let options = try targetLabOptions(from: arguments)
+            let inputURL = URL(fileURLWithPath: arguments[1])
+            let outputURL = options.outputURL ?? inputURL
+                .deletingPathExtension()
+                .appendingPathExtension("sid-test")
+            let manifest = try SIDTestProjectExporter.export(song: try ProjectStore.load(from: inputURL), to: outputURL)
+            print("Exported SID test project: \(outputURL.path)")
+            print("Player: ABI v\(manifest.playerABI) at $\(String(manifest.loadAddress, radix: 16))")
+            print("Trace: \(manifest.traceCalls) calls, \(manifest.onePassCalls) in the first pass")
+            for warning in manifest.warnings {
+                print("Warning: \(warning)")
+            }
+            print("Run: cd \(outputURL.path) && make parity")
+            if options.runsEmulator {
+                try runEmulatorScript(at: outputURL)
+            }
         case "make-ocs-sketch-project":
             guard arguments.count >= 2 else { throw CLIError.missingPath }
             let song = OCSPlayerSmokeFixtures.sketchStarterSong()

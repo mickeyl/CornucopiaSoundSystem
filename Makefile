@@ -1,4 +1,4 @@
-.PHONY: help run build test release sid-tools-install sid-tools-check sid-spike ocs-tools-install ocs-tools-check ocs-check-raster-budget ocs-smoke-projects ocs-smoke-trace ocs-parity-projects ocs-parity-fixtures ocs-parity ocs-parity-showcase ocs-music-previews ocs-sketch ocs-project-trace ocs-project-run ocs-project-run-showcase clean
+.PHONY: help run build test release sid-tools-install sid-tools-check sid-spike sid-parity-projects sid-parity-fixtures sid-parityocs-tools-install ocs-tools-check ocs-check-raster-budget ocs-smoke-projects ocs-smoke-trace ocs-parity-projects ocs-parity-fixtures ocs-parity ocs-parity-showcase ocs-music-previews ocs-sketch ocs-project-trace ocs-project-run ocs-project-run-showcase clean
 
 .DEFAULT_GOAL := help
 
@@ -26,6 +26,8 @@ OCS_BREW_FORMULAE := libxmp fs-uae-emulator fs-uae-launcher m68k-elf-binutils m6
 OCS_BREW_TAPS := vanille/local
 SID_BREW_FORMULAE := tass64 vice
 SID_SPIKE_DIR ?= /tmp/paulinche-sid-spike
+SID_PARITY_PROJECTS_DIR ?= /tmp/paulinche-sid-parity-projects
+SID_PARITY_TESTS_DIR ?= /tmp/paulinche-sid-parity-tests
 
 help: ## Diese Übersicht anzeigen
 	@echo "Paulinche — verfügbare Targets:"
@@ -146,6 +148,31 @@ sid-tools-check: ## C64-Toolchain prüfen
 
 sid-spike: ## 6510-Minimalprogramm in VICE ausführen und SID-Registertrace prüfen
 	$(PYTHON) Studies/SIDToolchainSpike/run_spike.py --build-dir "$(SID_SPIKE_DIR)"
+
+sid-parity-projects: ## Kleine deterministische SID-Paritätsprojekte generieren
+	swift build --product paulinche
+	rm -rf "$(SID_PARITY_PROJECTS_DIR)"
+	$(PAULINCHE_CLI) make-sid-parity-projects "$(SID_PARITY_PROJECTS_DIR)"
+
+sid-parity-fixtures: sid-tools-check sid-parity-projects ## 6510-Player in VICE Schreibzugriff für Schreibzugriff gegen den Host-Kernel prüfen
+	@rm -rf "$(SID_PARITY_TESTS_DIR)"
+	@mkdir -p "$(SID_PARITY_TESTS_DIR)"
+	@set -e; \
+	for project in "$(SID_PARITY_PROJECTS_DIR)"/*.paulinche; do \
+		name=$$(basename "$$project" .paulinche); \
+		printf "%s: " "$$name"; \
+		$(PAULINCHE_CLI) export-sid-test "$$project" --output "$(SID_PARITY_TESTS_DIR)/$$name" >/dev/null; \
+		$(MAKE) -s -C "$(SID_PARITY_TESTS_DIR)/$$name" parity; \
+	done
+
+sid-parity: sid-tools-check ## PROJECT als C64-Testprojekt exportieren und gegen den Host-Kernel prüfen
+	@test -n "$(PROJECT)" || { echo "Usage: make sid-parity PROJECT=/path/song.paulinche"; exit 2; }
+	swift build --product paulinche
+	@set -e; \
+	output="$(SID_PARITY_TESTS_DIR)/$$(basename "$(PROJECT)" .paulinche)"; \
+	mkdir -p "$(SID_PARITY_TESTS_DIR)"; \
+	$(PAULINCHE_CLI) export-sid-test "$(PROJECT)" --output "$$output"; \
+	$(MAKE) -s -C "$$output" parity
 
 ocs-check-raster-budget:
 	@case "$(OCS_TRACE_MAX_RASTER)" in ''|*[!0-9]*) echo "OCS_TRACE_MAX_RASTER must be an integer from 0 through $(OCS_TRACE_HARD_MAX_RASTER)."; exit 2;; esac
