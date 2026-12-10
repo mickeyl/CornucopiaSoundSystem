@@ -2,9 +2,9 @@
 "SID voice, %@" = "SID voice, %@";
 "step" = "step";
 "steps" = "steps";
-"New C64 SID Project" = "New C64 SID Project";
-"Created new C64 SID project" = "Created new C64 SID project";
-"Create a project for the C64 sound chip with starter instruments." = "Create a project for the C64 sound chip with starter instruments.";
+"New C64 Song" = "New C64 Song";
+"Created new C64 song" = "Created new C64 song";
+"Create a song for the C64 sound chip with starter instruments." = "Create a song for the C64 sound chip with starter instruments.";
 "The sample voice plays samples only. Select a sample instrument." = "The sample voice plays samples only. Select a sample instrument.";
 "A chip voice plays SID instruments only. Samples belong on channel 4." = "A chip voice plays SID instruments only. Samples belong on channel 4.";
 "Pattern %lld, row %lld, channel %lld" = "Pattern %lld, row %lld, channel %lld";

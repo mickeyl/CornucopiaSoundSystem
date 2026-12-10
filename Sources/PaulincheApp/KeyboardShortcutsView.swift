@@ -139,15 +139,23 @@ private enum ShortcutOverviewContent {
             title: "File & Project",
             systemImage: "doc",
             items: [
-                ShortcutOverviewItem("⌘N", "New Project", "Create an empty \(visibleProjectTypeName)."),
+                ShortcutOverviewItem(
+                    "⌘N",
+                    FileMenuStrings.text("New AMIGA Song"),
+                    FileMenuStrings.text("Create an empty song for the four Paula channels of the Amiga.")
+                ),
                 ShortcutOverviewItem(
                     "⇧⌘N",
-                    String(localized: "New C64 SID Project", table: "SID", bundle: .module),
-                    String(localized: "Create a project for the C64 sound chip with starter instruments.", table: "SID", bundle: .module)
+                    SIDStrings.text("New C64 Song"),
+                    SIDStrings.text("Create a song for the C64 sound chip with starter instruments.")
                 ),
-                ShortcutOverviewItem("⌘O", "Open Project", "Open a saved \(visibleProjectTypeName) or supported module."),
-                ShortcutOverviewItem("⌘W", "Close Project", "Close the current song and return to an empty project."),
-                ShortcutOverviewItem("⌘S", "Save Project", "Write the current project."),
+                ShortcutOverviewItem(
+                    "⌘O", FileMenuStrings.text("Open Song"), "Open a saved \(visibleProjectTypeName) or supported module."
+                ),
+                ShortcutOverviewItem(
+                    "⌘W", FileMenuStrings.text("Close Song"), "Close the current song and return to an empty project."
+                ),
+                ShortcutOverviewItem("⌘S", FileMenuStrings.text("Save Song"), "Write the current project."),
                 ShortcutOverviewItem("⇧⌘S", "Save As", "Save the current project under a new location."),
                 ShortcutOverviewItem("⇧⌘I", "Import Module", "Import a ProTracker/FastTracker/Scream Tracker, Hippel or TFMX module."),
                 ShortcutOverviewItem("⌥⌘I", "Import Module Samples", "Open the sample import assistant for a module."),

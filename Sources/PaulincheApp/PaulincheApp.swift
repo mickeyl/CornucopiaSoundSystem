@@ -153,30 +153,21 @@ struct PaulincheApp: App {
                 }
 
                 CommandGroup(replacing: .newItem) {
-                    Button("New \(visibleProjectTypeName)") {
+                    Button(FileMenuStrings.text("New AMIGA Song")) {
                         presentMainWindow()
                         model.newProject()
                     }
                     .keyboardShortcut("n", modifiers: .command)
 
-                    Button(String(localized: "New C64 SID Project", table: "SID", bundle: .module)) {
+                    Button(SIDStrings.text("New C64 Song")) {
                         presentMainWindow()
                         model.newSIDProject()
                     }
                     .keyboardShortcut("n", modifiers: [.command, .shift])
 
-                    Menu(String(localized: "Open Demo Project", table: "DemoProjects", bundle: .module)) {
-                        ForEach(SoundTarget.allCases, id: \.self) { target in
-                            Section {
-                                ForEach(BundledDemoProject.projects(for: target), id: \.self) { demo in
-                                    Button(demo.rawValue) {
-                                        presentMainWindow()
-                                        model.openDemoProject(demo)
-                                    }
-                                    .help(demo.summary)
-                                }
-                            }
-                        }
+                    DemoSongMenu { demo in
+                        presentMainWindow()
+                        model.openDemoProject(demo)
                     }
 
                     Button("Generate Synth Engine Demo Song") {
@@ -199,7 +190,7 @@ struct PaulincheApp: App {
                     }
                     .keyboardShortcut("i", modifiers: [.command, .shift])
 
-                    Button("Open \(visibleProjectTypeName)...") {
+                    Button(FileMenuStrings.text("Open Song…")) {
                         presentMainWindow()
                         model.openProjectWithPanel()
                     }
@@ -227,19 +218,19 @@ struct PaulincheApp: App {
 
                     Divider()
 
-                    Button("Close \(visibleProjectTypeName)") {
+                    Button(FileMenuStrings.text("Close Song")) {
                         model.closeProject()
                     }
                     .keyboardShortcut("w", modifiers: .command)
                 }
 
                 CommandGroup(replacing: .saveItem) {
-                    Button("Save \(visibleProjectTypeName)") {
+                    Button(FileMenuStrings.text("Save Song")) {
                         model.saveCurrentProject()
                     }
                     .keyboardShortcut("s", modifiers: .command)
 
-                    Button("Save \(visibleProjectTypeName) As...") {
+                    Button(FileMenuStrings.text("Save Song As…")) {
                         model.saveProjectWithPanel()
                     }
                     .keyboardShortcut("s", modifiers: [.command, .shift])

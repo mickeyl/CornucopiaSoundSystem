@@ -166,9 +166,9 @@ private enum ProjectResetIntent: Equatable {
 
     var completedStatus: String {
         switch self {
-            case .close: "Closed \(visibleProjectTypeName)"
-            case .newProject: "Created new \(visibleProjectTypeName)"
-            case .newSIDProject: String(localized: "Created new C64 SID project", table: "SID", bundle: .module)
+            case .close: FileMenuStrings.text("Closed song")
+            case .newProject: FileMenuStrings.text("Created new AMIGA song")
+            case .newSIDProject: SIDStrings.text("Created new C64 song")
             case .synthDemoSong: "Generated OCS-compatible synth engine demo song"
             case .percussiveChipDemoSong: "Generated OCS-compatible percussive chip demo song"
             case .hybridWavetableDemoSong: "Generated OCS-compatible hybrid wavetable demo song"

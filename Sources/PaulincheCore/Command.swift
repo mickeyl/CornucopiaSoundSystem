@@ -374,7 +374,7 @@ public struct PaulincheCommandRegistry: Sendable {
         ),
         PaulincheCommandDescriptor(
             id: .openDemoProject,
-            title: "Open Demo Project",
+            title: "Open Demo Song",
             category: "Project",
             isUndoable: false,
             requiresHardwareBinding: false
