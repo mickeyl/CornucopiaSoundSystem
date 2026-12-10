@@ -134,7 +134,8 @@ final class SIDTestProjectExporterTests: XCTestCase {
             let script = try String(contentsOf: outputURL.appendingPathComponent("run-emulator.sh"), encoding: .utf8)
             XCTAssertEqual(manifest.chipModel, chipModel.rawValue)
             XCTAssertTrue(script.contains("ENGINE_MODEL=${SID_ENGINE_MODEL:-\(engineModel)}"), script)
-            XCTAssertTrue(script.contains("-sidenginemodel \"$ENGINE_MODEL\" -autostartprgmode 1 -autostart \"$PROGRAM\""))
+            XCTAssertTrue(script.contains("-sidenginemodel \"$ENGINE_MODEL\" -soundfragsize 4 -soundbufsize 100"))
+            XCTAssertTrue(script.contains("-autostartprgmode 1 -autostart \"$PROGRAM\""))
         }
     }
 

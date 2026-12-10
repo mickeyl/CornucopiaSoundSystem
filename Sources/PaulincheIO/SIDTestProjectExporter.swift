@@ -177,7 +177,12 @@ public enum SIDTestProjectExporter {
             exit 2
         fi
 
-        exec "$VICE" -pal -sidenginemodel "$ENGINE_MODEL" -autostartprgmode 1 -autostart "$PROGRAM"
+        # VICE's default sound fragment (32 frames) starves on outputs with a long
+        # I/O cycle, Bluetooth headsets above all: the emulator then waits for the
+        # sound buffer forever and the C64 stands still. The largest fragment and
+        # a longer buffer play on every output; a song needs no short latency.
+        exec "$VICE" -pal -sidenginemodel "$ENGINE_MODEL" -soundfragsize 4 -soundbufsize 100 \\
+            -autostartprgmode 1 -autostart "$PROGRAM"
 
         """
     }
