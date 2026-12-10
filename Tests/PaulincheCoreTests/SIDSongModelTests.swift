@@ -95,9 +95,12 @@ final class SIDSongModelTests: XCTestCase {
         let sid = Instrument.sid(SIDInstrument(name: "Lead"))
 
         var sidState = PaulincheAppState(song: PaulincheSong(soundTarget: .commodoreSID))
+        // A new synth in a SID song is a SID instrument, never a wavetable.
         PaulincheCommandExecutor.execute(.createSynthInstrument, state: &sidState)
         PaulincheCommandExecutor.execute(.importSampleInstruments, payload: .instruments([wavetable, sid, sample]), state: &sidState)
-        XCTAssertEqual(sidState.song.instruments, [sid, sample])
+        XCTAssertEqual(Array(sidState.song.instruments.dropFirst()), [sid, sample])
+        XCTAssertTrue(sidState.song.instruments.allSatisfy(SoundTarget.commodoreSID.accepts))
+        XCTAssertEqual(sidState.song.instruments.count, 3)
 
         var ocsState = PaulincheAppState(song: PaulincheSong())
         PaulincheCommandExecutor.execute(.importSampleInstruments, payload: .instruments([wavetable, sid, sample]), state: &ocsState)
