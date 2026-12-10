@@ -294,7 +294,7 @@ public enum CompleteControlSurfaceSceneMapper {
             title: scene.chrome.title,
             subtitle: scene.chrome.subtitle,
             instrumentIndex: instrument.instrumentIndex,
-            kind: instrument.kind == .sample ? .sample : .wavetable,
+            kind: mk2InstrumentKind(instrument.kind),
             wavetablePage: instrument.wavetablePage.map(wavetablePage),
             instrumentColorGradient: instrumentColorGradient(instrumentColor),
             infoLines: instrument.infoLines,
@@ -313,6 +313,16 @@ public enum CompleteControlSurfaceSceneMapper {
             // already declare a (pointless) shift layer on the surface.
             shiftSoftKeys: scene.chrome.shiftSoftKeys.isEmpty ? [] : softKeySlots(from: scene.chrome.shiftSoftKeys)
         )
+    }
+
+    /// PaulincheSurfaceKit has no SID page yet. A SID scene carries no page and
+    /// no parameters, so it takes the plain layout the kit draws for the
+    /// wavetable kind without a page.
+    private static func mk2InstrumentKind(_ kind: SurfaceInstrumentKind) -> MK2PaulincheInstrumentKind {
+        switch kind {
+            case .sample: .sample
+            case .wavetable, .sid: .wavetable
+        }
     }
 
     private static func hybridTimeline(_ source: SurfaceHybridTimeline) -> MK2PaulincheHybridTimeline {

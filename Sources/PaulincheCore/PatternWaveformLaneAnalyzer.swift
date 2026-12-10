@@ -219,6 +219,10 @@ public enum PatternWaveformLaneAnalyzer {
                     wavetableHeadroom: wavetableHeadroom,
                     into: &channelBuckets
                 )
+            case .sid:
+                // A chip voice has no stored waveform to summarize; its lane
+                // stays empty until the SID renderer can supply one.
+                break
         }
     }
 

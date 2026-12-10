@@ -143,6 +143,14 @@ public enum PatternGhostFlagAnalyzer {
                     },
                     continuesReason: .loopContinuesPastPattern
                 )
+            case let .sid(sid):
+                return ActiveFlag(
+                    channel: channel,
+                    startRow: rowIndex,
+                    instrumentID: sid.id,
+                    naturalEndRow: nil,
+                    continuesReason: .loopContinuesPastPattern
+                )
         }
     }
 

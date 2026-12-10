@@ -104,6 +104,11 @@ public enum OCSPlaybackReferencePlayer {
         oscillatorHeadroom: Double = WavetableInstrument.defaultOscillatorHeadroom,
         wavetableLayouts: [Int: OCSWavetableExportLayout] = [:]
     ) -> OCSPlaybackReferenceTrace {
+        // The reference models the OCS player only; another target's song
+        // has no OCS trace.
+        guard song.soundTarget == .amigaOCS else {
+            return OCSPlaybackReferenceTrace(songTitle: song.title, ticks: [])
+        }
         let rows = flattenedRows(song: song)
         guard !rows.isEmpty else {
             return OCSPlaybackReferenceTrace(songTitle: song.title, ticks: [])
@@ -445,6 +450,8 @@ public enum OCSPlaybackReferencePlayer {
                         preludeWords,
                         resolved.synthProgram.timbreClock == .pattern
                     )
+                case .sid:
+                    channels[channel].cachedMacro = nil
             }
         }
 

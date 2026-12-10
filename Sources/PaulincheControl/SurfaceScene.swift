@@ -196,6 +196,9 @@ public struct SurfaceUIState: Codable, Equatable, Sendable {
 public enum SurfaceInstrumentKind: String, Codable, Equatable, Sendable {
     case sample
     case wavetable
+    /// A SID chip-voice instrument. Surfaces show it read-only until they get
+    /// dedicated SID pages.
+    case sid
 }
 
 /// The hardware wavetable editor follows the same card order as the desktop

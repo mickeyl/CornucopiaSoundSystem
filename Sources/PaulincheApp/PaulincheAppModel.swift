@@ -4400,7 +4400,7 @@ final class PaulincheAppModel {
         else { return nil }
         let defaultVolume: UInt8 = switch instrument {
             case let .sample(sample): sample.defaultVolume
-            case .wavetable: 64
+            case .wavetable, .sid: 64
         }
         return PatternAuditionTarget(
             note: note,
@@ -4834,6 +4834,9 @@ final class PaulincheAppModel {
             case var .wavetable(wavetable):
                 wavetable.name = finalName
                 state.song.instruments[index] = .wavetable(wavetable)
+            case var .sid(sid):
+                sid.name = finalName
+                state.song.instruments[index] = .sid(sid)
         }
         refreshRealtimeSongIfPlaying()
         noteProjectionChanged()
@@ -7118,6 +7121,8 @@ final class PaulincheAppModel {
                 )
             case let .wavetable(wavetable):
                 return AuditionPlayhead(segment: wavetable.attack != nil ? .attack : .body, progress: 0)
+            case .sid:
+                return AuditionPlayhead(segment: .body, progress: 0)
         }
     }
 
@@ -7279,6 +7284,8 @@ final class PaulincheAppModel {
                     case .wavetable:
                         updateSynthOutputLevel(at: index, to: 1.0)
                         return true
+                    case .sid:
+                        return false
                 }
             case 6:
                 return updateSampleFineTuneCents(at: index, cents: 0)
@@ -8174,6 +8181,9 @@ final class PaulincheAppModel {
             case let .wavetable(wavetable):
                 updateSynthOutputLevel(at: index, to: wavetable.outputLevel + step)
                 return true
+            case .sid:
+                // A chip voice has no output level; see SID_TARGET_PLAN.md.
+                return false
         }
     }
 
@@ -8514,7 +8524,7 @@ final class PaulincheAppModel {
         switch instrument {
             case let .sample(sample):
                 sample.rootNote
-            case .wavetable:
+            case .wavetable, .sid:
                 Note(.c, octave: 4)
         }
     }
@@ -10220,6 +10230,14 @@ private struct InstrumentPreviewTiming: Sendable {
                 isLooped = looped
                 isWavetable = true
                 wavetableFrequency = 440.0 * pow(2.0, Double(note.midiNote - 69) / 12.0)
+            case .sid:
+                frameCount = 1
+                startOffsetFrame = 0
+                sourceFramesPerSecond = 1
+                loop = nil
+                isLooped = false
+                isWavetable = false
+                wavetableFrequency = 0
         }
     }
 
@@ -10327,6 +10345,9 @@ private extension Instrument {
                 !sample.frames.isEmpty
             case .wavetable:
                 true
+            case .sid:
+                // No audition until the SID kernel and chip runtime exist.
+                false
         }
     }
 
@@ -10336,6 +10357,8 @@ private extension Instrument {
                 sample.loop != nil
             case .wavetable:
                 true
+            case .sid:
+                false
         }
     }
 
@@ -10343,7 +10366,7 @@ private extension Instrument {
         switch self {
             case let .sample(sample):
                 sample.loop != nil
-            case .wavetable:
+            case .wavetable, .sid:
                 false
         }
     }

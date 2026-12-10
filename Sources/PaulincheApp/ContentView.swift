@@ -2430,7 +2430,7 @@ private extension Instrument {
         switch self {
             case let .sample(sample) where !sample.frames.isEmpty:
                 sample
-            case .sample, .wavetable:
+            case .sample, .wavetable, .sid:
                 nil
         }
     }
@@ -2441,6 +2441,8 @@ private extension Instrument {
                 sample.frames.isEmpty ? "empty sample" : AppUnitFormatter.integer(sample.metadata.frameCount, unit: "frames")
             case let .wavetable(wavetable):
                 "\(wavetable.frameCount)x\(wavetable.frameSize) wavetable"
+            case let .sid(sid):
+                String(localized: "SID voice, \(sid.sequence.steps.count) steps", table: "SID", bundle: .module)
         }
     }
 
@@ -2450,6 +2452,8 @@ private extension Instrument {
                 sample.frames
             case let .wavetable(wavetable):
                 wavetable.frames
+            case .sid:
+                []
         }
     }
 
@@ -2459,6 +2463,8 @@ private extension Instrument {
                 sample.waveformSummary
             case let .wavetable(wavetable):
                 WaveformSummary(frames: wavetable.frames)
+            case .sid:
+                WaveformSummary(frames: [])
         }
     }
 
@@ -2466,7 +2472,7 @@ private extension Instrument {
         switch self {
             case let .sample(sample):
                 sample.loop
-            case .wavetable:
+            case .wavetable, .sid:
                 nil
         }
     }
@@ -2477,6 +2483,8 @@ private extension Instrument {
                 sample.loop != nil
             case .wavetable:
                 true
+            case .sid:
+                false
         }
     }
 
@@ -2486,6 +2494,8 @@ private extension Instrument {
                 !sample.frames.isEmpty
             case .wavetable:
                 true
+            case .sid:
+                false
         }
     }
 }

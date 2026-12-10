@@ -1121,6 +1121,8 @@ public enum ControlSurfaceProjector {
                 sampleRowDetail(sample)
             case let .wavetable(wavetable):
                 "Wavetable · \(wavetable.waveform.rawValue) · \(wavetable.frameCount)x\(wavetable.frameSize)"
+            case let .sid(sid):
+                "SID · \(sid.sequence.steps.count) step\(sid.sequence.steps.count == 1 ? "" : "s")"
         }
         return SurfacePatternRowInfo(kind: .instrument, label: "INSTRUMENT", value: value, detail: detail)
     }
@@ -1267,7 +1269,50 @@ public enum ControlSurfaceProjector {
                 sampleInstrumentEditorScene(editor, sample: sample, uiState: uiState)
             case let .wavetable(wavetable):
                 wavetableInstrumentEditorScene(editor, wavetable: wavetable, uiState: uiState)
+            case let .sid(sid):
+                sidInstrumentEditorScene(editor, sid: sid, uiState: uiState)
         }
+    }
+
+    /// SID instruments have no hardware editor yet. The scene names the
+    /// instrument and offers no parameters, so no encoder pretends to edit a
+    /// sample or wavetable property.
+    private static func sidInstrumentEditorScene(
+        _ editor: ControlSurfaceInstrumentEditorContext,
+        sid: SIDInstrument,
+        uiState: SurfaceUIState
+    ) -> SurfaceScene {
+        let name = compact(sid.name, fallback: String(format: "INS %02d", editor.instrumentIndex + 1))
+        return SurfaceScene(
+            id: .instrumentEditor,
+            mode: .instrument,
+            chrome: SurfaceSceneChrome(
+                title: name,
+                subtitle: String(format: "EDIT %02d SID", editor.instrumentIndex + 1),
+                inputCaptureOverlay: editor.inputCaptureOverlay,
+                lamps: [
+                    .play: .off,
+                    .stop: .off,
+                    .undo: editor.canUndo ? .dim : .off,
+                    .presetUp: editor.instrumentIndex > 0 ? .dim : .off,
+                    .presetDown: editor.instrumentIndex + 1 < editor.instrumentCount ? .dim : .off,
+                ],
+                shiftLamps: [
+                    .undo: editor.canRedo ? .dim : .off,
+                ]
+            ),
+            content: .instrument(SurfaceInstrumentScene(
+                instrumentIndex: editor.instrumentIndex,
+                name: name,
+                kind: .sid,
+                instrumentColor: editor.instrument.resolvedColor(at: editor.instrumentIndex),
+                parameters: [],
+                infoLines: [
+                    "SID INSTRUMENT · \(sid.sequence.steps.count) STEPS",
+                    "EDIT IN THE APP",
+                ]
+            ))
+        )
     }
 
     /// Columns of the reduced waveform envelope shipped to the surface. Matches
@@ -2077,6 +2122,8 @@ public enum ControlSurfaceProjector {
                 sample.name
             case let .wavetable(wavetable):
                 wavetable.name
+            case let .sid(sid):
+                sid.name
         }
         return String(format: "INST %02d %@", selected + 1, name)
     }

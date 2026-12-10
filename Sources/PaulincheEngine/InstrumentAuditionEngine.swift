@@ -200,6 +200,9 @@ public final class InstrumentAuditionEngine: @unchecked Sendable {
         voiceID: AuditionVoiceID?
     ) throws {
         guard let instrument else { return }
+        // This engine renders Paula-style voices. SID instruments are
+        // auditioned through the SID kernel and chip runtime instead.
+        if case .sid = instrument { return }
         let noteID = voiceID?.rawValue ?? note.midiNote
         guard (0..<AuditionVoiceID.capacity).contains(noteID) else { return }
 
@@ -991,7 +994,7 @@ private struct HeldAuditionNote {
 private extension Instrument {
     func oneShotMaximumElapsedFrames(sampleRate: Double) -> Double? {
         switch self {
-            case .sample:
+            case .sample, .sid:
                 return nil
             case let .wavetable(wavetable):
                 let envelope = wavetable.synthProgram.amplitudeEnvelope
@@ -1029,6 +1032,9 @@ private struct AuditionVoice {
                 case let .wavetable(wavetable):
                     preparedSample = nil
                     preparedWavetable = PreparedWavetableVoice(wavetable)
+                case .sid:
+                    preparedSample = nil
+                    preparedWavetable = nil
             }
             wavetableState.cachedBodyTick = Int.min
             wavetableState.cachedTargetNote = .nan
@@ -1100,6 +1106,9 @@ private struct AuditionVoice {
             case let .wavetable(wavetable):
                 self.preparedSample = nil
                 self.preparedWavetable = PreparedWavetableVoice(wavetable)
+            case .sid:
+                self.preparedSample = nil
+                self.preparedWavetable = nil
         }
         self.volume = volume
         self.appliesSampleDefaultVolume = appliesSampleDefaultVolume

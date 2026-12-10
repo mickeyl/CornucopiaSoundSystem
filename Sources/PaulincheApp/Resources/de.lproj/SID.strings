@@ -1,0 +1,4 @@
+"SID" = "SID";
+"SID voice, %lld steps" = "SID-Stimme, %lld Schritte";
+"SID Instrument" = "SID-Instrument";
+"This instrument belongs to a C64 SID song. Its editor is not available in this version." = "Dieses Instrument gehört zu einem C64-SID-Song. Sein Editor ist in dieser Version nicht verfügbar.";

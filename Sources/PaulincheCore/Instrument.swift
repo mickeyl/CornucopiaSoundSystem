@@ -3,11 +3,14 @@ import Foundation
 public enum Instrument: Codable, Equatable, Identifiable, Sendable {
     case sample(SampleInstrument)
     case wavetable(WavetableInstrument)
+    /// A chip-voice instrument of a SID song. It never occurs in an OCS song.
+    case sid(SIDInstrument)
 
     public var id: UUID {
         switch self {
             case let .sample(instrument): instrument.id
             case let .wavetable(instrument): instrument.id
+            case let .sid(instrument): instrument.id
         }
     }
 
@@ -15,6 +18,7 @@ public enum Instrument: Codable, Equatable, Identifiable, Sendable {
         switch self {
             case let .sample(instrument): instrument.name
             case let .wavetable(instrument): instrument.name
+            case let .sid(instrument): instrument.name
         }
     }
 
@@ -23,6 +27,7 @@ public enum Instrument: Codable, Equatable, Identifiable, Sendable {
             switch self {
                 case let .sample(instrument): instrument.color
                 case let .wavetable(instrument): instrument.color
+                case let .sid(instrument): instrument.color
             }
         }
         set {
@@ -33,6 +38,9 @@ public enum Instrument: Codable, Equatable, Identifiable, Sendable {
                 case var .wavetable(instrument):
                     instrument.color = newValue
                     self = .wavetable(instrument)
+                case var .sid(instrument):
+                    instrument.color = newValue
+                    self = .sid(instrument)
             }
         }
     }
@@ -47,7 +55,7 @@ public enum Instrument: Codable, Equatable, Identifiable, Sendable {
     public var auditionRootNote: Note {
         switch self {
             case let .sample(instrument): instrument.rootNote
-            case .wavetable: Note(.c, octave: 4)
+            case .wavetable, .sid: Note(.c, octave: 4)
         }
     }
 
@@ -55,7 +63,7 @@ public enum Instrument: Codable, Equatable, Identifiable, Sendable {
         switch self {
             case let .sample(sample):
                 !sample.frames.isEmpty || sample.source?.kind == .created
-            case .wavetable:
+            case .wavetable, .sid:
                 true
         }
     }
@@ -71,6 +79,10 @@ public enum Instrument: Codable, Equatable, Identifiable, Sendable {
                 instrument.id = UUID()
                 instrument.name = Self.duplicatedName(instrument.name)
                 return .wavetable(instrument)
+            case var .sid(instrument):
+                instrument.id = UUID()
+                instrument.name = Self.duplicatedName(instrument.name)
+                return .sid(instrument)
         }
     }
 

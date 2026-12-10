@@ -7,6 +7,7 @@ public enum OCSPackageExporter {
         case missingInstrument(Int)
         case unsupportedInstrument(Int)
         case unsupportedChannelCount(Int)
+        case unsupportedSoundTarget(SoundTarget)
 
         public var description: String {
             switch self {
@@ -16,6 +17,8 @@ public enum OCSPackageExporter {
                     "missing source instrument \(index + 1)"
                 case let .unsupportedInstrument(index):
                     "unsupported source instrument \(index + 1)"
+                case let .unsupportedSoundTarget(target):
+                    "OCS export cannot write a song for the \(target.rawValue) sound target"
                 case let .unsupportedChannelCount(count):
                     "OCS export supports at most \(TargetProfile.maximumOCSChannels) channels; this song has \(count). It can still be played and edited on macOS."
             }
@@ -23,6 +26,7 @@ public enum OCSPackageExporter {
     }
 
     public static func export(_ result: TargetLabCompilationResult, to outputURL: URL) throws -> OCSPackageManifest {
+        try validateSoundTarget(result)
         try validateChannelCount(result)
         guard let package = result.package else { throw ExportError.missingPackage }
 
@@ -59,6 +63,12 @@ public enum OCSPackageExporter {
         return manifest
     }
 
+    static func validateSoundTarget(_ result: TargetLabCompilationResult) throws {
+        guard result.preparedSong.soundTarget == .amigaOCS else {
+            throw ExportError.unsupportedSoundTarget(result.preparedSong.soundTarget)
+        }
+    }
+
     /// Validate both sources, including manually assembled compilation results.
     static func validateChannelCount(_ result: TargetLabCompilationResult) throws {
         let count = max(result.preparedSong.channelCount, result.package?.channelCount ?? 0)
@@ -83,6 +93,8 @@ public enum OCSPackageExporter {
         let wavetablePeriodScale: Double?
         var wavetableFrameOffsets: [Int]?
         switch song.instruments[asset.sourceInstrumentIndex] {
+            case .sid:
+                throw ExportError.unsupportedInstrument(asset.sourceInstrumentIndex)
             case let .sample(sample):
                 frames = sample.frames
                 wavetableBodyOffsetBytes = nil

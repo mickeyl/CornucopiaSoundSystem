@@ -1,3 +1,8 @@
 "OCS channel limit" = "OCS-Kanalgrenze";
 "OCS export supports at most four channels." = "Der OCS-Export unterstützt höchstens vier Kanäle.";
 "Keep this song for macOS playback and editing." = "Dieser Song kann unter macOS abgespielt und bearbeitet werden.";
+"Sound target" = "Klangziel";
+"This song is written for another sound target and cannot be exported to OCS." = "Dieser Song ist für ein anderes Klangziel geschrieben und lässt sich nicht nach OCS exportieren.";
+"Export it with the exporter of its own target." = "Der Export erfolgt mit dem Exporter des eigenen Ziels.";
+"SID instruments have no OCS representation." = "SID-Instrumente haben keine OCS-Entsprechung.";
+"Export this song with the C64 target." = "Dieser Song lässt sich mit dem C64-Ziel exportieren.";

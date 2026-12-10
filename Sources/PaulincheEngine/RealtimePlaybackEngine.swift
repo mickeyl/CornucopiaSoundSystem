@@ -143,6 +143,12 @@ public final class RealtimePlaybackEngine: @unchecked Sendable {
     ) throws {
         stop()
 
+        // Only the Paula renderer exists so far. Feeding it a SID song would
+        // play its sample voice through Paula and its chip voices as silence.
+        guard song.soundTarget == .amigaOCS else {
+            throw RealtimePlaybackEngineError.unsupportedSoundTarget(song.soundTarget)
+        }
+
         setMasterGain(masterGain)
 
         let renderer = RealtimeSongRenderer(

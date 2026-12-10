@@ -566,6 +566,9 @@ enum HippelInstrumentMapper {
                 case var .wavetable(instrument):
                     instrument.name += String(format: " V%02d F%02d", first.envelope, first.frequency)
                     instruments[index] = .wavetable(instrument)
+                case .sid:
+                    // The mapper only ever builds sample and wavetable instruments.
+                    break
             }
         }
         // Traced as long as the longest note and still sounding there: the

@@ -934,7 +934,7 @@ private struct RealtimeChannelVoice {
             case let .wavetable(wavetable):
                 self.preparedSample = nil
                 self.preparedWavetable = PreparedWavetableVoice(wavetable)
-            case nil:
+            case .sid, nil:
                 self.preparedSample = nil
                 self.preparedWavetable = nil
         }
@@ -992,7 +992,7 @@ private struct RealtimeChannelVoice {
             case let .wavetable(wavetable):
                 preparedSample = nil
                 preparedWavetable = PreparedWavetableVoice(wavetable)
-            case nil:
+            case .sid, nil:
                 preparedSample = nil
                 preparedWavetable = nil
         }
@@ -1031,6 +1031,8 @@ private struct RealtimeChannelVoice {
                           at: elapsedFrames / max(1, sampleRate)
                       ) ?? 1) > 0.000_001
                 else { return nil }
+            case .sid:
+                return nil
         }
 
         let pitch = Double(note.midiNote + arpeggioSemitoneOffset)

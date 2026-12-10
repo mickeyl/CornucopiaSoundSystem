@@ -71,6 +71,7 @@ public enum OCSTestProjectExporter {
         displayMode: OCSDisplayMode = .debug,
         wavetableHeadroom: Double = WavetableInstrument.defaultOscillatorHeadroom
     ) throws -> OCSTestProjectManifest {
+        try OCSPackageExporter.validateSoundTarget(result)
         try OCSPackageExporter.validateChannelCount(result)
         guard let package = result.package else { throw ExportError.missingPackage }
         let usedInstruments = Set(package.sampleAssets.map(\.sourceInstrumentIndex))
@@ -3336,7 +3337,7 @@ public enum OCSTestProjectExporter {
             switch instrument {
                 case let .sample(sample):
                     return "        dc.b    \(sample.defaultVolume)"
-                case .wavetable:
+                case .wavetable, .sid:
                     return "        dc.b    64"
             }
         }.joined(separator: "\n")
@@ -3614,6 +3615,9 @@ public enum OCSTestProjectExporter {
                         macro: macro,
                         wavetableFrameOffsets: sampleFile.wavetableFrameOffsets
                     )
+                case .sid:
+                    // Unreachable through `export`, which rejects SID songs.
+                    continue
             }
         }
         return payloads

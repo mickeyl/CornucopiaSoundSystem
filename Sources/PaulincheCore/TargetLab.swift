@@ -664,6 +664,8 @@ public enum TargetLabCompiler {
                     sourceSampleRate: nil,
                     wavetableLayout: layout
                 )
+            case .sid:
+                return nil
         }
     }
 
@@ -748,6 +750,14 @@ public enum TargetLabAnalyzer {
 
         var findings = instruments.flatMap(\.findings) + WavetablePatternTimbre.findings(song: song)
             + SongBankModulationPlan.findings(song: song)
+        if song.soundTarget != .amigaOCS {
+            findings.append(TargetFinding(
+                severity: .error,
+                subject: "Sound target",
+                message: "This song is written for another sound target and cannot be exported to OCS.",
+                suggestion: "Export it with the exporter of its own target."
+            ))
+        }
         if song.channelCount > TargetProfile.maximumOCSChannels {
             findings.append(TargetFinding(
                 severity: .error,
@@ -815,6 +825,22 @@ public enum TargetLabAnalyzer {
                     index: index,
                     uses: uses,
                     profile: profile
+                )
+            case let .sid(sid):
+                return TargetInstrumentReport(
+                    id: sid.id,
+                    index: index,
+                    name: sid.name,
+                    mode: .unused,
+                    usedNoteCount: uses.entries.count,
+                    maxEffectiveSampleRate: nil,
+                    chipRAMBytes: 0,
+                    findings: [TargetFinding(
+                        severity: .error,
+                        subject: sid.name,
+                        message: "SID instruments have no OCS representation.",
+                        suggestion: "Export this song with the C64 target."
+                    )]
                 )
         }
     }

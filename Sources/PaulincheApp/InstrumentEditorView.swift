@@ -58,6 +58,8 @@ struct InstrumentEditorView: View {
                             index: index,
                             wavetable: wavetable
                         )
+                    case .sid:
+                        SIDInstrumentEditorPlaceholderView()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -93,7 +95,7 @@ struct InstrumentEditorView: View {
               model.song.instruments.indices.contains(index)
         else { return 560 }
         switch model.song.instruments[index] {
-            case .sample:
+            case .sample, .sid:
                 return 560
             case .wavetable:
                 return 780
@@ -215,6 +217,8 @@ private struct InstrumentEditorHeader: View {
                 "SAMPLE"
             case let .wavetable(wavetable):
                 wavetable.attack == nil ? "WAVETABLE" : "HYBRID"
+            case .sid:
+                String(localized: "SID", table: "SID", bundle: .module)
         }
     }
 
@@ -228,6 +232,8 @@ private struct InstrumentEditorHeader: View {
                 } else {
                     "\(wavetable.frameCount) × \(AppUnitFormatter.integer(wavetable.frameSize, unit: "frames")) · \(AppUnitFormatter.integer(wavetable.frameCount * wavetable.frameSize, unit: "samples"))"
                 }
+            case let .sid(sid):
+                String(localized: "SID voice, \(sid.sequence.steps.count) steps", table: "SID", bundle: .module)
         }
     }
 

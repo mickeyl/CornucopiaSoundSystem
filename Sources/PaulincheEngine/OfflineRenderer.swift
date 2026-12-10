@@ -12,7 +12,10 @@ public struct OfflineRenderOptions: Equatable, Sendable {
 }
 
 public enum OfflineRenderer {
+    /// Renders an OCS song through the Paula voice model. A song for another
+    /// sound target yields no audio here; it has its own renderer.
     public static func render(song: PaulincheSong, options: OfflineRenderOptions = OfflineRenderOptions()) -> [Float] {
+        guard song.soundTarget == .amigaOCS else { return [] }
         var voices = Array(repeating: ChannelVoice(), count: song.channelCount)
         var instrumentMemory = Array<Int?>(repeating: nil, count: song.channelCount)
         var output: [Float] = []
@@ -452,7 +455,7 @@ private struct ChannelVoice {
                 case let .wavetable(wavetable):
                     preparedSample = nil
                     preparedWavetable = PreparedWavetableVoice(wavetable)
-                case nil:
+                case .sid, nil:
                     preparedSample = nil
                     preparedWavetable = nil
             }
@@ -591,7 +594,7 @@ private struct ChannelVoice {
             case let .wavetable(wavetable):
                 self.preparedSample = nil
                 self.preparedWavetable = PreparedWavetableVoice(wavetable)
-            case nil:
+            case .sid, nil:
                 self.preparedSample = nil
                 self.preparedWavetable = nil
         }

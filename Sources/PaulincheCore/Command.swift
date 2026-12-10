@@ -683,7 +683,9 @@ public enum PaulincheCommandExecutor {
             case .createSynthInstrument:
                 appendInstrument(.wavetable(WavetableEditor.generatedInstrument(name: "New Synth", waveform: .pulse)), state: &state)
             case .importSampleInstruments:
-                guard case let .instruments(instruments) = payload, !instruments.isEmpty else { return }
+                guard case let .instruments(candidates) = payload else { return }
+                let instruments = candidates.filter(state.song.soundTarget.accepts)
+                guard !instruments.isEmpty else { return }
                 let firstImportedIndex = state.song.instruments.count
                 state.song.instruments.append(contentsOf: instruments)
                 state.selectedInstrument = firstImportedIndex
@@ -1420,7 +1422,10 @@ public enum PaulincheCommandExecutor {
         state.selectedInstrument = visibleIndices[targetPosition]
     }
 
+    /// The one place a single new instrument enters a song, so a song never
+    /// holds an instrument its sound target cannot play.
     private static func appendInstrument(_ instrument: Instrument, state: inout PaulincheAppState) {
+        guard state.song.soundTarget.accepts(instrument) else { return }
         state.song.instruments.append(instrument)
         state.selectedInstrument = state.song.instruments.count - 1
     }

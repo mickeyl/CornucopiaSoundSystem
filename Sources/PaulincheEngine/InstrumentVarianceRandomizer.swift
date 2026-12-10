@@ -78,6 +78,8 @@ enum InstrumentPlaybackVariance {
                 let maximumAdditionalOffset = max(0, min(wavetable.variance.startOffsetFrames, wavetable.frameSize - 1))
                 let randomizedOffset = randomizer.positiveFrames(maximum: maximumAdditionalOffset)
                 return Double(randomizedOffset) / Double(max(1, wavetable.frameSize))
+            case .sid:
+                return 0
         }
     }
 
@@ -111,6 +113,8 @@ extension Instrument {
                 sample.variance
             case let .wavetable(wavetable):
                 wavetable.variance
+            case .sid:
+                InstrumentVariance()
         }
     }
 }

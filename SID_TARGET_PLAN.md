@@ -520,6 +520,36 @@ Required policies:
 
 Do not build the full editor yet.
 
+#### Phase 2 outcomes (2026-12-10)
+
+Model, all in `PaulincheCore`:
+
+- `SoundTarget` and `SIDVoiceLayout` (`SoundTarget.swift`). `PaulincheSong.soundTarget` is set at creation and has no public setter; `sidSettings` holds `SIDSongSettings`. Both keys are written only for SID songs, so OCS projects keep their file shape.
+- `SIDSongSettings` additionally carries `idleFilter`, the filter state while no instrument owns the filter.
+- `SIDInstrument` with `SIDADSR`, `SIDWaveformMask`, `SIDStepSequence` (1 to 32 steps, 1 to 16 calls per step, optional loop start), `SIDPulseWidthProgram`, `SIDVibrato` and `SIDFilterProgram`.
+- A sequence step names its waveform or inherits the instrument's `baseWaveform`, and takes its pitch relative to the tracker note or as an absolute MIDI note.
+- Deviations from the suggested shape: `glide` and `provenance` are not in the model yet. Glide enters together with its fixed-point definition and the tone-portamento effect; provenance enters with the first producer of captured instruments.
+- `SIDVibrato` is specified by additions only (`delayCalls`, `halfPeriodCalls`, `step` in 1/256 semitone) so the 6510 player needs no multiplication.
+
+Policy for every site that matches on `Instrument`:
+
+| Site | Policy for `.sid` |
+| --- | --- |
+| `TargetLabAnalyzer` | error finding "Sound target" for any non-OCS song, error finding per SID instrument; no package is compiled |
+| `OCSPackageExporter`, `OCSTestProjectExporter` | `validateSoundTarget` throws `unsupportedSoundTarget` at both public entry points |
+| `OCSPlaybackReferencePlayer.traceOnePass` | empty trace for a non-OCS song |
+| `OfflineRenderer.render` | no audio for a non-OCS song |
+| `RealtimePlaybackEngine.play` | throws `RealtimePlaybackEngineError.unsupportedSoundTarget` until Phase 6 adds the backend |
+| `InstrumentAuditionEngine` | `noteOn` ignores SID instruments; inner voice paths are inert |
+| `RealtimeSongRenderer`, `OfflineRenderer` voices, variance randomizer | inert, unreachable through the entries above |
+| Waveform lanes, ghost flags | empty lane; a flag without natural end |
+| `ControlSurfaceProjector` | read-only instrument scene of kind `.sid` without parameters; the MK2 mapper draws it with the kit's plain layout until PaulincheSurfaceKit gets SID pages (Phase 7, needs a CompleteControl change) |
+| App model and views | rename and colour work; audition, output level and encoder edits are refused; the editor shows a localized placeholder |
+
+Enforcement of the target rule: `SoundTarget.accepts(_:)` guards `appendInstrument` and `importSampleInstruments` in `PaulincheCommandExecutor`, the only two ways an instrument enters a song. `SIDVoiceLayout.accepts(_:onChannel:)` states the per-channel rule; the SID compiler enforces it as an error in Phase 3, the editing commands enforce it in Phase 7 when SID songs become editable.
+
+SID project creation stays gated simply because no command or UI creates a SID song yet.
+
 ### Phase 3 — compiled program, player kernel and reference trace
 
 Deliverables:

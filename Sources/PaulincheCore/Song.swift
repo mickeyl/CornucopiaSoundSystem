@@ -31,6 +31,11 @@ public struct PaulincheSong: Codable, Equatable, Sendable {
     public var tempo: Int
     public var speed: Int
     public var playbackMode: SongPlaybackMode
+    /// The machine this song is written for. It is fixed at creation: a song
+    /// never changes its target in place.
+    public private(set) var soundTarget: SoundTarget
+    /// Chip-wide settings of a SID song; unused and not persisted for OCS.
+    public var sidSettings: SIDSongSettings
     /// Optional per-row tick pattern that replaces the fixed `speed` while
     /// active. Row N of the play stream runs for `groove[N % groove.count]`
     /// VBlank ticks, so alternating values (e.g. `[6, 7]`) yield an average
@@ -52,10 +57,14 @@ public struct PaulincheSong: Codable, Equatable, Sendable {
         orders: [OrderEntry] = [OrderEntry(patternID: Pattern.defaultID)],
         patterns: [Pattern] = [Pattern(id: Pattern.defaultID)],
         instruments: [Instrument] = [],
-        bankModulations: [SongBankModulation] = []
+        bankModulations: [SongBankModulation] = [],
+        soundTarget: SoundTarget = .amigaOCS,
+        sidSettings: SIDSongSettings = SIDSongSettings()
     ) {
         self.title = title
-        self.channelCount = max(1, channelCount)
+        self.channelCount = soundTarget.fixedChannelCount ?? max(1, channelCount)
+        self.soundTarget = soundTarget
+        self.sidSettings = sidSettings
         self.tempo = tempo
         self.speed = speed
         self.playbackMode = playbackMode
@@ -85,11 +94,15 @@ public struct PaulincheSong: Codable, Equatable, Sendable {
         case patterns
         case instruments
         case bankModulations
+        case soundTarget
+        case sidSettings
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         title = try container.decode(String.self, forKey: .title)
+        soundTarget = try container.decodeIfPresent(SoundTarget.self, forKey: .soundTarget) ?? .amigaOCS
+        sidSettings = try container.decodeIfPresent(SIDSongSettings.self, forKey: .sidSettings) ?? SIDSongSettings()
         channelCount = max(1, try container.decodeIfPresent(Int.self, forKey: .channelCount) ?? PaulincheConstants.channelCount)
         tempo = try container.decode(Int.self, forKey: .tempo)
         speed = try container.decode(Int.self, forKey: .speed)
@@ -117,6 +130,12 @@ public struct PaulincheSong: Codable, Equatable, Sendable {
         try container.encode(patterns, forKey: .patterns)
         try container.encode(instruments, forKey: .instruments)
         if !bankModulations.isEmpty { try container.encode(bankModulations, forKey: .bankModulations) }
+        // OCS songs keep their established file shape, so projects written
+        // before the SID target existed stay byte-compatible.
+        if soundTarget != .amigaOCS {
+            try container.encode(soundTarget, forKey: .soundTarget)
+            try container.encode(sidSettings, forKey: .sidSettings)
+        }
     }
 }
 
