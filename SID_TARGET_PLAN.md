@@ -805,7 +805,7 @@ Exit criteria:
 
 **App and CLI.** For a SID song the Target menu and the toolbar offer "Play in C64 Emulator" (Option-Command-R): `PaulincheAppModel.playSongInC64Emulator()` exports into `~/Library/Caches/Paulinche/C64 Preview/` and runs `make run` there. "Export C64 Test Project…" and "Export and Play in C64 Emulator…" do the same through a save panel. `ExportedProjectRunner` runs make with Homebrew's tool folders on the `PATH`, writes its output to `run.log` in the project, reports a failure with the last line a tool wrote, and ends the emulator of the previous run before it starts the next. `make sid-project-run PROJECT=…` and `paulinche export-sid-test … --run-emulator` do it from the shell.
 
-**Emulator choice.** VICE's `x64sc`: cycle-exact, reSID for both chips, every option on the command line, and already the machine of the parity harness, so what plays is what was proven. Homebrew installs it (`make sid-tools-install`).
+**Emulator choice.** VICE's `x64sc`: cycle-exact, reSID for both chips, every option on the command line, and already the machine of the parity harness, so what plays is what was proven. Homebrew installs it (`make sid-tools-install`). The launcher starts VICE with its largest sound fragment and a 100 ms buffer (`-soundfragsize 4 -soundbufsize 100`): with the default fragment of 32 frames the emulator stalls for good in its sound output on a Bluetooth headset, the C64 stands still after the autostart, and nothing in the exported program is at fault. Found on 2026-12-10 with a headset as the default output; the earlier check had only looked at a headless run.
 
 **Contract v1 effects.** `0xy`, `1xx`, `2xx`, `3xx`, `4xy`, `ECx`, `EDx` and `L00` are in the compiler, the kernel and the 6510 player; `Docs/sid-effects.md` is the reference and the matrix of what is refused. The decisions behind it:
 
@@ -836,6 +836,8 @@ Only start this after `.prg` parity exists. PSID packaging without a proven play
 ### Phase 10 — HVSC Trace Lab, explicitly optional
 
 Do not start before Phase 8. This is a separate product surface.
+
+Feasibility was surveyed on 2026-12-10; `Docs/sid-hvsc-import-feasibility.md` holds the findings and `Studies/HVSCSurvey` the scripts. In short: whole-song import is out of reach as a general feature, sound import is realistic, and it needs the instrument model to grow first (pulse table or direction and free-run, a filter table per step, a test-bit step flag). Only 19% of the easy tunes fit the model as it is, 76% once pulse and filter can follow tables. A first version captures with `vsid` and needs no 6510 core in the app. Nothing from HVSC ships with the app.
 
 Long-term goal:
 
