@@ -287,7 +287,12 @@ func run(_ arguments: [String]) throws {
             guard arguments.count >= 3 else { throw CLIError.missingPath }
             let sampleRate = arguments.count >= 4 ? (Double(arguments[3]) ?? 44_100) : 44_100
             let song = try ProjectStore.load(from: URL(fileURLWithPath: arguments[1]))
-            let audio = OfflineRenderer.render(song: song, options: OfflineRenderOptions(sampleRate: sampleRate, maxSeconds: 180))
+            let audio = switch song.soundTarget {
+                case .amigaOCS:
+                    OfflineRenderer.render(song: song, options: OfflineRenderOptions(sampleRate: sampleRate, maxSeconds: 180))
+                case .commodoreSID:
+                    try SIDOfflineRenderer.render(song: song, sampleRate: sampleRate)
+            }
             try WAVExporter.writeMonoFloatWAV(samples: audio, sampleRate: sampleRate, to: URL(fileURLWithPath: arguments[2]))
             print("Rendered \(audio.count) frames to \(arguments[2])")
         case "render-project-stereo":
