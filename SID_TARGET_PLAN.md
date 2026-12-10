@@ -1,7 +1,7 @@
 # SID Target Implementation Plan
 
-**Date:** 2026-12-09  
-**Status:** Proposed implementation contract, revised after independent review  
+**Date:** 2026-12-09, revised 2026-12-10  
+**Status:** Implementation contract. Phase 0 is done except for the license decision; see "Phase 0 outcomes".  
 **Audience:** A fresh implementation context. Read this file together with `AGENTS.md` before editing.
 
 ## Mission
@@ -14,9 +14,9 @@ The goal is not a loosely SID-flavoured software synth. The goal is a tracker ta
 
 These are decisions already made with the product owner. Do not reopen them unless a hard technical contradiction is discovered.
 
-1. **Target per song, not mixed songs.** A project is either an Amiga OCS project or a C64 SID project. Do not allow mixed OCS/SID instruments in one song.
+1. **Target per song, not mixed songs.** A project is either an Amiga OCS project or a C64 SID project. A SID project holds `.sid` instruments for its three chip voices and `.sample` instruments for its sample voice; `.wavetable` instruments and Paula semantics do not exist in it.
 2. **SID export is a core requirement.** It is not a later bonus. Architecture, timing, persistence and feature gating must be export-aware from the first milestone.
-3. **Fixed voice mapping.** SID songs initially have exactly three tracker channels. Channel 0 drives SID voice 1, channel 1 voice 2, channel 2 voice 3. No dynamic voice stealing.
+3. **Fixed voice mapping, four channels (owner decision 2026-12-10).** SID songs have exactly four tracker channels from the first milestone. Channel 0 drives SID voice 1, channel 1 voice 2, channel 2 voice 3. Channel 3 is the **sample voice**, a 4-bit digi played through the shared `$D418` volume register. No dynamic voice stealing. The sample voice has low implementation priority: the song model, the compiled program and the kernel carry it from the start, its audible driver lands late (Phase 8). See "Sample voice".
 4. **PAL first.** Implement the PAL C64 target first. NTSC is a later target profile, not an afterthought in the data model.
 5. **One player call per frame in v1.** True multispeed means multiple evenly spaced player calls per frame and is explicitly out of scope for the first persistent format. Instrument sequence speed may still be expressed as a number of player calls per step.
 6. **A SID instrument is a small program, not static settings.** It must model waveform/pitch/gate sequencing, pulse-width motion, vibrato/glide and filter interaction. A plain waveform+ADSR preset model would repeat the failed `sidmachine` assumption.
@@ -94,7 +94,7 @@ public enum SoundTarget: String, Codable, CaseIterable, Sendable {
 Rules:
 
 - Existing projects decode as `.amigaOCS` when the key is absent.
-- New SID projects default to exactly three channels.
+- SID projects have exactly four channels: three chip voices and the sample voice.
 - Target conversion is not a silent toggle. In v1 it is sufficient to require creating a new project of the desired target.
 - Command-level operations (create, import, paste, drop, duplicate, library insertion) must enforce instrument/target compatibility. Target Lab validation alone is too late.
 
@@ -240,6 +240,33 @@ Pitch must be integer-only in the shared contract:
 
 Do not copy ProTracker period semantics blindly. SID frequency registers are linear in frequency, so slide/glide semantics need an explicit fixed-point definition before implementation.
 
+## Sample voice
+
+Channel 3 of a SID song plays sample instruments. It is specified now so that no earlier phase has to be reopened, and implemented last.
+
+### Technique
+
+- Playback is the classic volume-register digi: an NMI from CIA 2 timer A writes one 4-bit sample value into the low nibble of `$D418` per timer underflow.
+- The player keeps a shadow of the `$D418` high nibble (filter mode, voice 3 off). The NMI handler writes `sample nibble | shadow`. While a sample plays, the frame player updates the shadow and does not write `$D418` itself; a filter-mode change reaches the chip with the next sample, at most one sample period later.
+- While no sample plays, the NMI is off and `$D418` carries `masterVolume` as in a three-voice song. A sample ends by restoring `masterVolume`.
+- Pitch is a CIA timer latch per note, taken from a generated table (`chip clock / (sample rate * 2^(semitones / 12))`), identical on host and target. There is no interpolation and no period slide.
+- Sample data is stored 4-bit, two values per byte. Target Lab accounts for it in the memory budget. One-shot and forward loop are supported; everything else in `SampleInstrument` that has no target meaning is a Target Lab error.
+
+### Consequences that are hardware facts, not bugs
+
+- `$D418` scales the whole chip mix. While a sample plays, the three chip voices are amplitude-modulated by the sample values. This is how volume-register digis sound on a C64, and reSIDfp reproduces it, so host playback tells the truth.
+- A 6581 reproduces volume-register digis at a usable level. A stock 8580 plays them very quietly. Target Lab warns when a song with `chipModel = csg8580` uses the sample voice. Boost tricks that sacrifice a chip voice are not part of v1.
+- The NMI steals CPU time from the frame player: about 30 to 45 cycles per sample, so roughly a third of the CPU at 8 kHz. The cycle budget in Target Lab includes the sample rate of the fastest note in the song.
+- The 300-cycle hard-restart gap is exact only while no sample plays. With an active sample the NMI stretches it by its own handler time for every sample that falls into the gap. The contract states this as a bounded tolerance rather than modelling NMI phase in the kernel.
+
+### Contract shape
+
+- The kernel does not emit sample values as register writes. A player call carries at most one `SIDSampleCommand` in its transport metadata: start (sample index, timer latch) or stop. The sample stream itself is a deterministic function of that command: one value every `latch + 1` cycles from the trigger point.
+- Parity compares two things separately: the ordered player writes with all sample-stream `$D418` writes removed, and the sample stream as a sequence of values plus its period.
+- Supported on channel 3 in v1: note trigger, instrument selection, note off and `ECx` note cut. Every other effect on channel 3 is a hard error.
+- A cell on channels 0 to 2 that references a sample instrument, and a cell on channel 3 that references a SID instrument, are rejected by the editing commands and are Target Lab errors.
+- Until the sample driver exists, channel 3 compiles and its commands appear in traces, and Target Lab reports an explicit "sample voice is not rendered yet" warning. It is never dropped silently.
+
 ## Volume, mute and metering policy
 
 The hardware reality constrains the product:
@@ -247,7 +274,7 @@ The hardware reality constrains the product:
 - There is no exportable per-voice volume.
 - `outputLevel` is rejected as a persistent instrument property.
 - `Cxx`, `Axy` and `7xy` are unsupported hard errors in SID v1 unless a future design maps them explicitly to sustain or shared master volume.
-- Song-global `masterVolume` is legal because it maps to `$D418` and affects the whole chip.
+- Song-global `masterVolume` is legal because it maps to `$D418` and affects the whole chip. The sample voice borrows that same nibble while a sample plays; see "Sample voice".
 
 Mute/solo are host-only monitor operations, not song semantics. Implement them in the host write-application layer by suppressing waveform bits for muted/non-solo voices while allowing the underlying player state to continue. Do not claim this is a target feature.
 
@@ -440,6 +467,20 @@ Exit criteria:
 - Automatic register-dump extraction works for a trivial player.
 - OCS golden baseline exists before shared playback/model code is touched.
 
+#### Phase 0 outcomes (2026-12-10)
+
+- **Assembler:** 64tass 1.60.3243 (Homebrew formula `tass64`, binary `64tass`). No blocking problem; `xa` is not needed.
+- **Emulator:** VICE 3.10 `x64sc`. Headless invocation: `-default -console -silent -pal -warp -debugcart -limitcycles <n> -sounddev dump -soundarg <file> -autostartprgmode 1 -autostart <prg>`. A run including KERNAL boot takes about one second.
+- **Run end:** the program writes its status to `$d7ff`; `-debugcart` exits the emulator with it. `-limitcycles` only guards against a hang.
+- **Trace:** the dump lists one `<cycle delta> <register> <value>` line per write, in order. Writes to the unused registers `$1e`/`$1f` are recorded and inert, so they serve as the end-of-call marker of the trace build.
+- **Cost measurement:** CIA 1 timer A runs across the call and its raw value is the marker payload. An empty first call yields the overhead to subtract (23 cycles in the spike).
+- **Hard restart:** reset group, exact 300-cycle gap and trigger group fit one call; measured gap 300 cycles, call cost 363 cycles. The delay loop must not cross a page; the player asserts that at assembly time.
+- **Call position:** the trace build calls `play` at raster line `$fb`. From there no badline occurs for about 6,800 cycles. Called on lines 56 to 58 the same code measured a 343-cycle gap. The exact-gap contract therefore holds for a call below the display; a caller inside the display accepts a stretch of 43 cycles per badline.
+- **libresidfp:** tag `v1.3.0` = `5393471a02a505ff43aa710148b2d35289b72c31`, confirmed against the upstream repository. Vendoring layout: upstream sources unmodified under `Sources/CResidfp/libresidfp/`, the C bridge next to them in `Sources/CResidfp/`, its public header in `Sources/CResidfp/include/`.
+- **OCS golden baseline:** `OCSGoldenPCMTests` (PaulincheEngineTests) hashes the raw Float32 output of `OfflineRenderer` and `RealtimeSongRenderer` for four fixtures. Run `swift test --filter OCSGoldenPCMTests` before and after every shared-code change.
+- **Reproduce:** `make sid-tools-install`, `make sid-tools-check`, `make sid-spike`. Details in `Studies/SIDToolchainSpike/README.md`.
+- **Still open:** the outbound license (question 6). Nothing GPL enters the tree before it is answered; Phases 2 to 4 do not depend on it.
+
 ### Phase 1 — standalone libresidfp bridge
 
 Deliverables:
@@ -493,7 +534,7 @@ Deliverables:
 
 Exit criteria:
 
-- Can trace one simple three-channel song player-call by player-call.
+- Can trace one simple four-channel song player-call by player-call, with channel 3 producing sample commands.
 - Emits ordered writes, not just final state.
 - Handles order repeats and at least basic `Bxx`/`Dxx` according to the chosen subset or rejects them explicitly.
 - Produces explicit unsupported-feature errors rather than silent drops.
@@ -556,7 +597,7 @@ Deliverables:
 
 Exit criteria:
 
-- Play a three-channel SID arrangement in the app.
+- Play a SID arrangement in the app; the three chip voices sound, the sample voice still reports its "not rendered yet" warning.
 - Start, stop, pause/resume, arrangement/pattern loop, mute/solo and metronome work.
 - OCS golden PCM fixture remains unchanged.
 - Performance smoke shows no new main-audio-thread stalls.
@@ -585,6 +626,7 @@ Deliverables:
 
 - Contract v1 effects one at a time, each with host/reference/6510 parity fixtures.
 - `SIDTestProjectExporter` productization in `PaulincheIO`.
+- Sample voice, after the three-voice export is productized: host NMI-stream emulation in the chip runtime, the 6510 NMI handler, 4-bit sample packing, the timer-latch table, the two-part parity comparison and the Target Lab budget rules from "Sample voice".
 - Export UI/CLI integration.
 - Factory library of at least 20-50 handcrafted SID instruments before any HVSC work.
 - One or more small demo SID songs.
@@ -593,7 +635,7 @@ Deliverables:
 
 Exit criteria:
 
-- Export a small three-channel fixture and musical demo.
+- Export a small fixture and a musical demo, first with three chip voices, then with the sample voice.
 - Run them in `x64sc`.
 - Compare ordered write traces against the Swift kernel.
 - No parity fixture regresses.
@@ -645,6 +687,7 @@ Follow `AGENTS.md`; do not run broad checks for documentation-only edits.
 ## Explicit do-not list
 
 - Do not make SID a third sample/wavetable-like voice inside `RealtimeChannelVoice`.
+- Do not render the SID sample voice through the Paula sample path or mix it after the chip. It is a `$D418` write stream into the same emulated chip.
 - Do not instantiate one independent SID chip per tracker channel for the main mix; that breaks the shared filter and hardware semantics.
 - Do not use `libsidplayfp` tune playback as the synthesis engine.
 - Do not overload `SongPlaybackMode` as the target selector.
@@ -663,6 +706,7 @@ These are deliberately spike-owned rather than solved on paper:
 1. Exact zero-page and memory layout for the 6510 player — owner: Phase 0/4.
 2. Exact fixed-point representation for pitch slides and vibrato — owner: Phase 3 before implementing those effects.
 3. Exact canonical write ordering within each voice group — owner: Phase 3/4; freeze before fixtures multiply.
+7. Sample voice: base sample rate and its upper limit, the exact tolerance of the hard-restart gap under an active NMI, and whether the handler needs a stable-timing variant — owner: Phase 8, before the driver is written.
 4. Whether explicit per-step filter tables replace or augment the initial linear sweep — owner: after Phase 4, before factory content.
 5. Whether `OrderEntry.repeatCount` is supported in the first SID export or initially rejected — decide in Phase 3; do not copy the OCS gap accidentally.
 6. Exact public license outcome if the owner chooses GPL-2.0-or-later rather than the recommended GPL-3.0-or-later — owner: Phase 0 licensing commit.

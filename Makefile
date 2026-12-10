@@ -1,4 +1,4 @@
-.PHONY: help run build test release ocs-tools-install ocs-tools-check ocs-check-raster-budget ocs-smoke-projects ocs-smoke-trace ocs-parity-projects ocs-parity-fixtures ocs-parity ocs-parity-showcase ocs-music-previews ocs-sketch ocs-project-trace ocs-project-run ocs-project-run-showcase clean
+.PHONY: help run build test release sid-tools-install sid-tools-check sid-spike ocs-tools-install ocs-tools-check ocs-check-raster-budget ocs-smoke-projects ocs-smoke-trace ocs-parity-projects ocs-parity-fixtures ocs-parity ocs-parity-showcase ocs-music-previews ocs-sketch ocs-project-trace ocs-project-run ocs-project-run-showcase clean
 
 .DEFAULT_GOAL := help
 
@@ -24,6 +24,8 @@ PYTHON ?= python3
 BREW ?= brew
 OCS_BREW_FORMULAE := libxmp fs-uae-emulator fs-uae-launcher m68k-elf-binutils m68k-elf-gcc coreutils
 OCS_BREW_TAPS := vanille/local
+SID_BREW_FORMULAE := tass64 vice
+SID_SPIKE_DIR ?= /tmp/paulinche-sid-spike
 
 help: ## Diese Übersicht anzeigen
 	@echo "Paulinche — verfügbare Targets:"
@@ -117,6 +119,33 @@ ocs-tools-check: ## OCS-Toolchain und ROM-Pfad prüfen
 		printf "     Provide a legally owned Kickstart ROM or override KICKSTART_ROM=...\n"; \
 	fi; \
 	exit "$$missing"
+
+sid-tools-install: ## C64-Toolchain (64tass, VICE) via Homebrew einrichten
+	@command -v "$(BREW)" >/dev/null 2>&1 || { echo "Homebrew not found. Install it from https://brew.sh first."; exit 127; }
+	$(BREW) install $(SID_BREW_FORMULAE)
+	$(MAKE) sid-tools-check
+
+sid-tools-check: ## C64-Toolchain prüfen
+	@set -e; \
+	missing=0; \
+	for tool in swift x64sc; do \
+		if command -v "$$tool" >/dev/null 2>&1; then \
+			printf "ok  %s\n" "$$tool"; \
+		else \
+			printf "miss %s\n" "$$tool"; \
+			missing=1; \
+		fi; \
+	done; \
+	if command -v 64tass >/dev/null 2>&1 || command -v tass64 >/dev/null 2>&1; then \
+		printf "ok  64tass\n"; \
+	else \
+		printf "miss 64tass\n"; \
+		missing=1; \
+	fi; \
+	exit "$$missing"
+
+sid-spike: ## 6510-Minimalprogramm in VICE ausführen und SID-Registertrace prüfen
+	$(PYTHON) Studies/SIDToolchainSpike/run_spike.py --build-dir "$(SID_SPIKE_DIR)"
 
 ocs-check-raster-budget:
 	@case "$(OCS_TRACE_MAX_RASTER)" in ''|*[!0-9]*) echo "OCS_TRACE_MAX_RASTER must be an integer from 0 through $(OCS_TRACE_HARD_MAX_RASTER)."; exit 2;; esac
