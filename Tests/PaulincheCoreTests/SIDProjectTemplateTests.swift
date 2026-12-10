@@ -77,4 +77,20 @@ final class SIDProjectTemplateTests: XCTestCase {
             XCTAssertEqual(state.song.patterns[0].rows[0].cells[channel].instrument, 0)
         }
     }
+
+    func testANewSynthInstrumentIsWhatTheTargetSynthesisesWith() {
+        var sid = PaulincheAppState(song: SIDProjectTemplate.song())
+        PaulincheCommandExecutor.execute(.createSynthInstrument, state: &sid)
+        guard case .sid? = sid.song.instruments.last else {
+            return XCTFail("expected a SID instrument, got \(String(describing: sid.song.instruments.last))")
+        }
+        XCTAssertEqual(sid.selectedInstrument, sid.song.instruments.count - 1)
+        XCTAssertEqual(SIDProgramCompiler.compile(song: sid.song).errors, [])
+
+        var ocs = PaulincheAppState(song: PaulincheSong())
+        PaulincheCommandExecutor.execute(.createSynthInstrument, state: &ocs)
+        guard case .wavetable? = ocs.song.instruments.last else {
+            return XCTFail("expected a wavetable instrument")
+        }
+    }
 }

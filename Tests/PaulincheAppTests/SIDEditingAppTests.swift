@@ -102,4 +102,34 @@ final class SIDEditingAppTests: XCTestCase {
         XCTAssertEqual(model.state.song.sidSettings, SIDSongSettings())
         XCTAssertFalse(model.canUndo)
     }
+
+    func testTheTargetCheckOfASIDSongCompilesItInsteadOfOpeningTargetLab() {
+        let model = sidModel()
+        defer { model.stop() }
+
+        model.runTargetLabCheck()
+        XCTAssertFalse(model.isShowingTargetLabReport)
+        XCTAssertNil(model.targetLabReport)
+        let passed = model.statusMessage
+
+        model.state.song.patterns[0].rows[0].cells[0] = PatternCell(effect: EffectCommand(code: "7", argument: 0x44))
+        model.runTargetLabCheck()
+        XCTAssertFalse(model.isShowingTargetLabReport)
+        XCTAssertNotEqual(model.statusMessage, passed)
+
+        model.compileOCSPackage()
+        XCTAssertNil(model.targetLabCompilationResult)
+    }
+
+    func testANewSynthInstrumentInASIDSongIsASIDInstrument() throws {
+        let model = sidModel()
+        defer { model.stop() }
+        let count = model.state.song.instruments.count
+
+        model.createSynthInstrument()
+
+        XCTAssertEqual(model.state.song.instruments.count, count + 1)
+        _ = try sidInstrument(model, at: count)
+        XCTAssertEqual(SIDProgramCompiler.compile(song: model.state.song).errors, [])
+    }
 }

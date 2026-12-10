@@ -411,7 +411,7 @@ struct PaulincheApp: App {
             }
 
             CommandMenu("Target") {
-                Button("Check OCS Target...") {
+                Button(model.song.soundTarget == .commodoreSID ? SIDStrings.text("Check C64 Target…") : "Check OCS Target...") {
                     model.runTargetLabCheck()
                 }
                 Divider()
@@ -635,7 +635,7 @@ struct PaulincheApp: App {
                     model.createSampleInstrument()
                 }
 
-                Button("New Synth Instrument") {
+                Button(model.song.soundTarget == .commodoreSID ? SIDStrings.text("New SID Instrument") : "New Synth Instrument") {
                     model.createSynthInstrument()
                 }
 

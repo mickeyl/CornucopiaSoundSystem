@@ -155,7 +155,10 @@ struct ContentView: View {
             .accessibilityLabel("Import")
             .controlSize(.large)
 
-            WindowToolbarButton(title: "Check OCS Target", systemImage: "checkmark.seal") {
+            WindowToolbarButton(
+                title: model.song.soundTarget == .commodoreSID ? SIDStrings.text("Check C64 Target") : "Check OCS Target",
+                systemImage: "checkmark.seal"
+            ) {
                 model.runTargetLabCheck()
             }
         }
@@ -1920,6 +1923,7 @@ private struct SidebarInstrumentsSection: View {
                 .help("New instrument")
                 .popover(isPresented: $isShowingInstrumentCreator, arrowEdge: .bottom) {
                     NewInstrumentPopover(
+                        synthTitle: model.song.soundTarget == .commodoreSID ? SIDStrings.text("SID") : "Synth",
                         createSample: {
                             isShowingInstrumentCreator = false
                             model.createSampleInstrument()
@@ -2205,6 +2209,7 @@ private struct OptionalDragModifier: ViewModifier {
 }
 
 private struct NewInstrumentPopover: View {
+    var synthTitle: String
     var createSample: () -> Void
     var createSynth: () -> Void
     var createFromAU: () -> Void
@@ -2217,7 +2222,7 @@ private struct NewInstrumentPopover: View {
                 action: createSample
             )
             NewInstrumentButton(
-                title: "Synth",
+                title: synthTitle,
                 systemImage: "slider.horizontal.3",
                 action: createSynth
             )

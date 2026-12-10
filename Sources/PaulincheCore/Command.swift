@@ -683,7 +683,14 @@ public enum PaulincheCommandExecutor {
                     source: SampleSource(kind: .created)
                 )), state: &state)
             case .createSynthInstrument:
-                appendInstrument(.wavetable(WavetableEditor.generatedInstrument(name: "New Synth", waveform: .pulse)), state: &state)
+                // The synth of a song is whatever its target synthesises with.
+                let instrument: Instrument = switch state.song.soundTarget {
+                    case .amigaOCS:
+                        .wavetable(WavetableEditor.generatedInstrument(name: "New Synth", waveform: .pulse))
+                    case .commodoreSID:
+                        .sid(SIDInstrument(name: "New SID Voice"))
+                }
+                appendInstrument(instrument, state: &state)
             case .importSampleInstruments:
                 guard case let .instruments(candidates) = payload else { return }
                 let instruments = candidates.filter(state.song.soundTarget.accepts)

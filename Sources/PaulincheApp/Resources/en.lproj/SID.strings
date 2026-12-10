@@ -122,3 +122,10 @@
 "Speed is the number of player calls a row lasts; `F01` to `F1F` in a pattern change it from that row on." = "Speed is the number of player calls a row lasts; `F01` to `F1F` in a pattern change it from that row on.";
 "Row lengths cycle through these call counts. This gives an average tempo between two speeds, and swing. A groove overrides `Fxx` speed changes while active." = "Row lengths cycle through these call counts. This gives an average tempo between two speeds, and swing. A groove overrides `Fxx` speed changes while active.";
 "No waveform" = "No waveform";
+"Created SID instrument" = "Created SID instrument";
+"C64 check failed: %@" = "C64 check failed: %@";
+"C64 check passed with notes: %@" = "C64 check passed with notes: %@";
+"C64 check passed: the song compiles for the SID player." = "C64 check passed: the song compiles for the SID player.";
+"Check C64 Target" = "Check C64 Target";
+"Check C64 Target…" = "Check C64 Target…";
+"New SID Instrument" = "New SID Instrument";

@@ -1774,6 +1774,10 @@ final class PaulincheAppModel {
     }
 
     func runTargetLabCheck(profile: TargetProfile? = nil) {
+        guard state.song.soundTarget != .commodoreSID else {
+            runSIDTargetCheck()
+            return
+        }
         let profile = profile ?? selectedTargetLabProfile
         let report = TargetLabAnalyzer.analyze(song: state.song, profile: profile)
         targetLabReport = report
@@ -1786,7 +1790,24 @@ final class PaulincheAppModel {
         statusMessage = "Target Lab: \(report.status.rawValue.uppercased())"
     }
 
+    /// Target Lab analyses and packages OCS songs. A SID song is checked by
+    /// compiling it for the C64 player; the result goes to the status line
+    /// until the C64 export brings a report of its own.
+    private func runSIDTargetCheck() {
+        let compilation = SIDProgramCompiler.compile(song: state.song)
+        let errors = compilation.errors
+        let warnings = compilation.issues.filter { $0.severity == .warning }
+        statusMessage = if !errors.isEmpty {
+            SIDStrings.text("C64 check failed: \(SIDCompileIssueDescription.summary(of: errors))")
+        } else if !warnings.isEmpty {
+            SIDStrings.text("C64 check passed with notes: \(SIDCompileIssueDescription.summary(of: warnings))")
+        } else {
+            SIDStrings.text("C64 check passed: the song compiles for the SID player.")
+        }
+    }
+
     func compileOCSPackage() {
+        guard state.song.soundTarget == .amigaOCS else { return }
         let profile = selectedTargetLabProfile
         let result = TargetLabCompiler.compileWithAutoFixes(song: state.song, profile: profile)
         targetLabReport = result.report
@@ -1854,7 +1875,7 @@ final class PaulincheAppModel {
     }
 
     private func validateOCSExportChannelCount() -> Bool {
-        guard song.channelCount <= TargetProfile.maximumOCSChannels else {
+        guard song.soundTarget == .amigaOCS, song.channelCount <= TargetProfile.maximumOCSChannels else {
             runTargetLabCheck()
             return false
         }
@@ -4719,7 +4740,9 @@ final class PaulincheAppModel {
     func createSynthInstrument() {
         focusTrackerArea(.instruments)
         execute(.createSynthInstrument)
-        statusMessage = "Created synth instrument"
+        statusMessage = state.song.soundTarget == .commodoreSID
+            ? SIDStrings.text("Created SID instrument")
+            : "Created synth instrument"
     }
 
     /// The editor edits whatever instrument is selected — one selection state
