@@ -13,6 +13,8 @@ public struct SIDSoundImport: Sendable {
         public var heldCalls: Int?
         /// The longest of the tune's notes with it, as captured.
         public var example: CapturedSIDPerformance
+        /// The MIDI note the instrument plays for `example`.
+        public var exampleNote: Int
         /// The filter moves without regard to this sound's notes, so it
         /// has no filter program.
         public var hasFreeFilter: Bool
@@ -153,13 +155,15 @@ public struct SIDSoundImport: Sendable {
         sounds = order.enumerated().map { rank, index in
             let all = members[index].map { traits[$0] }
             let held = all.map(\.performance.heldFrames).sorted()
+            let example = all.max { $0.performance.frames.count < $1.performance.frames.count }!
             return Sound(
                 instrument: instruments[rank],
                 score: scores[rank],
                 occurrences: all.count,
                 note: (all.map(\.note).mostFrequent ?? 60) + fitted[index].noteShift,
                 heldCalls: fitted[index].hasProgrammedGate ? nil : held[held.count / 2],
-                example: all.max { $0.performance.frames.count < $1.performance.frames.count }!.performance,
+                example: example.performance,
+                exampleNote: example.note + fitted[index].noteShift,
                 hasFreeFilter: fitted[index].hasFreeFilter
             )
         }
