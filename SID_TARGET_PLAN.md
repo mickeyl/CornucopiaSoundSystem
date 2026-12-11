@@ -1,7 +1,7 @@
 # SID Target Implementation Plan
 
 **Date:** 2026-12-09, revised 2026-12-11  
-**Status:** Implementation contract. Phases 0 to 7 are done; the license is decided (GPL from version 2.0 on). Phase 8 is in progress: the export plays in VICE from the app, the contract v1 effects are in, four demo songs are bundled, the C64 target check estimates call cost and memory, the sample voice plays on host and target, a factory library of 50 chip instruments is in and patterns are stored packed. Phase 8 is complete but for the listening checks only the owner can make. Phase 9 is done: a song exports as a `.sid` file. Phase 10 has its first version: the sounds of a `.sid` file import as instruments, measured against the recording, and the first model growth the measurements asked for is in (a fine tune per instrument). The lab view in the app and the further growth are open. See the dated "Phase N outcomes" sections.  
+**Status:** Implementation contract. Phases 0 to 7 are done; the license is decided (GPL from version 2.0 on). Phase 8 is in progress: the export plays in VICE from the app, the contract v1 effects are in, four demo songs are bundled, the C64 target check estimates call cost and memory, the sample voice plays on host and target, a factory library of 50 chip instruments is in and patterns are stored packed. Phase 8 is complete but for the listening checks only the owner can make. Phase 9 is done: a song exports as a `.sid` file. Phase 10 has its first version: the sounds of a `.sid` file import as instruments, measured against the recording, and the first model growth the measurements asked for is in (a fine tune per instrument). The import ends in the SID Sound Lab, which lists the sounds with their scores and plays recording and instrument side by side. The further growth is open. See the dated "Phase N outcomes" sections.  
 **Audience:** A fresh implementation context. Read this file together with `AGENTS.md` before editing.
 
 ## Mission
@@ -997,7 +997,7 @@ A call matches when control and envelope are equal and pitch, pulse width and cu
 
 **Candidates for model growth**, in the order the measurements suggest: a fine tune per instrument; a slide segment in the step sequence, or a pitch table like the two others; a filter movement owned by the song instead of an instrument; a pulse counter owned by the voice. None is decided.
 
-**Not done.** Nobody has listened to an import next to its recording; every number here is registers. The lab view in the app (the sound list with scores, the raw sound and the fitted one side by side) does not exist: the app imports and opens the song. Ties, second songs of a file beyond `--song`, NTSC tunes and everything the framer refuses are open. The menu command was built and not clicked.
+**Not done.** Nobody has listened to an import next to its recording; every number here is registers. The lab view in the app (the sound list with scores, the raw sound and the fitted one side by side) did not exist at this point: the app imported and opened the song. It was built on 2026-12-11, see below. Ties, second songs of a file beyond `--song`, NTSC tunes and everything the framer refuses are open. The menu command was built and not clicked.
 
 #### Phase 10 model growth: fine tune per instrument (2026-12-11)
 
@@ -1024,6 +1024,39 @@ Tunes with 95% or more of all registers: 10% (7%). The other parts did not move.
 **What it leaves.** 53% of the remaining pitch misses are still less than half a semitone off: slides and vibratos that add to the frequency. A slide segment or a pitch table is the next candidate. Two limits of the fit: an instrument tuned so far that its vibrato crosses the quarter tone reads as two notes and gets no vibrato, and a group that holds sounds of two tunings gets the offset between them instead of being split in two instruments.
 
 **Not done.** Listening: nobody has heard a tuned instrument on either chip. No factory instrument uses the fine tune.
+
+#### Phase 10: the Sound Lab in the app (2026-12-11)
+
+**What it is.** File > Import Sounds from SID File no longer opens a song. It records the tune and opens the window "SID Sound Lab" (also in the Window menu). The open song is untouched until one of the lab's two commands is used.
+
+- The head shows title and credits of the tune, what was recorded (sounds, seconds, subtune, chip), the share of calls for the voice registers and with the filter, the parts, and the import's remarks in words. "Record Again" repeats the recording with another subtune or length (30, 60, 90 or 180 s).
+- "Compare the Whole Tune" renders the recording and `SIDSoundImport.playback()` and offers both to the ear.
+- Each sound is a row: a checkbox, how the tune uses it (notes, most frequent note, how long held), the share of its voice registers, the parts, and two strips, "Recording" and "Instrument".
+- The foot sorts (most used, best match, worst match), chooses all or none, and holds the two commands: "Open as New C64 Song" (the chosen sounds, one pattern each) and "Add to Song" (the chosen sounds as instruments with ids of their own into the open C64 song, one undo step; disabled for an Amiga song).
+
+**How a sound is made audible.** `SIDSoundAudition` (Core) makes two captures: the tune's example alone on the chip (its voice's registers, the filter and the voice's routing as captured, the song's master volume), and the fitted instrument playing the example's note for as long as the tune held it, through the kernel, without hard restart, as the import compares. `SIDSoundImport.Sound.exampleNote` is new for this. `SIDSoundAuditionRenderer` (Engine) renders both through reSIDfp at 44.1 kHz and cuts them to one length.
+
+**The lead.** Writing `$D418` moves the chip's resting level, which is heard as a thump. Both captures therefore start with `SIDSoundAudition.leadCalls` = 32 calls of rest (0.64 s) which the renderer cuts off. Measured by rendering a lone `$D418` write for both chips: the 8580 at full volume is the slowest (a step of 0.47 of full scale, back at the noise floor on call 31), the 6581 is back on call 25 for the volume alone and on call 29 with all mode bits. The renderer cuts the lead as its share of what was rendered, because the resampler yields about 0.02% more samples than the calls nominally last.
+
+**How it is played.** The session wraps each side in a `SampleInstrument`, and an `InstrumentAuditionEngine` of its own (`sidSoundLabEngine`) plays it at the output scale of SID song playback, with the app's ordinary preview state for the playhead. The ordinary preview engine would play it 7 to 12 dB quieter than the song the sounds end up in. Renders run off the main actor, one at a time, when a row appears; the whole tune only on its button.
+
+**What a sound alone cannot repeat**, and the row says so (`SIDSoundAudition.limits(of:)`):
+
+- Ring modulation and sync take their partner from the voice before, which is silent in an audition. Both sides then sound unlike the tune.
+- A table that carries on across notes is, in the tune, wherever earlier notes left it; alone it starts at its head. Measured on the factory round trip: Free PWM Lead matches the pulse width on 1 of 130 calls of its audition, Wobble Bass the filter on 11 of 130, Long Opening Pad on 0 of 130, while the scores of all three are 100%, rightly, because the score compares inside the tune.
+- Not said in the row, but true: the voice starts from rest, not from the note the tune played before; and the recording keeps the tune's tuning while the instrument is at 440 Hz (the head names the difference in cents).
+
+**Found by the first real tune and fixed.** In a tune that filters no voice, the import left the song's idle filter at the default (low-pass on), while the tune had no mode bit set. No register score sees that, because an unrouted voice's filter is not compared, but the 6581 plays quieter with a mode on: the recording peaked at 0.289 and the instrument at 0.235 on every sound of the first tune tried (1.8 dB). The import now takes the setting the tune rests on when no voice is ever filtered (`filterUse`); after it both sides peak at 0.257. Tunes with a filtered voice are untouched, and so is every score.
+
+**Checks.**
+
+- `SIDSoundAuditionTests` (8, Core) over every sounding factory instrument and two starter drums: the recorded capture repeats the example after the lead, both sides rest through the lead and open the gate after it, the fitted side repeats the recorded one over the calls the import compares, release and note are the tune's, no hard restart, an instrument that does not compile leaves the recorded side alone, and the limits name the right instruments.
+- `SIDSoundAuditionRendererTests` (4, Engine): both sides as long as the example, no step of the volume register at the start (fails with a lead of 16 calls on the 8580), no fitted side without a compiled instrument, tune and import equally long.
+- `SIDSoundLabTests` (6, App) on a session built from a tune the kernel played: the song holds the chosen sounds only, the orders lose no sound, a sound is rendered once, the chosen sounds join a C64 song as one undo step, an Amiga song takes none, and the window and its rows are drawn in both appearances into `$TMPDIR/paulinche-sid-lab-qa` (looked at).
+- `SIDSoundImportTests` (11) with a new case for the resting filter.
+- Four real tunes from a local HVSC copy through recording, import, session and renderer in a throwaway test that is not in the repository (20 to 37 sounds each): every sound got both sides, equally long; a sound renders in about 0.2 s and a 90 s tune in 6 to 11 s in a debug build. A fifth tune was refused by the framer (not one call per frame), as it should be.
+
+**Not done.** Nobody has listened: the levels and lengths of the two sides are measured, their sound is not judged. The window was not operated in the running app: the import through the open panel, the play buttons, Record Again and the two commands are covered by tests of the model and by rendered images, not by clicks. The whole-tune render blocks nothing but takes seconds and shows only a progress line. A 180 s tune holds two buffers of 8 million samples while its session lives. The survey (`Studies/HVSCSurvey/soundimport.py`) was not run again for the resting filter, because the change cannot reach a score.
 
 ## Verification matrix
 

@@ -207,6 +207,11 @@ public struct SIDSoundImport: Sendable {
             use.usualSetting = usual
             let share = Double(filtered.filter { $0.filter == usual }.count) / Double(filtered.count)
             if share >= staticFilterShare { use.staticSetting = usual }
+        } else if let resting = capture.frames.map(\.filter).mostFrequent {
+            // No voice is ever filtered, but the mode bits still reach the
+            // output: with a mode switched on the 6581 plays quieter. So
+            // the song rests on what the tune leaves in the registers.
+            use.usualSetting = resting
         }
         // The first calls set the volume up; a change after them is meant.
         let volumes = Set(capture.frames.dropFirst(50).map(\.masterVolume))

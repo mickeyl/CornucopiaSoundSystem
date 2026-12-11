@@ -137,6 +137,21 @@ final class SIDSoundImportTests: XCTestCase {
         XCTAssertGreaterThan(result.score.pitch.share, 0.95)
     }
 
+    func testATuneThatFiltersNoVoiceLeavesItsRestingFilterToTheSong() {
+        let resting = SIDFilterSetting(cutoff: 0, resonance: 0, mode: [])
+        let capture = SIDReperformance.capture(
+            notes: [SIDReperformance.Note(frame: 4, voice: 0, instrument: 0, midiNote: 57, releaseFrame: 40)],
+            instruments: [factoryInstrument("Saw Lead")],
+            settings: SIDSongSettings(hardRestart: .off, idleFilter: resting),
+            frames: 80
+        )!
+
+        let result = SIDSoundImport(capture: capture)
+
+        XCTAssertEqual(result.settings.idleFilter, resting)
+        XCTAssertEqual(result.playback()?.frames.last?.filter, capture.frames.last?.filter)
+    }
+
     func testTheSongHoldsTheInstrumentsAndPlaysEachOnce() throws {
         let result = SIDSoundImport(capture: tune(of: factoryInstrument("Filter Bass")), namePrefix: "Tune")
         let song = result.song(title: "Tune (sounds)")
