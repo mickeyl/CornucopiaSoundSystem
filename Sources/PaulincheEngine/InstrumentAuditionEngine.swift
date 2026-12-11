@@ -33,6 +33,10 @@ public struct AuditionVoiceID: RawRepresentable, Equatable, Hashable, Sendable {
     /// The pattern grid's one-row preview buffer — one stable voice, so a
     /// fresh click replaces the previous row audition.
     public static let patternRowPreview = AuditionVoiceID(rawValue: 145)!
+
+    /// The preview note a list row plays for a SID instrument: one voice, so
+    /// starting another preview ends the one before.
+    public static let instrumentPreview = AuditionVoiceID(rawValue: 146)!
 }
 
 public final class InstrumentAuditionEngine: @unchecked Sendable {

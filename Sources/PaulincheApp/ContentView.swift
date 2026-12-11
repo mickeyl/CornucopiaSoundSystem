@@ -1972,6 +1972,8 @@ private struct SidebarInstrumentsSection: View {
                         InstrumentListRow(
                             index: item.index,
                             instrument: item.instrument,
+                            sidPreviews: model.sidInstrumentPreviews,
+                            sidSettings: model.song.sidSettings,
                             isSelected: model.selectedInstrument == item.index,
                             isPreviewing: model.instrumentPreviewState.isPreviewing(item.instrument.id),
                             isPreviewingLooped: model.instrumentPreviewState.isLooping(item.instrument.id),
@@ -2035,6 +2037,9 @@ private struct SidebarInstrumentsSection: View {
                 }
                 .onChange(of: model.selectedInstrument) { _, selectedInstrument in
                     scrollSelectedInstrumentIntoView(selectedInstrument, proxy: proxy, animated: true)
+                }
+                .onChange(of: model.song.instruments.map(\.id)) { _, instrumentIDs in
+                    model.sidInstrumentPreviews.keep(only: Set(instrumentIDs))
                 }
             }
         }
@@ -2151,6 +2156,8 @@ private struct InstrumentListRow: View {
 
     var index: Int
     var instrument: Instrument
+    var sidPreviews: SIDInstrumentPreviewStore
+    var sidSettings: SIDSongSettings
     var isSelected: Bool
     var isPreviewing: Bool
     var isPreviewingLooped: Bool
@@ -2172,7 +2179,7 @@ private struct InstrumentListRow: View {
                 name: instrument.name,
                 title: instrument.name,
                 subtitle: String(format: "%02d  %@", index + 1, instrument.previewKindLabel),
-                summary: instrument.previewWaveformSummary,
+                summary: waveformSummary,
                 loop: instrument.previewLoop,
                 playheadProgress: playheadProgress,
                 isSelected: isSelected,
@@ -2207,10 +2214,24 @@ private struct InstrumentListRow: View {
             }
         }
         .modifier(OptionalDragModifier(itemProvider: dragItemProvider))
+        .task(id: sidPreviewRequest) {
+            guard let sidPreviewRequest else { return }
+            await sidPreviews.update(sidPreviewRequest)
+        }
     }
 
     private var selectionBackground: Color {
         isSelected ? Design.Selection.elementBackground(colorScheme: colorScheme) : .clear
+    }
+
+    private var sidPreviewRequest: SIDInstrumentPreviewStore.Request? {
+        guard case let .sid(sid) = instrument else { return nil }
+        return SIDInstrumentPreviewStore.Request(instrument: sid, settings: sidSettings)
+    }
+
+    private var waveformSummary: WaveformSummary {
+        guard case let .sid(sid) = instrument else { return instrument.previewWaveformSummary }
+        return sidPreviews.summary(forInstrument: sid.id) ?? instrument.previewWaveformSummary
     }
 }
 
@@ -2519,8 +2540,9 @@ private extension Instrument {
                 !sample.frames.isEmpty
             case .wavetable:
                 true
-            case .sid:
-                false
+            case let .sid(sid):
+                // A voice that never opens the gate makes no sound of its own.
+                sid.sequence.opensGate
         }
     }
 }

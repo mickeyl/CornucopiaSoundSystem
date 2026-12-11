@@ -17,6 +17,21 @@ final class SIDEditingAppTests: XCTestCase {
         return instrument
     }
 
+    func testTheListPreviewOfASIDInstrumentStartsAndStopsAndSkipsASilentVoice() throws {
+        let model = sidModel()
+        defer { model.stop() }
+        let instrument = try sidInstrument(model, at: 0)
+
+        model.toggleInstrumentPreview(at: 0, looped: false)
+        XCTAssertTrue(model.instrumentPreviewState.isPreviewing(instrument.id))
+        model.toggleInstrumentPreview(at: 0, looped: false)
+        XCTAssertFalse(model.instrumentPreviewState.isPreviewing(instrument.id))
+
+        model.updateSIDInstrument(at: 0) { $0.sequence = SIDStepSequence(steps: [SIDStepSequence.Step(gate: false)]) }
+        model.toggleInstrumentPreview(at: 0, looped: false)
+        XCTAssertFalse(model.instrumentPreviewState.isPreviewing(instrument.id))
+    }
+
     func testASliderDragOnAnInstrumentIsOneUndoStep() throws {
         let model = sidModel()
         defer { model.stop() }

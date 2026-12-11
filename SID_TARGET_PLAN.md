@@ -772,6 +772,17 @@ Files: `SIDProjectTemplate`, `SIDInstrument+Normalized`, `SIDProgramCompiler+Aud
 
 Known gaps after Phase 7: the sample voice is still silent (Phase 8); the MASCHINE pads and the instrument library preview do not audition SID instruments; a timed audition holds its gate for one second regardless of the instrument; ring and sync in an audition take whatever note sits on the neighbouring audition voice; the editor has no preset menu and no copy/paste of a whole instrument; the existing Song Settings and instrument list texts outside the SID table are not localized (they were not before).
 
+#### Phase 7 addition: pictures and preview of SID instruments in the list (2026-12-11)
+
+A SID instrument had an empty strip and dead preview buttons in the instrument list. Now the strip shows the instrument's preview note and the play button and Return play that note.
+
+- **One note for both.** `SIDInstrumentPreview` (Engine) names it: C-4, held 36 player calls, shown 14 more after the release, one second in all. The picture is that note rendered through `compileAudition`, the kernel and reSIDfp under the song's chip settings, so it is the sound and not a drawing of the settings; the button plays the same note on the chip audition (`AuditionVoiceID.instrumentPreview`) and the playhead runs on the clock across the strip. An instrument that never opens the gate keeps a flat strip and a disabled button.
+- **Rendering.** 11,025 Hz, six settling calls thrown away and a 20 Hz high-pass, because setting the volume moves the chip's resting level. About 50 ms per instrument in a debug build. `SIDInstrumentPreviewStore` (App) renders off the main actor, one at a time, keyed by instrument id; a row asks through `.task(id:)`, so a dragged slider drops the renders it has overtaken, and a rename renders nothing.
+- **Drawing.** On the scale of one voice (a quarter of the chip's), with the display level taken below the loudest hundredth of the columns: the click of a gate or of the filter changing hands is often the loudest thing in a note and left the note a thin line. Each column reaches half a period of the note to either side; without that a low, smooth wave beats against the pixels.
+- **Seen in the pictures.** A filtered instrument's release is heard through the song's idle filter, because ownership clears when the owner gates off (the ownership rule under "Filter policy", in kernel and player). In the pictures of filtered pads that is a step at the release. It is the contract, not a fault of the picture; whether a release should keep the filter is an open question for the instrument model.
+- **Checks.** `swift test --filter 'SIDInstrumentPreview'`; `SIDInstrumentPreviewStoreTests` writes a sheet of all factory instruments into `$TMPDIR/paulinche-sid-preview-qa`, in both appearances. Looked at in the running app with Ring Station.
+- **Not done.** The library browser and the MASCHINE pads still do not audition SID instruments; the hardware displays show no picture. A ring or sync instrument is pictured without its source voice.
+
 ### Phase 8 — feature expansion, factory content and full export productization
 
 Deliverables:

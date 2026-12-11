@@ -403,6 +403,7 @@ final class PaulincheAppModel {
     /// Momentary, app-owned capture state mirrored into the SwiftUI and hardware scenes.
     var midiInputCapture: MIDIInputCaptureState?
     @ObservationIgnored let instrumentPreviewState = InstrumentPreviewState()
+    @ObservationIgnored let sidInstrumentPreviews = SIDInstrumentPreviewStore()
     @ObservationIgnored let instrumentLibraryPreviewState = InstrumentPreviewState()
     /// Drives the mix/resample sheet when one instrument is dropped onto another.
     var pendingInstrumentMix: PendingInstrumentMix?
@@ -725,6 +726,7 @@ final class PaulincheAppModel {
     @ObservationIgnored private var playbackStartTask: Task<Void, Never>?
     private var instrumentPreviewTask: Task<Void, Never>?
     private var instrumentPreviewStopTask: Task<Void, Never>?
+    private var isSIDInstrumentPreviewHeld = false
     private var instrumentLibraryScanTask: Task<Void, Never>?
     private var hybridDemoGenerationTask: Task<Void, Never>?
     private var instrumentLibraryPreviewTask: Task<Void, Never>?
@@ -8712,6 +8714,11 @@ final class PaulincheAppModel {
             return
         }
 
+        if case let .sid(sid) = instrument {
+            startSIDInstrumentPreview(sid)
+            return
+        }
+
         do {
             stopInstrumentPreview()
 
@@ -8742,10 +8749,57 @@ final class PaulincheAppModel {
         }
     }
 
+    /// Plays the note the row's picture shows, for as long as it shows it:
+    /// the playhead runs on the clock because the chip audition reports no
+    /// position, and a held note has none.
+    private func startSIDInstrumentPreview(_ instrument: SIDInstrument) {
+        stopInstrumentPreview()
+        // A voice that never opens the gate has nothing to play.
+        guard instrument.sequence.opensGate else { return }
+
+        sidAuditionNoteOn(SIDInstrumentPreview.note, instrument: .sid(instrument), voiceID: .instrumentPreview)
+        isSIDInstrumentPreviewHeld = true
+        instrumentPreviewState.start(instrumentID: instrument.id, looped: false)
+
+        let instrumentID = instrument.id
+        let duration = SIDInstrumentPreview.seconds(ofCalls: SIDInstrumentPreview.calls)
+        let start = ContinuousClock.now
+        instrumentPreviewTask = WaveformPlayheadDriver.start(
+            poll: {
+                let elapsed = (ContinuousClock.now - start) / .seconds(1)
+                guard elapsed < duration else { return .finished }
+                return .active(AuditionPlayhead(segment: .body, progress: elapsed / duration))
+            },
+            publish: { [weak self] playhead in
+                self?.instrumentPreviewState.updatePlayhead(playhead, for: instrumentID) ?? false
+            },
+            onFinish: { [weak self] in
+                guard self?.instrumentPreviewState.instrumentID == instrumentID else { return }
+                self?.stopInstrumentPreview()
+            }
+        )
+        instrumentPreviewStopTask = Task { @MainActor [weak self] in
+            let held = SIDInstrumentPreview.seconds(ofCalls: SIDInstrumentPreview.heldCalls)
+            do {
+                try await Task.sleep(for: .seconds(held))
+            } catch {
+                return
+            }
+            self?.releaseSIDInstrumentPreview()
+        }
+    }
+
+    private func releaseSIDInstrumentPreview() {
+        guard isSIDInstrumentPreviewHeld else { return }
+        isSIDInstrumentPreviewHeld = false
+        sidAuditionNoteOff(SIDInstrumentPreview.note, voiceID: .instrumentPreview)
+    }
+
     func stopInstrumentPreview() {
         resetInstrumentPreviewUIState()
         instrumentPreviewStopTask?.cancel()
         instrumentPreviewStopTask = nil
+        releaseSIDInstrumentPreview()
         // reset(), not stop(): silences the voices but keeps the engine hot,
         // matching RealtimePlaybackEngine's always-render-silence strategy.
         instrumentPreviewEngine.reset()
