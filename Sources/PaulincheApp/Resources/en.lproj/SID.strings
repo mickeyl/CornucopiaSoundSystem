@@ -205,8 +205,14 @@
 "Import Sounds from SID File…" = "Import Sounds from SID File…";
 "Import Sounds from SID File" = "Import Sounds from SID File";
 "Sound import cancelled" = "Sound import cancelled";
+"Close the current song to import sounds from a SID file?" = "Close the current song to import sounds from a SID file?";
+"The current song has unsaved edits. Save before closing it, continue without saving, or cancel." = "The current song has unsaved edits. Save before closing it, continue without saving, or cancel.";
+"Save & Close" = "Save & Close";
+"Close Without Saving" = "Close Without Saving";
+"Cancel" = "Cancel";
 "Imported the sounds of %@" = "Imported the sounds of %@";
 "Recording %@ in the C64 emulator…" = "Recording %@ in the C64 emulator…";
+"The recording is analyzed as soon as it finishes. The sounds appear here when the import is ready." = "The recording is analyzed as soon as it finishes. The sounds appear here when the import is ready.";
 "Imported %@ of %@: the instruments repeat %@ of what its player wrote" = "Imported %@ of %@: the instruments repeat %@ of what its player wrote";
 "sounds" = "sounds";
 "%@ has no sounds to import" = "%@ has no sounds to import";

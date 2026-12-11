@@ -204,7 +204,7 @@ struct PaulincheApp: App {
                         presentMainWindow()
                         model.importSIDSoundsWithPanel()
                     }
-                    .disabled(model.isImportingSIDSounds)
+                    .disabled(model.isImportingSIDSounds || model.isImportingModule)
 
                     Button(FileMenuStrings.text("Open Song…")) {
                         presentMainWindow()

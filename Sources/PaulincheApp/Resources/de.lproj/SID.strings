@@ -205,8 +205,14 @@
 "Import Sounds from SID File…" = "Klänge aus SID-Datei importieren …";
 "Import Sounds from SID File" = "Klänge aus SID-Datei importieren";
 "Sound import cancelled" = "Klang-Import abgebrochen";
+"Close the current song to import sounds from a SID file?" = "Aktuellen Song schließen, um Klänge aus einer SID-Datei zu importieren?";
+"The current song has unsaved edits. Save before closing it, continue without saving, or cancel." = "Der aktuelle Song hat ungesicherte Änderungen. Vor dem Schließen sichern, ohne Sichern schließen oder abbrechen.";
+"Save & Close" = "Sichern und schließen";
+"Close Without Saving" = "Ohne Sichern schließen";
+"Cancel" = "Abbrechen";
 "Imported the sounds of %@" = "Klänge aus %@ importiert";
 "Recording %@ in the C64 emulator…" = "%@ wird im C64-Emulator aufgenommen …";
+"The recording is analyzed as soon as it finishes. The sounds appear here when the import is ready." = "Sobald die Aufnahme endet, wird sie analysiert. Die Klänge erscheinen hier, sobald der Import fertig ist.";
 "Imported %@ of %@: the instruments repeat %@ of what its player wrote" = "%1$@ aus %2$@ importiert: Die Instrumente geben %3$@ dessen wieder, was sein Player geschrieben hat";
 "sounds" = "Klänge";
 "%@ has no sounds to import" = "%@ enthält keine Klänge zum Importieren";

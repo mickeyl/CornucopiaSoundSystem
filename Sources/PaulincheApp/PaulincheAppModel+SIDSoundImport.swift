@@ -4,8 +4,8 @@ import PaulincheIO
 import UniformTypeIdentifiers
 
 extension PaulincheAppModel {
-    /// File menu: records a `.sid` tune in the C64 emulator and opens a new
-    /// C64 song with instruments fitted to its sounds.
+    /// File menu: records a `.sid` tune in the C64 emulator and opens the
+    /// sound lab with instruments fitted to its sounds.
     func importSIDSoundsWithPanel() {
         let panel = NSOpenPanel()
         panel.title = SIDStrings.text("Import Sounds from SID File")
@@ -16,21 +16,32 @@ extension PaulincheAppModel {
         importSIDSounds(from: url)
     }
 
+    /// Puts the import into a C64 song first: a song for another target is
+    /// closed through the ordinary unsaved-changes decision.
+    @discardableResult
+    func prepareSIDSoundImportContext() -> Bool {
+        guard state.song.soundTarget != .commodoreSID else { return true }
+        return closeProjectForSIDSoundImport()
+    }
+
     /// Records the tune and shows what the import found in the sound lab.
-    /// Nothing of the open song changes until the user asks for it there.
+    /// The lab opens as soon as the recording starts; the open C64 song does
+    /// not change until one of the lab's commands is used.
     func importSIDSounds(from url: URL, song: Int? = nil, seconds: Double = SIDSoundLabSession.defaultSeconds) {
-        guard !isImportingSIDSounds else { return }
-        isImportingSIDSounds = true
-        sidSoundLabFailure = nil
+        guard !isImportingSIDSounds, !isImportingModule, prepareSIDSoundImportContext() else { return }
         let name = url.lastPathComponent
+        importingSIDSoundsFileName = name
+        sidSoundLabFailure = nil
         statusMessage = SIDStrings.text("Recording \(name) in the C64 emulator…")
+        stopSIDSoundLabAudition()
+        sidSoundLabOpenRequestID = UUID()
         Task { @MainActor in
             // The emulator plays the tune faster than real time, but it
             // still takes seconds.
             let outcome = await Task.detached(priority: .userInitiated) {
                 Result { try SIDTuneSoundImport(fileURL: url, song: song, seconds: seconds) }
             }.value
-            isImportingSIDSounds = false
+            importingSIDSoundsFileName = nil
             switch outcome {
                 case let .success(imported):
                     guard !imported.result.sounds.isEmpty else {

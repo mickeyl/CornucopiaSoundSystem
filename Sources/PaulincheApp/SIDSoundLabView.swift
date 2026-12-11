@@ -18,6 +18,7 @@ struct SIDSoundLabView: View {
                 emptyState
             }
         }
+        .disabled(model.isImportingSIDSounds)
         .overlay {
             if model.isImportingSIDSounds {
                 recordingOverlay
@@ -77,13 +78,27 @@ struct SIDSoundLabView: View {
     }
 
     private var recordingOverlay: some View {
-        VStack(spacing: Design.Spacing.md) {
-            ProgressView()
-            Text(model.statusMessage)
-                .font(.callout)
-                .multilineTextAlignment(.center)
+        ZStack {
+            Color(nsColor: .windowBackgroundColor).opacity(0.82)
+                .contentShape(Rectangle())
+                .onTapGesture {}
+            VStack(spacing: Design.Spacing.md) {
+                ProgressView()
+                    .controlSize(.large)
+                let name = model.importingSIDSoundsFileName ?? ""
+                Text(SIDStrings.text("Recording \(name) in the C64 emulator…"))
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+                Text(SIDStrings.text("The recording is analyzed as soon as it finishes. The sounds appear here when the import is ready."))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: 420)
+            .padding(Design.Spacing.xl)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Design.Radius.sheet))
         }
-        .padding(Design.Spacing.xl)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Design.Radius.sheet))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

@@ -121,6 +121,7 @@ private enum UnsavedCloseDecision {
 
 private enum ProjectResetIntent: Equatable {
     case close
+    case closeForSIDSoundImport
     case newProject
     case newSIDProject
     case synthDemoSong
@@ -131,7 +132,7 @@ private enum ProjectResetIntent: Equatable {
 
     var promptVerb: String {
         switch self {
-            case .close: "Close"
+            case .close, .closeForSIDSoundImport: "Close"
             case .newProject, .newSIDProject: "Create New"
             case .synthDemoSong: "Generate Demo"
             case .percussiveChipDemoSong: "Generate Demo"
@@ -143,7 +144,7 @@ private enum ProjectResetIntent: Equatable {
 
     var promptAction: String {
         switch self {
-            case .close: "closing"
+            case .close, .closeForSIDSoundImport: "closing"
             case .newProject, .newSIDProject: "creating a new project"
             case .synthDemoSong: "generating the synth engine demo song"
             case .percussiveChipDemoSong: "generating the percussive chip demo song"
@@ -153,12 +154,47 @@ private enum ProjectResetIntent: Equatable {
         }
     }
 
-    var saveButtonTitle: String { "Save & \(promptVerb)" }
-    var discardButtonTitle: String { "\(promptVerb) Without Saving" }
+    var saveButtonTitle: String {
+        switch self {
+            case .closeForSIDSoundImport: SIDStrings.text("Save & Close")
+            default: "Save & \(promptVerb)"
+        }
+    }
+
+    var discardButtonTitle: String {
+        switch self {
+            case .closeForSIDSoundImport: SIDStrings.text("Close Without Saving")
+            default: "\(promptVerb) Without Saving"
+        }
+    }
+
+    var cancelButtonTitle: String {
+        switch self {
+            case .closeForSIDSoundImport: SIDStrings.text("Cancel")
+            default: "Cancel"
+        }
+    }
+
+    var alertMessageText: String {
+        switch self {
+            case .closeForSIDSoundImport: SIDStrings.text("Close the current song to import sounds from a SID file?")
+            default: "\(promptVerb) \(visibleProjectTypeName)?"
+        }
+    }
+
+    var alertInformativeText: String {
+        switch self {
+            case .closeForSIDSoundImport:
+                SIDStrings.text("The current song has unsaved edits. Save before closing it, continue without saving, or cancel.")
+            default:
+                "The current song has unsaved edits. Save before \(promptAction), continue without saving, or cancel."
+        }
+    }
 
     var cancelledStatus: String {
         switch self {
             case .close: "Close cancelled"
+            case .closeForSIDSoundImport: SIDStrings.text("Sound import cancelled")
             case .newProject, .newSIDProject: "New project cancelled"
             case .synthDemoSong: "Demo song generation cancelled"
             case .percussiveChipDemoSong: "Demo song generation cancelled"
@@ -171,8 +207,8 @@ private enum ProjectResetIntent: Equatable {
     var completedStatus: String {
         switch self {
             case .close: FileMenuStrings.text("Closed song")
+            case .closeForSIDSoundImport, .newSIDProject: SIDStrings.text("Created new C64 song")
             case .newProject: FileMenuStrings.text("Created new AMIGA song")
-            case .newSIDProject: SIDStrings.text("Created new C64 song")
             case .synthDemoSong: "Generated OCS-compatible synth engine demo song"
             case .percussiveChipDemoSong: "Generated OCS-compatible percussive chip demo song"
             case .hybridWavetableDemoSong: "Generated OCS-compatible hybrid wavetable demo song"
@@ -367,8 +403,9 @@ final class PaulincheAppModel {
     var instrumentEditorOpenRequestID: UUID?
     var pendingSongOpen: PendingSongOpen?
     private(set) var importingModuleFileName: String?
-    /// True while a SID tune is recorded in the emulator for its sounds.
-    var isImportingSIDSounds = false
+    /// The SID file being recorded in the emulator for its sounds.
+    var importingSIDSoundsFileName: String?
+    var isImportingSIDSounds: Bool { importingSIDSoundsFileName != nil }
     /// The tune the sound lab shows; it stays until another is recorded.
     var sidSoundLab: SIDSoundLabSession?
     var sidSoundLabOpenRequestID: UUID?
@@ -6538,6 +6575,13 @@ final class PaulincheAppModel {
         resetProject(intent: .close)
     }
 
+    /// Closes the current song through the ordinary unsaved-changes decision
+    /// and leaves an empty C64 song for a SID sound import.
+    @discardableResult
+    func closeProjectForSIDSoundImport() -> Bool {
+        resetProject(intent: .closeForSIDSoundImport)
+    }
+
     func newProject() {
         resetProject(intent: .newProject)
     }
@@ -6643,11 +6687,11 @@ final class PaulincheAppModel {
         guard isDocumentEdited else { return .discard }
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "\(intent.promptVerb) \(visibleProjectTypeName)?"
-        alert.informativeText = "The current song has unsaved edits. Save before \(intent.promptAction), continue without saving, or cancel."
+        alert.messageText = intent.alertMessageText
+        alert.informativeText = intent.alertInformativeText
         alert.addButton(withTitle: intent.saveButtonTitle)
         alert.addButton(withTitle: intent.discardButtonTitle)
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: intent.cancelButtonTitle)
 
         switch alert.runModal() {
             case .alertFirstButtonReturn:
@@ -6680,7 +6724,7 @@ final class PaulincheAppModel {
                     execute(.generateHybridWavetableDemoSong, payload: payload)
                 case .demoProject, .importedSIDSounds:
                     execute(.openDemoProject, payload: payload)
-                case .close, .newProject, .newSIDProject:
+                case .close, .closeForSIDSoundImport, .newProject, .newSIDProject:
                     break
             }
             focusedTrackerArea = .pattern
@@ -6695,7 +6739,14 @@ final class PaulincheAppModel {
             resetMeters()
             refreshProjection()
         } else {
-            let song = intent == .newSIDProject ? SIDProjectTemplate.song() : PaulincheSong()
+            let song = switch intent {
+                case .newSIDProject:
+                    SIDProjectTemplate.song()
+                case .closeForSIDSoundImport:
+                    PaulincheSong(soundTarget: .commodoreSID)
+                default:
+                    PaulincheSong()
+            }
             load(song: song, formatLabel: SupportedSongFile.project.windowFormatLabel, projectURL: nil)
         }
         statusMessage = intent.completedStatus

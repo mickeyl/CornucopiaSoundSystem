@@ -125,6 +125,32 @@ final class SIDSoundLabTests: XCTestCase {
         XCTAssertEqual(model.state.song.instruments.count, before)
     }
 
+    func testTheImportContextReplacesAnUneditedOCSSongWithAC64Song() throws {
+        let model = PaulincheAppModel()
+        defer { model.stop() }
+        XCTAssertEqual(model.state.song.soundTarget, .amigaOCS)
+
+        XCTAssertTrue(model.prepareSIDSoundImportContext())
+
+        XCTAssertEqual(model.state.song.soundTarget, .commodoreSID)
+        XCTAssertTrue(model.state.song.instruments.isEmpty)
+        XCTAssertFalse(model.isDocumentEdited)
+    }
+
+    func testTheImportContextKeepsAC64Song() throws {
+        let model = PaulincheAppModel()
+        defer { model.stop() }
+        model.state.song = SIDProjectTemplate.song()
+        let title = model.state.song.title
+        let instrumentCount = model.state.song.instruments.count
+
+        XCTAssertTrue(model.prepareSIDSoundImportContext())
+
+        XCTAssertEqual(model.state.song.soundTarget, .commodoreSID)
+        XCTAssertEqual(model.state.song.title, title)
+        XCTAssertEqual(model.state.song.instruments.count, instrumentCount)
+    }
+
     func testTheChosenSoundsOpenAsANewC64Song() throws {
         let model = PaulincheAppModel()
         defer { model.stop() }
@@ -254,6 +280,20 @@ final class SIDSoundLabTests: XCTestCase {
             rowsView.cacheDisplay(in: rowsView.bounds, to: rowsImage)
             let rowsData = try XCTUnwrap(rowsImage.representation(using: .png, properties: [:]))
             try rowsData.write(to: directory.appendingPathComponent("sid-lab-rows-\(name)-\(language).png"))
+
+            model.importingSIDSoundsFileName = "commando.sid"
+            let recordingLab = SIDSoundLabView(model: model)
+                .background(Color(nsColor: .windowBackgroundColor))
+                .environment(\.colorScheme, scheme)
+            let recordingView = NSHostingView(rootView: recordingLab)
+            recordingView.appearance = view.appearance
+            recordingView.frame = NSRect(x: 0, y: 0, width: 920, height: 900)
+            recordingView.layoutSubtreeIfNeeded()
+            let recordingImage = try XCTUnwrap(recordingView.bitmapImageRepForCachingDisplay(in: recordingView.bounds))
+            recordingView.cacheDisplay(in: recordingView.bounds, to: recordingImage)
+            let recordingData = try XCTUnwrap(recordingImage.representation(using: .png, properties: [:]))
+            try recordingData.write(to: directory.appendingPathComponent("sid-lab-recording-\(name)-\(language).png"))
+            model.importingSIDSoundsFileName = nil
         }
     }
 }
