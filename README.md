@@ -180,6 +180,54 @@ call. From the shell,
 make sid-import-sounds SID=/path/tune.sid OUTPUT=/tmp/tune-sounds.paulinche RENDER=/tmp/tune-ab
 ```
 
+For an app-free listening report of every individual sound:
+
+```bash
+swift run paulinche import-sid-sounds /path/tune.sid --song 1 --seconds 180 --report /tmp/tune-baseline
+open /tmp/tune-baseline/index.html
+```
+
+The standalone HTML embeds both WAVs per sound, switches A/B at the same time
+position, and plots frequency and pulse width without smoothing. A is the
+isolated recorded voice; B is the current fitted instrument, not a future
+improved version. Both use the Sound Lab renderer, at the same output scale
+without individual loudness normalization. Scores describe the occurrences
+in the tune, not only the isolated example. The report names limitations
+such as a missing ring/sync partner or a free-running table starting over.
+The folder also holds WAVs and a manifest with the source hash, subtune,
+example positions, scores and fitted instruments. Keep a separate output
+folder per revision for later before/after comparisons; sound numbers may
+change when grouping changes, so match examples by voice and start call.
+When a simple slide has sufficient evidence to be separated from an instrument,
+C plays the fitted instrument with that performance slide; B remains the bare
+instrument. `score` measures the instruments without performance slides;
+`performanceScore` measures the reconstructed performance. `--json` also
+includes measured pitch segments, the number of truncated sequences, and a
+`literalPitchScore`/`literalPitchSounds` baseline fitted to the same recording
+without removing slides. `--literal-pitch` disables that removal for a run.
+A steady held note of the same timbre must exist before a slide is removed;
+noise, changing waveforms, multiplexed pitches and curves that the existing
+slide rates cannot follow are left alone. No gate events are merged.
+Generated tunes, captures and listening reports stay outside the repository.
+
+For the compact pitch-curve listening study, add `--pitch-prototype` to a
+`--report DIR` invocation. On eligible truncated sounds, C plays an explicitly
+experimental curve through the same kernel and reSIDfp, with independently
+fitted control steps. The manifest includes the curve, a proposed packed
+payload size, and separate held-call scores for its learning example and
+the other occurrences, replayed without refitting. Curves compare 1, 2, 4
+and 8 interleaved phases; each phase uses signed pitch/rate segments and an
+optional loop. This option changes neither the actual import nor saved
+projects or C64 exports. Payload estimates exclude control steps, player
+code and working state; target cycle costs are not measured yet. A perfect
+pitch score does not promise a perfect sound: dynamic ADSR changes, pulse,
+filter and neighbour-voice limitations remain visible in the report.
+The experimental C audition also reconstructs sparse ADSR register changes
+from its example, so a release clear does not leave a sustained static tone.
+Those envelope changes are explicitly host-only too and excluded from the
+proposed pitch payload count.
+
+The `make sid-import-sounds` command above
 prints that share per instrument and part (control, envelope, pitch, pulse
 width, filter) and, with `RENDER`, writes `recorded.wav` and `imported.wav`
 for a comparison by ear. Tunes that call their player more than once a frame,

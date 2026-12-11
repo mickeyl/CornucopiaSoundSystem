@@ -326,3 +326,36 @@ Three deliberate faults in an exported `player.asm`, each caught:
   write for write.
 - The gap is exact where the trace build calls the player. A host program that
   calls `play` across a badline or with sprites on those lines stretches it.
+
+### Host-only performance slides (2026-12-11)
+
+`SIDPlayerKernel.slideHostPitch` is a host-cell companion, used by offline
+re-performance. Its per-call signed rate shares the arithmetic of row
+slides but has no row-zero rest. It is absent from the compiled song and
+never sent to the 6510 player. The existing pattern slide semantics, target
+code and data layout are unchanged. `make sid-parity-fixtures` still passes
+all fixtures and both showcase runs; this extension claims no new target
+capability or cycle cost. Synthetic articulation tests live in
+`SIDPitchGestureStudyTests`. OCS PCM goldens remain unchanged.
+
+### Offline pitch-curve prototype (2026-12-11)
+
+`offsetHostPitch` adds a note-relative offset for one call only; fixed-pitch
+steps ignore it. The offline re-performance expands `SIDPitchCurve` before
+rendering and stops the previous curve at the next onset. The kernel still
+owns trigger, gate, control, tables and frequency conversion. The prototype
+is not compiled instrument data, a persisted note field or an export
+capability. No target assembly or ABI changed. The complete existing parity
+fixture set and both showcase runs still match write for write, with the
+same target cycle counts. `SIDPitchCurveTests` covers bounded fitting error,
+interleaved phases, loops, transposition/reuse, absolute-step immunity,
+one-call lifetime, onset takeover and refusal of truncated control programs.
+The engine test covers matched audition lead/length and non-silent rendering
+on both chip models. OCS offline/realtime PCM goldens are unchanged. These
+checks do not assign a 6510 cycle estimate to the experimental curves.
+
+The listening correction also uses `setHostEnvelope` for sparse envelope
+changes in offline C auditions. Like the pitch offset, it lasts one call,
+has no song ABI or ASM counterpart, and cannot alter the default target
+stream. The release-clear/restore render test checks tail energy on both
+chip models; a host test checks voice isolation and onset takeover.

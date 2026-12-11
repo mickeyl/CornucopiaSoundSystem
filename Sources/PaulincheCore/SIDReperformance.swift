@@ -12,13 +12,15 @@ public enum SIDReperformance {
         /// The call the key goes up on; nil for a note that ends with the
         /// next one or closes its gate itself.
         public var releaseFrame: Int?
+        public var pitchSlides: [PitchSlide]?
 
-        public init(frame: Int, voice: Int, instrument: Int, midiNote: Int, releaseFrame: Int? = nil) {
+        public init(frame: Int, voice: Int, instrument: Int, midiNote: Int, releaseFrame: Int? = nil, pitchSlides: [PitchSlide]? = nil) {
             self.frame = frame
             self.voice = voice
             self.instrument = instrument
             self.midiNote = midiNote
             self.releaseFrame = releaseFrame
+            self.pitchSlides = pitchSlides
         }
     }
 
@@ -36,7 +38,9 @@ public enum SIDReperformance {
         notes: [Note],
         instruments: [SIDInstrument],
         settings: SIDSongSettings,
-        frames: Int
+        frames: Int,
+        experimentalPitchCurves: [Int: SIDPitchCurve] = [:],
+        experimentalEnvelopes: [Int: [SIDEnvelopeChange]] = [:]
     ) -> SIDRegisterCapture? {
         let compilation = SIDProgramCompiler.compileAudition(song: song(instruments: instruments, settings: settings))
         guard let program = compilation.program else { return nil }
@@ -50,6 +54,57 @@ public enum SIDReperformance {
         for note in notes {
             guard let release = note.releaseFrame else { continue }
             cells[release, default: []].append((note.voice, .hostRelease))
+        }
+        var slides: [Int: [Int: Int]] = [:]
+        var offsets: [Int: [Int: Int]] = [:]
+        var envelopes: [Int: [Int: SIDEnvelopeChange]] = [:]
+        for (index, changes) in experimentalEnvelopes {
+            guard notes.indices.contains(index) else { continue }
+            let note = notes[index]
+            guard note.frame >= 0, note.frame < frames, slots[note.instrument] != nil,
+                  (0..<SIDVoiceLayout.chipVoiceCount).contains(note.voice) else { continue }
+            let end = min(frames, notes.filter { $0.voice == note.voice && $0.frame > note.frame }.map(\.frame).min() ?? frames)
+            let changes = changes.filter { $0.firstCall >= 0 }.sorted { $0.firstCall < $1.firstCall }
+            var changeIndex = 0
+            var state: SIDEnvelopeChange?
+            for frame in note.frame..<end {
+                while changeIndex < changes.count, changes[changeIndex].firstCall <= frame - note.frame {
+                    state = changes[changeIndex]
+                    changeIndex += 1
+                }
+                if let state { envelopes[frame, default: [:]][note.voice] = state }
+            }
+        }
+        // Keys are note indices, deliberately outside persisted Note data.
+        // Instrument curves continue through release, up to the next onset.
+        for (index, curve) in experimentalPitchCurves {
+            guard notes.indices.contains(index) else { continue }
+            let note = notes[index]
+            guard note.frame >= 0, note.frame < frames, slots[note.instrument] != nil,
+                  (0..<SIDVoiceLayout.chipVoiceCount).contains(note.voice) else { continue }
+            let end = min(frames, notes.filter { $0.voice == note.voice && $0.frame > note.frame }.map(\.frame).min() ?? frames)
+            for frame in note.frame..<end {
+                offsets[frame, default: [:]][note.voice] = curve.offset(at: frame - note.frame)
+            }
+        }
+        for note in notes {
+            guard slots[note.instrument] != nil, (0..<SIDVoiceLayout.chipVoiceCount).contains(note.voice) else { continue }
+            guard let pitchSlides = note.pitchSlides, !pitchSlides.isEmpty else { continue }
+            let nextOnset = notes.filter { $0.voice == note.voice && $0.frame > note.frame }.map(\.frame).min()
+            for slide in pitchSlides {
+                guard slide.firstCall >= 0, slide.calls > 0 else { continue }
+                let start = note.frame.addingReportingOverflow(slide.firstCall)
+                guard !start.overflow, start.partialValue >= 0, start.partialValue < frames else { continue }
+                let end = min(frames - start.partialValue, slide.calls)
+                for offset in 0..<end {
+                    let frame = start.partialValue + offset
+                    if let release = note.releaseFrame, frame >= release { break }
+                    // A later onset on this voice takes over even if a
+                    // caller gave the earlier note an overlong gesture.
+                    if let nextOnset, frame >= nextOnset { break }
+                    slides[frame, default: [:]][note.voice] = slide.rate
+                }
+            }
         }
         let highestNote = program.frequencyTable.maximumMIDINote
         for note in notes {
@@ -68,6 +123,15 @@ public enum SIDReperformance {
         for frame in 0..<frames {
             for (voice, cell) in cells[frame] ?? [] {
                 kernel.playHostCell(cell, onVoice: voice)
+            }
+            for (voice, rate) in slides[frame] ?? [:] {
+                kernel.slideHostPitch(rate: rate, onVoice: voice)
+            }
+            for (voice, units) in offsets[frame] ?? [:] {
+                kernel.offsetHostPitch(units: units, onVoice: voice)
+            }
+            for (voice, state) in envelopes[frame] ?? [:] {
+                kernel.setHostEnvelope(state, onVoice: voice)
             }
             kernel.advancePlayerCall(into: &buffer)
             calls.append(buffer.writes)

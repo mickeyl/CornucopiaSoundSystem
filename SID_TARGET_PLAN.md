@@ -1098,6 +1098,122 @@ The model should separate these jobs. Slides, portamenti and legato retargets be
 
 This analysis changes no code. It is recorded so the next implementation step starts from measured cases rather than from the attractive but misleading fixes of a larger step cap or blanket note merging.
 
+#### Pitch-gesture groundwork and conservative separation (2026-12-11)
+
+Implemented the first measurement and comparison slice of the order above.
+
+- `SIDPitchGestureStudy` reports per-onset observations and local linear sections, in frequency-register units and pitch units, plus evidence for alternating layers, arpeggio, vibrato or steady pitch. Noise and unpitched sections are excluded from pitch fits; a pitched section after a noise attack is still measured. These are measurements, not inferred original instrument IDs. Short or unsupported episodes remain unresolved. Exact frequency ramps are found before approximate pitch ramps, so an approximate fit across a hold/ramp boundary cannot hide an exact ramp.
+- `SIDSeriesShape.StepProgram.isExact` now reaches the imported sound as `hasTruncatedSequence`, the import remarks and the lab hints. An exact 32-step loop is not a truncation. No step limit was raised.
+- `SIDReperformance.Note.pitchSlides` holds finite, row-independent slides. Their signed rates use the existing `1xx`/`2xx` unit (1/16 semitone per call). The kernel's host-only `slideHostPitch` uses the same clamped arithmetic as those effects, but moves on the explicitly scheduled call even when the audition program is on row call zero. A release or later onset stops an overlong gesture. No gate events are merged. Notes saved without the optional field still decode.
+- `SIDPerformancePitchFit` removes only a whole held note's representable hold/ramp/hold movement before traits and grouping. It requires a steady held example of the same envelope, control and routing in the capture; noise, waveform changes, multiplexing and an unrepresentable residual stay untouched. It subtracts the curve the player can actually execute, not the original curve to make a score look better. Repeated instrument glides without the steady counterexample are not stripped.
+- The instrument score stays `score`, measured with slides removed from the re-performance. `performanceScore` measures the instruments plus recognised articulation. The bare instrument audition stays bare; an explicit `includesPerformanceSlides` comparison plays the articulated example. The CLI listening report adds a C player only when that example has a recognised slide, and saves its WAV separately.
+- `import-sid-sounds --json` includes the observations, counts of truncated sequences and slide-bearing notes, and `literalPitchScore`/`literalPitchSounds`: the baseline fitted to the *same* recording without the new separation. `--literal-pitch` disables separation. The standalone HTML/WAV report is `--report DIR`; keep each run outside the repository in a separate directory. Nothing from HVSC is added to tests or bundled resources.
+
+Validation uses kernel-generated captures: independent upward/downward slides, delayed movement, row-zero scheduling, a later onset, legacy note decoding, conservative grouping, a noise attack followed by a ramp, alternating pitch layers, exact 32-step loops versus a truncated prefix, and attack-0 notes separated by three calls that must not become legato. All sounding factory instruments must still round-trip as one instrument with every compared call matching. The 6510 player/data format is unchanged: host-only articulation is not a new export feature. Existing SID parity fixtures, including display and sample builds, still match write for write; OCS PCM goldens are unchanged.
+
+The first three 180-second local checks (Crazy Comets, Commando, Rambo, subtune 1) did not accept a slide under these rules. Crazy Comets remains 34 sounds, Commando 34, Rambo 38. Their instrument and performance scores remain the baseline scores. Truncated sequences are now visible: 13, 6 and 6 respectively. This is diagnostic progress, not an audible improvement, and does not justify another listening round. It is not a renewed 200-tune survey.
+
+For Crazy Comets the measurement finds the frequency ramp at onset 4130 (local calls 0 through 23, -24 register units/call), the delayed ramp at onset 4226 (calls 24 through 47, +32), and voice 3's long ramp at onset 7298 (calls 24 through 92, +16). It identifies 12 alternating-pitch episodes. The simple separator deliberately does not convert those cases into a constant-rate pitch slide: several combine a waveform/noise attack, a frequency-domain ramp or a jump to a later pitch target. The long alternating sweeps remain cut short by the instrument model. Next work must measure a compact representation for these remaining curves/layers; making the conservative classifier more permissive or declaring notes legato is not a substitute. Instrument-family UI/deduplication (including the distinct waveform/sync variants 02 and 04) remains deferred.
+
+#### Compact pitch-curve listening study (2026-12-11)
+
+Implemented a deliberately transient experiment before extending the instrument
+model, compiler or 6510 player. `SIDPitchCurve` compares 1, 2, 4 and 8
+round-robin phases. Each phase has signed 16-bit pitch offsets and rates in
+1/256 semitone, 1...255 calls per segment, and an optional segment loop. A
+bounded fit keeps at most 16 pitch units of error before the existing
+frequency lookup. The proposal is limited to 64 segments total. It chooses
+the smallest candidate payload, and the audition prototype requires at least
+20% less pitch data than raw 16-bit values for the same example.
+
+The longer Crazy Comets sweeps need more than two smooth lanes: the falling
+lane also has periodic small variants. Eight phases expose those variants
+without storing every call. This is measured structure, not a claim about
+Hubbard's original instrument format. No raw tune values belong in this code.
+
+`SIDPitchCurvePrototype` fits the full example's control/gate/noise sequence
+independently using the existing 32-step program. It refuses a candidate if
+that control program still truncates. It removes relative pitch, fine tune
+and vibrato from this temporary instrument so the curve supplies them once;
+absolute noise steps retain their fixed pitch. `offsetHostPitch` supplies a
+one-call relative offset to the existing kernel. Offline re-performance
+expands curves before rendering, continues them through release and stops
+them at the next onset. There is no third player and no DSP path of its own.
+The curve is not a persisted note field or SIDInstrument property.
+
+`import-sid-sounds ... --report DIR --pitch-prototype` adds labelled C audio
+only for eligible sounds. A and B remain the original isolated capture and
+the actual imported instrument. The report overlays C's frequency curve,
+keeps equal lead/length and output scale, and records the temporary instrument,
+curve and measurements in manifest version 2. C is never saved into the
+project or exported. ADSR changes inside an example are now explicitly named
+as a remaining audition limitation: perfect pitch does not reconstruct the
+envelope changes or missing sync/ring neighbours.
+
+Local checks use the same three 180-second, subtune-1 recordings as the prior
+measurement. Actual import scores and sound counts are unchanged. Prototype
+scores below count pitch only during held calls. The example is the learning
+material, so its score alone is not evidence of reuse. Other occurrences use
+the same curve and control program with their respective note, without refit.
+
+| Tune | Eligible examples | Example pitch | Other occurrences | Other-occurrence pitch | Proposed pitch payload / raw pitch |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Crazy Comets | 10 | 978/978 | 50 | 1929/1929 | 1176 / 2248 bytes |
+| Commando | 6 | 630/630 | 5 | 157/177 | 268 / 1260 bytes |
+| Rambo | 4 | 382/382 | 0 | not measured | 222 / 964 bytes |
+
+Crazy Comets sounds 21 and 22 each reach 93/93 example calls and 279/279 calls
+across three other occurrences. Their eight-phase payload estimates are
+147 and 167 bytes versus 234 bytes of raw pitch each. Sound 24 covers a
+189-call held sweep and also matches its two other occurrences. The report
+opens on sound 21. These are useful listening candidates, not a new export
+feature. Commando's misses on reuse and Rambo's absent repeated examples
+prevent treating the construction as a universally reusable instrument fit.
+This remains a three-tune check, not a renewed HVSC survey.
+
+The byte estimates include phase headers and pitch segments only, not control
+steps, player code, working state or target cycles. Relative pitch lookup and
+phase selection would need a new measured target contract. The evidence now
+supports exploring that contract for repeated sweeps, after this A/B/C listening
+round; it does not justify increasing the ordinary step cap or installing all
+learning-example curves automatically. Before implementation, compare the
+eight-phase cost with a frequency-domain ramp plus ornament representation,
+measure the chosen 6510 routine under the existing cycle budgets, and cover
+transposition, phase reset, release, loops and absolute steps in VICE parity.
+
+Validation: eight synthetic curve tests, the engine comparison on both SID
+models, factory round-trip, host-cell/effect/import/audition regression tests
+and unchanged OCS offline/realtime PCM goldens (63 focused tests in total).
+The complete SID parity fixture set and both showcase runs still match
+write for write, with unchanged target cycle counts. The target assembly,
+song ABI and OCS engine were not changed.
+
+#### Listening correction: static release tail (2026-12-11)
+
+The first listening round exposed a gap that the held-call pitch score cannot
+detect. On Crazy Comets 21, the captured tune briefly clears both envelope
+registers at release and then restores them. The initial prototype preserved
+the long fixed instrument release instead: after the pitch returned to its
+resting value, C kept that tone audible while A died away. The 100% held-call
+pitch score was insufficient evidence for the complete audible duration.
+
+The offline prototype now also keeps sparse `SIDEnvelopeChange` states from
+the example. Re-performance expands them before rendering and the kernel
+accepts a one-call envelope override, cleared after each call. Later notes
+and other voices retain their own envelopes. This is a separate, explicitly
+experimental component of C, not a change to the actual imported instrument,
+persisted song, exported format or target player. The report labels the
+additional envelope reconstruction. Its proposed pitch byte counts still
+exclude envelope data. A synthetic release-clear/restore fixture checks the
+registers over the complete example and compares the rendered tail energy
+of A, B and C on both SID models, rather than only testing held pitch.
+
+Verified on a fresh Crazy Comets report: sound 21 retains the same 2.33467 s
+duration on A and C. RMS over the final 0.1 s is 0.004397 on A and 0.004399 on
+C (previous C approximately 0.078). The actual import score is unchanged.
+Sixteen focused core/engine/OCS tests pass, as do all twelve SID parity runs.
+The original pitch-only report remains available separately for comparison.
+
 ## Verification matrix
 
 Follow `AGENTS.md`; do not run broad checks for documentation-only edits.

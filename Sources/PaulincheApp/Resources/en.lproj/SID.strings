@@ -278,3 +278,6 @@
 "The sound could not be rendered." = "The sound could not be rendered.";
 "The sound could not be played: %@" = "The sound could not be played: %@";
 "The song cannot take these sounds. %@" = "The song cannot take these sounds. %@";
+
+"Step sequences were truncated in %@." = "Step sequences were truncated in %@.";
+"The step sequence does not fit: only its beginning is played, then the last step holds." = "The step sequence does not fit: only its beginning is played, then the last step holds.";

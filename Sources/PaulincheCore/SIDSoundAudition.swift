@@ -15,7 +15,7 @@ public struct SIDSoundAudition: Sendable {
     /// tune held it; nil when the instrument does not compile.
     public var fitted: SIDRegisterCapture?
 
-    public init(sound: SIDSoundImport.Sound, settings: SIDSongSettings) {
+    public init(sound: SIDSoundImport.Sound, settings: SIDSongSettings, includesPerformanceSlides: Bool = false, pitchPrototype: SIDPitchCurvePrototype? = nil) {
         let example = sound.example
         recorded = Self.recorded(example, settings: settings)
 
@@ -29,13 +29,16 @@ public struct SIDSoundAudition: Sendable {
             voice: example.voice,
             instrument: 0,
             midiNote: sound.exampleNote,
-            releaseFrame: isReleased ? Self.leadCalls + example.heldFrames : nil
+            releaseFrame: isReleased ? Self.leadCalls + example.heldFrames : nil,
+            pitchSlides: includesPerformanceSlides ? sound.examplePitchSlides : nil
         )
         fitted = SIDReperformance.capture(
             notes: [note],
-            instruments: [sound.instrument],
+            instruments: [pitchPrototype?.instrument ?? sound.instrument],
             settings: comparison,
-            frames: Self.leadCalls + example.frames.count
+            frames: Self.leadCalls + example.frames.count,
+            experimentalPitchCurves: pitchPrototype.map { [0: $0.curve] } ?? [:],
+            experimentalEnvelopes: pitchPrototype.map { [0: $0.envelopeChanges] } ?? [:]
         )
     }
 

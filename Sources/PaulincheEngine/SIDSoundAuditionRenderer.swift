@@ -18,8 +18,8 @@ public enum SIDSoundAuditionRenderer {
     }
 
     /// One sound: both sides without the lead calls, equally long.
-    public static func render(sound: SIDSoundImport.Sound, settings: SIDSongSettings) throws -> Rendering {
-        let audition = SIDSoundAudition(sound: sound, settings: settings)
+    public static func render(sound: SIDSoundImport.Sound, settings: SIDSongSettings, includesPerformanceSlides: Bool = false, pitchPrototype: SIDPitchCurvePrototype? = nil) throws -> Rendering {
+        let audition = SIDSoundAudition(sound: sound, settings: settings, includesPerformanceSlides: includesPerformanceSlides, pitchPrototype: pitchPrototype)
         let rendering = try render(recorded: audition.recorded, fitted: audition.fitted, chipModel: settings.chipModel)
         // The chip's resampler yields slightly more samples than the calls
         // nominally last, evenly over them, so the lead is cut as its share

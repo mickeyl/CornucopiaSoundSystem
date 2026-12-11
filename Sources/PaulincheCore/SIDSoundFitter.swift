@@ -10,6 +10,7 @@ struct SIDFittedSound: Sendable {
     /// Semitones from a captured sound's first tone to the note the
     /// instrument plays it on.
     var noteShift = 0
+    var hasTruncatedSequence = false
 }
 
 /// Fits a `SIDInstrument` to a group of captured sounds.
@@ -90,7 +91,8 @@ enum SIDSoundFitter {
             instrument: instrument.normalized(),
             hasProgrammedGate: hasProgrammedGate,
             hasFreeFilter: filter.isFree,
-            noteShift: noteShift
+            noteShift: noteShift,
+            hasTruncatedSequence: !program.isExact
         )
     }
 

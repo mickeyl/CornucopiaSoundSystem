@@ -278,3 +278,6 @@
 "The sound could not be rendered." = "Der Klang konnte nicht gerendert werden.";
 "The sound could not be played: %@" = "Der Klang konnte nicht abgespielt werden: %@";
 "The song cannot take these sounds. %@" = "Der Song kann diese Klänge nicht aufnehmen. %@";
+
+"Step sequences were truncated in %@." = "Schrittsequenzen wurden bei %@ abgeschnitten.";
+"The step sequence does not fit: only its beginning is played, then the last step holds." = "Die Schrittsequenz passt nicht: Nur ihr Anfang wird abgespielt, danach bleibt der letzte Schritt stehen.";

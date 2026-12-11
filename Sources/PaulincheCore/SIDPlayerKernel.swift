@@ -90,6 +90,35 @@ public struct SIDPlayerKernel: Sendable {
     /// them. The exported player has no counterpart.
     private var hostCells = [SIDCompiledProgram.Cell?](repeating: nil, count: SIDVoiceLayout.chipVoiceCount)
 
+    private var hostPitchSlides = [Int](repeating: 0, count: SIDVoiceLayout.chipVoiceCount)
+    private var hostPitchOffsets = [Int](repeating: 0, count: SIDVoiceLayout.chipVoiceCount)
+    private var hostEnvelopes = [SIDEnvelopeChange?](repeating: nil, count: SIDVoiceLayout.chipVoiceCount)
+
+    /// One-call envelope state for offline experiments, absent from exports.
+    public mutating func setHostEnvelope(_ state: SIDEnvelopeChange, onVoice index: Int) {
+        guard hostEnvelopes.indices.contains(index) else { return }
+        hostEnvelopes[index] = state
+    }
+
+    /// One-call, note-relative offset for offline pitch-curve experiments.
+    /// Absolute steps ignore it. No instrument or exported song stores it.
+    public mutating func offsetHostPitch(units: Int, onVoice index: Int) {
+        guard hostPitchOffsets.indices.contains(index) else { return }
+        hostPitchOffsets[index] = units.clamped(to: -program.frequencyTable.maximumPitch...program.frequencyTable.maximumPitch)
+    }
+
+    /// A host performance slide for the next call only. This reuses the
+    /// row effect's pitch arithmetic, without its row-zero rest. It is not
+    /// song data and has no counterpart in the exported player.
+    public mutating func slideHostPitch(rate: Int, onVoice index: Int) {
+        guard hostPitchSlides.indices.contains(index) else { return }
+        hostPitchSlides[index] = rate.clamped(to: -255...255)
+    }
+
+    private mutating func slidePitch(ofVoice index: Int, by units: Int) {
+        voices[index].pitch = (voices[index].pitch + units).clamped(to: 0...program.frequencyTable.maximumPitch)
+    }
+
     /// May change while the song plays. A position outside a new range
     /// resolves the next time the song leaves its order.
     public var hostTransport: SIDHostTransport
@@ -216,6 +245,10 @@ public struct SIDPlayerKernel: Sendable {
     }
 
     public mutating func advancePlayerCall(into output: inout SIDPlayerCallBuffer) {
+        defer {
+            for index in hostPitchOffsets.indices { hostPitchOffsets[index] = 0 }
+            for index in hostEnvelopes.indices { hostEnvelopes[index] = nil }
+        }
         output.reset()
         guard !program.orders.isEmpty, !isFinished else { return }
         let pattern = program.patterns[program.orders[order].pattern]
@@ -245,6 +278,12 @@ public struct SIDPlayerKernel: Sendable {
         if tick == sampleCutCall { output.transport.sampleCommand = .stop }
         for index in voices.indices {
             runEffect(ofVoice: index, into: &output, filterClaimedNow: &filterClaimedNow)
+            if hostPitchSlides[index] != 0 {
+                if voices[index].isSounding {
+                    slidePitch(ofVoice: index, by: hostPitchSlides[index] * SIDEffectScale.pitchUnitsPerRateStep)
+                }
+                hostPitchSlides[index] = 0
+            }
         }
         for index in voices.indices where voices[index].isSounding {
             if !voices[index].triggered {
@@ -391,9 +430,9 @@ public struct SIDPlayerKernel: Sendable {
                 }
                 voices[index].arpeggioPhase = (voices[index].arpeggioPhase + 1) % 3
             case .slideUp where tick > 0:
-                voices[index].pitch = min(program.frequencyTable.maximumPitch, voices[index].pitch + argument * rateUnits)
+                slidePitch(ofVoice: index, by: argument * rateUnits)
             case .slideDown where tick > 0:
-                voices[index].pitch = max(0, voices[index].pitch - argument * rateUnits)
+                slidePitch(ofVoice: index, by: -argument * rateUnits)
             case .portamento where tick > 0:
                 let target = SIDFrequencyTable.pitch(midiNote: Int(voices[index].midiNote))
                 let rate = Int(voices[index].portamentoRate) * rateUnits
@@ -595,6 +634,7 @@ public struct SIDPlayerKernel: Sendable {
             let stepPitch = step.isAbsolute
                 ? SIDFrequencyTable.pitch(midiNote: Int(step.pitch))
                 : voices[index].pitch
+                    + hostPitchOffsets[index]
                     + SIDFrequencyTable.pitch(midiNote: Int(step.pitch) + voices[index].arpeggioSemitones)
             let pitch = stepPitch + voices[index].vibratoOffset + voices[index].effectVibratoOffset
             let frequency = program.frequencyTable.frequency(forPitch: pitch)
@@ -603,7 +643,7 @@ public struct SIDPlayerKernel: Sendable {
             if voices[index].triggered || pitch != voices[index].writtenPitch || voices[index].step != voices[index].writtenStep {
                 output.transport.recomputedVoices += 1
                 let bend = voices[index].vibratoOffset + voices[index].effectVibratoOffset
-                let fraction = step.isAbsolute ? 0 : voices[index].pitch % SIDFrequencyTable.unitsPerSemitone
+                let fraction = step.isAbsolute ? 0 : (voices[index].pitch + hostPitchOffsets[index]) % SIDFrequencyTable.unitsPerSemitone
                 if bend != 0 || fraction != 0 {
                     output.transport.bentVoices += 1
                     output.transport.bentOctaveShifts += UInt8(program.frequencyTable.octaveShifts(forPitch: pitch))
@@ -618,8 +658,8 @@ public struct SIDPlayerKernel: Sendable {
             output.append(base + SIDRegister.frequencyHigh, UInt8(truncatingIfNeeded: frequency >> 8))
             output.append(base + SIDRegister.pulseWidthLow, UInt8(truncatingIfNeeded: pulseWidth))
             output.append(base + SIDRegister.pulseWidthHigh, UInt8(truncatingIfNeeded: pulseWidth >> 8))
-            output.append(base + SIDRegister.attackDecay, instrument.attackDecay)
-            output.append(base + SIDRegister.sustainRelease, instrument.sustainRelease)
+            output.append(base + SIDRegister.attackDecay, hostEnvelopes[index]?.attackDecay ?? instrument.attackDecay)
+            output.append(base + SIDRegister.sustainRelease, hostEnvelopes[index]?.sustainRelease ?? instrument.sustainRelease)
             output.append(base + SIDRegister.control, control(ofVoice: index, instrument: instrument))
         }
 

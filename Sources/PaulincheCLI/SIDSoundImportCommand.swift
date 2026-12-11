@@ -1,20 +1,48 @@
 import Foundation
+import CryptoKit
 import PaulincheCore
 import PaulincheEngine
 import PaulincheIO
 
-/// `import-sid-sounds <file.sid> [--song N] [--seconds S] [--output song.paulinche] [--render folder] [--json]`
+/// `import-sid-sounds <file.sid> [--song N] [--seconds S] [--output song.paulinche] [--render folder] [--report folder] [--json]`
 ///
 /// Records the tune in `vsid`, fits instruments to its sounds and reports
 /// how well each repeats what the tune wrote.
 func importSIDSounds(arguments: [String]) throws {
+    if arguments.contains("--help") || arguments.contains("-h") {
+        print("""
+        Record a SID tune and fit its sounds without running the app.
+
+        paulinche import-sid-sounds /path/tune.sid --seconds 180 --report /tmp/listening
+        paulinche import-sid-sounds /path/tune.sid --json
+
+        --song N          Subtune (default: file's starting subtune)
+        --seconds S       Recording length (default: 90 seconds)
+        --output FILE     Save fitted instruments as a project
+        --render DIR      Render whole recording and re-performance to WAV
+        --report DIR      Write standalone index.html, per-sound WAVs and manifest.json
+        --literal-pitch   Keep all pitch movement in instruments (baseline comparison)
+        --pitch-prototype Add experimental compact pitch curves to --report (no export)
+        --inspect N       Print sound N call by call (1-based)
+        --json            Print machine-readable results; progress goes to stderr
+        -h, --help        Show help
+
+        Requires vsid (Homebrew vice). Report output files are replaced in DIR;
+        use a new directory for each revision to retain before/after baselines.
+        Exit status: 0 success, 1 failure.
+        """)
+        return
+    }
     let fileURL = URL(fileURLWithPath: arguments[0])
     var song: Int?
     var seconds = 90.0
     var outputURL: URL?
     var renderURL: URL?
+    var reportURL: URL?
     var outputsJSON = false
     var inspected: Int?
+    var recognizesPerformanceSlides = true
+    var studiesPitchCurves = false
     var index = 1
     func value() throws -> String {
         guard index + 1 < arguments.count else { throw CLIError.missingPath }
@@ -27,6 +55,9 @@ func importSIDSounds(arguments: [String]) throws {
             case "--seconds": seconds = Double(try value()) ?? seconds
             case "--output": outputURL = URL(fileURLWithPath: try value())
             case "--render": renderURL = URL(fileURLWithPath: try value(), isDirectory: true)
+            case "--report": reportURL = URL(fileURLWithPath: try value(), isDirectory: true)
+            case "--literal-pitch": recognizesPerformanceSlides = false
+            case "--pitch-prototype": studiesPitchCurves = true
             case "--json": outputsJSON = true
             case "--inspect": inspected = Int(try value())
             default: throw CLIError.unknownCommand(arguments[index])
@@ -34,7 +65,11 @@ func importSIDSounds(arguments: [String]) throws {
         index += 1
     }
 
-    let imported = try SIDTuneSoundImport(fileURL: fileURL, song: song, seconds: seconds)
+    if studiesPitchCurves && reportURL == nil {
+        throw CLIError.invalidArguments("--pitch-prototype requires --report DIR; prototypes cannot be saved or exported")
+    }
+    if reportURL != nil { fputs("Recording SID tune and fitting instruments...\n", stderr) }
+    let imported = try SIDTuneSoundImport(fileURL: fileURL, song: song, seconds: seconds, recognizesPerformanceSlides: recognizesPerformanceSlides)
     let recording = imported.recording
     let result = imported.result
     let title = imported.title
@@ -50,6 +85,11 @@ func importSIDSounds(arguments: [String]) throws {
     if let outputURL {
         try ProjectStore.save(imported.song, to: outputURL)
         if !outputsJSON { print("Saved \(outputURL.path)") }
+    }
+    if let reportURL {
+        let sourceHash = SHA256.hash(data: try Data(contentsOf: fileURL)).map { String(format: "%02x", $0) }.joined()
+        try SIDSoundListeningReport.write(imported: imported, sourceSHA256: sourceHash, to: reportURL, studiesPitchCurves: studiesPitchCurves)
+        if !outputsJSON { print("Listening report: \(reportURL.appendingPathComponent("index.html").path)") }
     }
     if let renderURL {
         let sampleRate = 44_100.0
@@ -100,6 +140,8 @@ private func printSIDSoundImport(_ result: SIDSoundImport, recording: SIDTuneRec
                 print("Note: \(sounds) sounds lost a table, a song holds no more rows")
             case .volumeMoves:
                 print("Note: the tune moves the master volume, which no instrument does")
+            case let .sequencesTruncated(sounds):
+                print("Note: \(sounds) sounds have truncated step sequences")
             case let .instrumentsDropped(sounds):
                 print("Note: \(sounds) sounds were left out, a song holds no more instruments")
         }
@@ -170,6 +212,7 @@ private struct SIDSoundImportSummary: Encodable {
         var occurrences: Int
         var note: Int
         var score: SIDFitScore
+        var performanceScore: SIDFitScore
         var hasFreeFilter: Bool
     }
 
@@ -181,11 +224,20 @@ private struct SIDSoundImportSummary: Encodable {
     var notes: Int
     var tuningCents: Int
     var score: SIDFitScore
+    var performanceScore: SIDFitScore
     var pitchStudy: SIDPitchStudy
+    var literalPitchScore: SIDFitScore
+    var literalPitchSounds: Int
+    var performanceSlideNotes: Int
+    var truncatedSequences: Int
+    var pitchGestures: SIDPitchGestureStudy
     var sounds: [Sound]
 }
 
 private func printSIDSoundImportJSON(_ result: SIDSoundImport, recording: SIDTuneRecorder.Recording) throws {
+    let literal = SIDSoundImport(
+        capture: recording.capture, chipModel: result.settings.chipModel, recognizesPerformanceSlides: false
+    )
     let summary = SIDSoundImportSummary(
         title: recording.header.info.title,
         author: recording.header.info.author,
@@ -195,10 +247,17 @@ private func printSIDSoundImportJSON(_ result: SIDSoundImport, recording: SIDTun
         notes: result.notes.count,
         tuningCents: result.tuningOffset * 100 / SIDFrequencyTable.unitsPerSemitone,
         score: result.score,
+        performanceScore: result.performanceScore,
         pitchStudy: SIDPitchStudy(result: result, capture: recording.capture),
+        literalPitchScore: literal.score,
+        literalPitchSounds: literal.sounds.count,
+        performanceSlideNotes: result.notes.filter { $0.pitchSlides != nil }.count,
+        truncatedSequences: result.sounds.filter(\.hasTruncatedSequence).count,
+        pitchGestures: SIDPitchGestureStudy(capture: recording.capture),
         sounds: result.sounds.map {
             SIDSoundImportSummary.Sound(
                 name: $0.instrument.name, occurrences: $0.occurrences, note: $0.note, score: $0.score,
+                performanceScore: $0.performanceScore,
                 hasFreeFilter: $0.hasFreeFilter
             )
         }

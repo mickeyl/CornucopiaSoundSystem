@@ -4,6 +4,7 @@ public struct SIDSoundImport: Sendable {
     public struct Sound: Sendable {
         public var instrument: SIDInstrument
         public var score: SIDFitScore
+        public var performanceScore: SIDFitScore
         /// Notes of the tune that play it.
         public var occurrences: Int
         /// The MIDI note the tune played it on most.
@@ -11,13 +12,16 @@ public struct SIDSoundImport: Sendable {
         /// Calls the tune held it, at the median; nil for a sound that
         /// closes its gate itself.
         public var heldCalls: Int?
-        /// The longest of the tune's notes with it, as captured.
+        /// The longest note with performance slides when there is one,
+        /// otherwise the longest captured note.
         public var example: CapturedSIDPerformance
         /// The MIDI note the instrument plays for `example`.
         public var exampleNote: Int
+        public var examplePitchSlides: [SIDReperformance.PitchSlide]
         /// The filter moves without regard to this sound's notes, so it
         /// has no filter program.
         public var hasFreeFilter: Bool
+        public var hasTruncatedSequence: Bool
     }
 
     public enum Remark: Equatable, Sendable {
@@ -28,6 +32,7 @@ public struct SIDSoundImport: Sendable {
         /// The tune changes the master volume while it plays.
         case volumeMoves
         case instrumentsDropped(sounds: Int)
+        case sequencesTruncated(sounds: Int)
     }
 
     public static let instrumentLimit = 255
@@ -40,8 +45,9 @@ public struct SIDSoundImport: Sendable {
     public var settings: SIDSongSettings
     /// Pitch units the tune lies above equal temperament at 440 Hz.
     public var tuningOffset: Int
-    /// All sounds together.
+    /// All sounds together, without performance slides.
     public var score: SIDFitScore
+    public var performanceScore: SIDFitScore
     public var remarks: [Remark]
     public var frameCount: Int
 
@@ -49,11 +55,15 @@ public struct SIDSoundImport: Sendable {
         capture: SIDRegisterCapture,
         chipModel: SIDChipModel = .mos6581,
         namePrefix: String = "Sound",
-        profile: SIDTargetProfile = .c64PAL
+        profile: SIDTargetProfile = .c64PAL,
+        recognizesPerformanceSlides: Bool = true
     ) {
         let tuningOffset = SIDPitchMeasure.tuningOffset(of: capture, profile: profile)
-        let traits = SIDTraceSegmenter.performances(in: capture).map {
+        var traits = SIDTraceSegmenter.performances(in: capture).map {
             SIDSoundTraits(performance: $0, tuningOffset: tuningOffset, profile: profile)
+        }
+        if recognizesPerformanceSlides {
+            traits = SIDPerformancePitchFit.normalize(traits, tuningOffset: tuningOffset, profile: profile)
         }
         let groups = SIDSoundGrouping.groups(of: traits)
         var groupOfSound = [Int](repeating: 0, count: traits.count)
@@ -74,6 +84,7 @@ public struct SIDSoundImport: Sendable {
                 $0.instrument.isSameSound(as: sound.instrument) && $0.hasProgrammedGate == sound.hasProgrammedGate
             }) {
                 members[same] += group.members
+                fitted[same].hasTruncatedSequence = fitted[same].hasTruncatedSequence || sound.hasTruncatedSequence
             } else {
                 fitted.append(sound)
                 members.append(group.members)
@@ -114,7 +125,8 @@ public struct SIDSoundImport: Sendable {
                     voice: performance.voice,
                     instrument: rank,
                     midiNote: traits[member].note + fitted[index].noteShift,
-                    releaseFrame: fitted[index].hasProgrammedGate || release >= next ? nil : release
+                    releaseFrame: fitted[index].hasProgrammedGate || release >= next ? nil : release,
+                    pitchSlides: traits[member].pitchSlides.isEmpty ? nil : traits[member].pitchSlides
                 ))
                 soundOfNote.append(member)
             }
@@ -125,10 +137,19 @@ public struct SIDSoundImport: Sendable {
         // player would have written.
         var comparison = settings
         comparison.hardRestart = .off
-        let played = SIDReperformance.capture(
+        let playedPerformance = SIDReperformance.capture(
             notes: notes, instruments: instruments, settings: comparison, frames: capture.frames.count
         )
+        let plainNotes = notes.map { note in
+            var plain = note
+            plain.pitchSlides = nil
+            return plain
+        }
+        let played = notes.contains(where: { $0.pitchSlides != nil })
+            ? SIDReperformance.capture(notes: plainNotes, instruments: instruments, settings: comparison, frames: capture.frames.count)
+            : playedPerformance
         var scores = [SIDFitScore](repeating: SIDFitScore(), count: order.count)
+        var performanceScores = scores
         if let played {
             for (note, member) in zip(notes, soundOfNote) {
                 let performance = traits[member].performance
@@ -140,6 +161,13 @@ public struct SIDSoundImport: Sendable {
                     : min(performance.heldFrames, performance.frames.count)
                 for call in 0..<compared {
                     let frame = played.frames[performance.startFrame + call]
+                    if let performed = playedPerformance?.frames[performance.startFrame + call] {
+                        performanceScores[note.instrument].count(
+                            captured: performance.frames[call], played: performed.voice(performance.voice),
+                            playedFilter: performed.filter, playedRouted: performed.isRouted(voice: performance.voice),
+                            tuningOffset: tuningOffset, profile: profile
+                        )
+                    }
                     scores[note.instrument].count(
                         captured: performance.frames[call],
                         played: frame.voice(performance.voice),
@@ -155,26 +183,35 @@ public struct SIDSoundImport: Sendable {
         sounds = order.enumerated().map { rank, index in
             let all = members[index].map { traits[$0] }
             let held = all.map(\.performance.heldFrames).sorted()
-            let example = all.max { $0.performance.frames.count < $1.performance.frames.count }!
+            let example = all.max {
+                ($0.pitchSlides.isEmpty ? 0 : 1, $0.performance.frames.count)
+                    < ($1.pitchSlides.isEmpty ? 0 : 1, $1.performance.frames.count)
+            }!
             return Sound(
                 instrument: instruments[rank],
                 score: scores[rank],
+                performanceScore: performanceScores[rank],
                 occurrences: all.count,
                 note: (all.map(\.note).mostFrequent ?? 60) + fitted[index].noteShift,
                 heldCalls: fitted[index].hasProgrammedGate ? nil : held[held.count / 2],
                 example: example.performance,
                 exampleNote: example.note + fitted[index].noteShift,
-                hasFreeFilter: fitted[index].hasFreeFilter
+                examplePitchSlides: example.pitchSlides,
+                hasFreeFilter: fitted[index].hasFreeFilter,
+                hasTruncatedSequence: fitted[index].hasTruncatedSequence
             )
         }
         self.notes = notes.sorted { ($0.frame, $0.voice) < ($1.frame, $1.voice) }
         self.settings = settings
         self.tuningOffset = tuningOffset
         score = scores.reduce(SIDFitScore(), +)
+        performanceScore = performanceScores.reduce(SIDFitScore(), +)
         if abs(tuningOffset) > SIDFitScore.pitchTolerance {
             remarks.append(.tuning(cents: tuningOffset * 100 / SIDFrequencyTable.unitsPerSemitone))
         }
         if filterUse.volumeMoves { remarks.append(.volumeMoves) }
+        let truncated = sounds.filter(\.hasTruncatedSequence).count
+        if truncated > 0 { remarks.append(.sequencesTruncated(sounds: truncated)) }
         self.remarks = remarks
         frameCount = capture.frames.count
     }

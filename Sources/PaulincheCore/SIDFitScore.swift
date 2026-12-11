@@ -52,7 +52,7 @@ public struct SIDFitScore: Codable, Equatable, Sendable {
 
     public var share: Double { whole.share }
 
-    static func + (left: SIDFitScore, right: SIDFitScore) -> SIDFitScore {
+    public static func + (left: SIDFitScore, right: SIDFitScore) -> SIDFitScore {
         var sum = SIDFitScore()
         sum.whole = left.whole + right.whole
         sum.voice = left.voice + right.voice

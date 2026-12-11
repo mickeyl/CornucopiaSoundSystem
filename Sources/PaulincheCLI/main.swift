@@ -5,6 +5,7 @@ import PaulincheIO
 import PaulincheControl
 
 enum CLIError: Error, CustomStringConvertible {
+    case invalidArguments(String)
     case missingPath
     case invalidTimeOption(String)
     case unknownCommand(String)
@@ -18,6 +19,8 @@ enum CLIError: Error, CustomStringConvertible {
 
     var description: String {
         switch self {
+            case let .invalidArguments(message):
+                message
             case .missingPath:
                 "missing path"
             case let .invalidTimeOption(flag):

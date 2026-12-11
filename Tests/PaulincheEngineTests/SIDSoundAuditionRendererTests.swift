@@ -3,6 +3,60 @@ import PaulincheCore
 @testable import PaulincheEngine
 
 final class SIDSoundAuditionRendererTests: XCTestCase {
+    func testExperimentalPitchRenderingSharesTheLeadAndLengthOfTheActualImport() throws {
+        var instrument = try XCTUnwrap(SIDFactoryLibrary.instrument(named: "Saw Lead"))
+        instrument.adsr = SIDADSR(attack: 0, decay: 15, sustain: 15, release: 15)
+        instrument.vibrato = nil
+        instrument.sequence = SIDStepSequence(steps: [.init()])
+        let curve = try XCTUnwrap(SIDPitchCurve(lanes: [.init(segments: [.init(value: 0, rate: -24, calls: 120)])]))
+        let settings = SIDSongSettings(hardRestart: .off)
+        let source = try XCTUnwrap(SIDReperformance.capture(
+            notes: [.init(frame: 0, voice: 0, instrument: 0, midiNote: 72, releaseFrame: 120)],
+            instruments: [instrument], settings: settings, frames: 140, experimentalPitchCurves: [0: curve]
+        ))
+        // A short zero-envelope state at release empties the envelope;
+        // restoring the instrument's registers afterwards must not revive it.
+        let capture = SIDRegisterCapture(calls: source.calls.enumerated().map { call, writes in
+            writes.map { write in
+                var write = write
+                if (120..<123).contains(call), [SIDRegister.attackDecay, SIDRegister.sustainRelease].contains(write.register) {
+                    write.value = 0
+                }
+                return write
+            }
+        })
+        let imported = SIDSoundImport(capture: capture)
+        let sound = try XCTUnwrap(imported.sounds.first)
+        let prototype = try XCTUnwrap(SIDPitchCurvePrototype(sound: sound, tuningOffset: imported.tuningOffset))
+        XCTAssertEqual(prototype.envelopeChanges.map(\.firstCall), [0, 120, 123])
+        let audition = SIDSoundAudition(sound: sound, settings: settings, pitchPrototype: prototype)
+        let fitted = try XCTUnwrap(audition.fitted)
+        for call in sound.example.frames.indices {
+            let actual = fitted.frames[SIDSoundAudition.leadCalls + call].voice(0)
+            XCTAssertEqual(actual.attackDecay, sound.example.frames[call].voice.attackDecay)
+            XCTAssertEqual(actual.sustainRelease, sound.example.frames[call].voice.sustainRelease)
+        }
+        for chip in SIDChipModel.allCases {
+            var settings = imported.settings
+            settings.chipModel = chip
+            let actual = try SIDSoundAuditionRenderer.render(sound: sound, settings: settings)
+            let proposed = try SIDSoundAuditionRenderer.render(sound: sound, settings: settings, pitchPrototype: prototype)
+            XCTAssertEqual(actual.recorded, proposed.recorded)
+            XCTAssertEqual(actual.fitted?.count, proposed.fitted?.count)
+            XCTAssertEqual(proposed.recorded.count, proposed.fitted?.count)
+            XCTAssertNotEqual(actual.fitted, proposed.fitted)
+            XCTAssertTrue(try XCTUnwrap(proposed.fitted).contains { abs($0) > 0.001 })
+            func tailEnergy(_ samples: [Float]) -> Double {
+                let tail = samples.suffix(4_410)
+                return tail.reduce(0.0) { $0 + Double($1 * $1) } / Double(tail.count)
+            }
+            let before = tailEnergy(try XCTUnwrap(actual.fitted))
+            let after = tailEnergy(try XCTUnwrap(proposed.fitted))
+            XCTAssertLessThan(after, before * 0.25)
+            XCTAssertLessThan(abs(after - tailEnergy(proposed.recorded)), 0.0001)
+        }
+    }
+
     /// A tune of one instrument on the middle voice, as the kernel plays it.
     private func tune(of instrument: SIDInstrument) -> SIDRegisterCapture {
         let plan: [(note: Int, held: Int, pause: Int)] = [(48, 40, 10), (60, 90, 12), (55, 30, 20)]

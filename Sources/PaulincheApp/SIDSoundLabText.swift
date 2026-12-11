@@ -64,6 +64,8 @@ enum SIDSoundLabText {
                 return SIDStrings.text("A song holds no more table rows, so a table was taken from \(soundCount(sounds)).")
             case .volumeMoves:
                 return SIDStrings.text("The tune moves the master volume while it plays, which no instrument does.")
+            case let .sequencesTruncated(sounds):
+                return SIDStrings.text("Step sequences were truncated in \(soundCount(sounds)).")
             case let .instrumentsDropped(sounds):
                 return SIDStrings.text("A song holds no more instruments: \(soundCount(sounds)) left out.")
         }
@@ -73,6 +75,9 @@ enum SIDSoundLabText {
     /// sound.
     static func hints(of sound: SIDSoundImport.Sound) -> [String] {
         var hints: [String] = []
+        if sound.hasTruncatedSequence {
+            hints.append(SIDStrings.text("The step sequence does not fit: only its beginning is played, then the last step holds."))
+        }
         if sound.hasFreeFilter {
             hints.append(SIDStrings.text("The filter moves on a course of its own in this tune, so this sound has no filter program."))
         }

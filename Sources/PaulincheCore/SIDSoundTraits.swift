@@ -18,6 +18,7 @@ struct SIDSoundTraits: Sendable {
     }
 
     let performance: CapturedSIDPerformance
+    let pitchSlides: [SIDReperformance.PitchSlide]
     /// Pitch per frame with the tune's tuning taken out; nil where the
     /// voice makes no tone.
     let pitches: [Int?]
@@ -32,11 +33,12 @@ struct SIDSoundTraits: Sendable {
     var attackDecay: UInt8 { performance.frames[0].voice.attackDecay }
     var sustainRelease: UInt8 { performance.frames[0].voice.sustainRelease }
 
-    init(performance: CapturedSIDPerformance, tuningOffset: Int, profile: SIDTargetProfile = .c64PAL) {
+    init(performance: CapturedSIDPerformance, tuningOffset: Int, profile: SIDTargetProfile = .c64PAL, pitchSlides: [SIDReperformance.PitchSlide] = []) {
         self.performance = performance
-        let pitches = performance.frames.map { frame -> Int? in
+        self.pitchSlides = pitchSlides
+        let pitches = performance.frames.enumerated().map { call, frame -> Int? in
             guard frame.voice.isPitched else { return nil }
-            return SIDPitchMeasure.pitch(frequency: frame.voice.frequency, profile: profile).map { $0 - tuningOffset }
+            return SIDPitchMeasure.pitch(frequency: frame.voice.frequency, profile: profile).map { $0 - tuningOffset - pitchSlides.reduce(0) { $0 + $1.offset(at: call) } }
         }
         self.pitches = pitches
         let notes = zip(performance.frames, pitches).map { frame, pitch -> (note: Int, isNoise: Bool)? in
