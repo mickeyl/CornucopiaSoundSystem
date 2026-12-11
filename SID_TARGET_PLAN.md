@@ -1214,6 +1214,42 @@ C (previous C approximately 0.078). The actual import score is unchanged.
 Sixteen focused core/engine/OCS tests pass, as do all twelve SID parity runs.
 The original pitch-only report remains available separately for comparison.
 
+#### Glide separation candidate: Crazy Comets 12 (2026-12-11)
+
+The listener identifies two musical notes inside the example starting at
+call 4130. The capture supports separating their performance from the sound:
+G5/MIDI 79 begins the episode, calls 0...23 reduce frequency by 24 register
+units per call (about 0.73 semitone total), and call 24 changes to F5/MIDI 77.
+Gate, waveform, ADSR and routing do not retrigger at that change. The following
+held section has a repeating small pitch modulation rather than a steady
+register value. The same envelope/control family also occurs on short held
+notes and on the corresponding upward phrase. This is stronger evidence for
+a reusable timbre with performance articulation than for separate instruments
+containing the two whole phrases.
+
+Existing target effects can express a useful approximation without adding a
+pitch-curve instrument: `201` at speed 2 moves only on alternate calls, then
+the second note uses `L00` to change pitch without restarting the envelope or
+sequence. Analytical comparison of that half-rate slide against the first
+24 captured pitches gives a maximum difference of about 3.13 cents before
+frequency lookup. Applying the minimum slide rate on every call is too fast
+(about 70.63 cents maximum difference). One continuous `3xx` portamento from
+G5 to F5 would remove the original's later jump and is a musical alternative,
+not an exact transcription. These figures are an offline pitch comparison,
+not a new kernel fixture or an exported tune.
+
+Next import work should represent the internal note boundary and the slow
+slide as performance events before grouping. Retain the reusable waveform,
+ADSR/attack and pulse behaviour in the instrument; do not literally discard
+its attack just because the listening example is taken from the held phase.
+Decide from other occurrences whether the later pitch modulation is intrinsic
+to that instrument or an explicitly enabled performance vibrato. Keep the
+original gate onset, use a legato pitch event at the internal boundary, and
+compare both notes and the held tail separately. This should not be solved
+by storing this entire phrase as another pitch-curve instrument. The existing
+conservative separator intentionally does not handle this mixed glide/jump/
+modulation episode yet; no import grouping changed in this analysis.
+
 ## Verification matrix
 
 Follow `AGENTS.md`; do not run broad checks for documentation-only edits.
