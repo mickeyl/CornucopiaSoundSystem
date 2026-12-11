@@ -1064,6 +1064,40 @@ Tunes with 95% or more of all registers: 10% (7%). The other parts did not move.
 
 **Not done.** Nobody has listened: the levels and lengths of the two sides are measured, their sound is not judged. The window was not operated in the running app: the import through the open panel, the play buttons, Record Again and the two commands are covered by tests of the model and by rendered images, not by clicks. The whole-tune render blocks nothing but takes seconds and shows only a progress line. A 180 s tune holds two buffers of 8 million samples while its session lives. The survey (`Studies/HVSCSurvey/soundimport.py`) was not run again for the resting filter, because the change cannot reach a score.
 
+#### Pitch-gesture analysis: Crazy Comets (2026-12-11)
+
+**Question.** Rob Hubbard's HVSC `MUSICIANS/H/Hubbard_Rob/Crazy_Comets.sid`, first subtune, shows two suspected import failures by ear: long sweeps seem cut short, and legato/glide passages are imported as more notes than the musical phrase suggests. The measurement below used a nominal 180 s recording of tune 1: 9,176 player calls, 2,367 gate-onset performances and therefore 2,367 re-performance notes, 34 instruments. The aggregate register repeat is 59%; control and envelope are at 99%, pitch at 83%, pulse width at 42%. The pulse-width loss is a separate problem and is not explained by the pitch analysis here.
+
+**Long sweeps are really truncated.** Many long, low-scoring sounds end in exact `32x1` step programs. That is the silent fallback of `SIDSeriesShape.stepProgram`: when no exact repeating program fits in the 32-step limit, the first 32 frame states are kept and the rest is dropped. `--inspect 21` shows the result directly: after about call 32 the re-performance rests on fixed pitch values while the recorded pitch movement continues for most of the note's roughly 93 held calls. At PAL rate 32 calls are only about 0.64 s; 93 calls are nearly 1.9 s. The audible impression that the sweep stops early is therefore a real model truncation, not a rendering artefact.
+
+**Some glides are simple performance gestures.** Around capture frame 4130 the frequency register decreases by exactly 24 per call for 24 calls, then jumps to the settled note, after which vibrato continues. Around frame 4226 the same voice stays flat for 25 calls, then increases by exactly 32 per call for 24 calls before settling. Around frame 7298 voice 3 rises from about MIDI 33 to MIDI 46.8 over roughly 70 calls. These are directed slides/portamenti, not instrumental semitone sequences. `SIDStepSequence` can only represent whole-semitone steps, so even unlimited steps would turn a continuous glide into a staircase. The compiled effects already have the more appropriate domain: slide and portamento rates in sixteenths of a semitone. Note also that the original player movement is often linear in the frequency register, while the target effects are linear in pitch; a faithful portamento model may sound close but will not always be bit-identical.
+
+**The big Crazy Comets sweeps are often pitch-multiplexed.** In the recurring long sounds starting around frames 482, 866, 2,114 and 3,746 the player alternates pitch every frame on one hardware voice. One parity layer is a long descending sweep; the other is a short cycling arpeggio or ornament. At frame 866, for example, one layer descends from about MIDI 86 to MIDI 70.6 over approximately 90 calls while the other cycles around 86/86.5/86.75/86.25. This is not a single monophonic pitch contour. Copying the raw alternation into more steps would only memorise one musical occurrence; it would neither compactly represent the idiom nor make a reusable instrument.
+
+**Legato is real, but gate proximity alone is not proof.** Every gate opening currently becomes a re-performance note; there is no articulation on `SIDReperformance.Note`. Of the 2,364 consecutive same-voice onset pairs in the capture, 936 have exactly three calls with the gate closed before the next onset. In 902 of those transitions the following envelope has attack 0, so a physical retrigger is nearly seamless. Yet Hubbard also uses attack 0 for ordinary articulated melodic notes. Blindly merging all such pairs would destroy rhythm and phrasing. A legato candidate additionally needs pitch evidence: directed movement toward the next target, continuation of a glide across the boundary, or a recurring equivalent gesture.
+
+**Conclusion.** The two symptoms are one modelling boundary, not two isolated bugs. The importer currently uses one gate-onset segmentation for two different jobs:
+
+- sound extraction, where a gate opening rightly marks a new envelope/timbre program;
+- musical re-performance, where pitch targets and articulation define the phrase.
+
+The model should separate these jobs. Slides, portamenti and legato retargets belong in performance articulation; instrument step programs should contain reusable timbre and fixed pitch idioms after performance movement has been recognised. Multiplexed sweeps are a third case: they are part of the sound design, but need a compact pitch-automation representation rather than a longer raw step list.
+
+**Rejected shortcuts.**
+
+- Do not merely raise `SIDStepSequence.stepCountRange`. It costs three bytes per step per instrument in exported data, keeps semitone quantisation, bakes one-off melodic gestures into instruments, and still cannot express the alternating pitch layers.
+- Do not merge every short-gap attack-0 transition. That would turn articulated melodies into a single highly specific gesture and destroy instrument reuse.
+- Do not jump straight to a full pitch-table player feature before the gesture measurements exist; first establish which cases are simple performance slides and which are repeated instrument idioms.
+
+**Suggested order of work.**
+
+1. Build a measurement pass that classifies each performance or boundary as constant pitch, frequency-linear slide, pitch-linear slide, vibrato, arpeggio, multiplexed alternating pitch, or a conservative legato candidate. Surface truncated/inexact pitch programs as import remarks instead of leaving them silent.
+2. Extend the re-performance model with articulation (`slideUp`, `slideDown`, `portamento`, `legato` targets/rates as appropriate) and use it for the comparison path. The kernel already knows these effects for row streams; the host-cell path needs deliberate wiring rather than a new target-player concept.
+3. Remove recognised performance pitch movement from instrument fitting, so reusable instruments no longer absorb a phrase-specific glide.
+4. Measure the result on Crazy Comets, Commando and Rambo. Only then decide whether the remaining repeated multiplexed sweeps justify a compact instrument-level pitch table/curve in the compiler and 6510 player.
+
+This analysis changes no code. It is recorded so the next implementation step starts from measured cases rather than from the attractive but misleading fixes of a larger step cap or blanket note merging.
+
 ## Verification matrix
 
 Follow `AGENTS.md`; do not run broad checks for documentation-only edits.
