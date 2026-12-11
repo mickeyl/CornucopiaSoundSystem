@@ -237,8 +237,8 @@
 "The filter moves on a course of its own in this tune, so this sound has no filter program." = "The filter moves on a course of its own in this tune, so this sound has no filter program.";
 "Ring modulation or sync takes its partner from the voice before. That voice is silent here, so both sides sound unlike the tune." = "Ring modulation or sync takes its partner from the voice before. That voice is silent here, so both sides sound unlike the tune.";
 "A table of this instrument carries on across notes. Here it starts over, so the two sides can differ where the tune and the instrument agree." = "A table of this instrument carries on across notes. Here it starts over, so the two sides can differ where the tune and the instrument agree.";
-"The tune lies %@ below 440 Hz. The instruments are tuned to 440 Hz, so they sound that much higher than the recording." = "The tune lies %@ below 440 Hz. The instruments are tuned to 440 Hz, so they sound that much higher than the recording.";
-"The tune lies %@ above 440 Hz. The instruments are tuned to 440 Hz, so they sound that much lower than the recording." = "The tune lies %@ above 440 Hz. The instruments are tuned to 440 Hz, so they sound that much lower than the recording.";
+"The tune lies %@ below 440\U202FHz. The instruments are tuned to 440\U202FHz, so they sound that much higher than the recording." = "The tune lies %@ below 440\U202FHz. The instruments are tuned to 440\U202FHz, so they sound that much higher than the recording.";
+"The tune lies %@ above 440\U202FHz. The instruments are tuned to 440\U202FHz, so they sound that much lower than the recording." = "The tune lies %@ above 440\U202FHz. The instruments are tuned to 440\U202FHz, so they sound that much lower than the recording.";
 "A song holds no more table rows, so a table was taken from %@." = "A song holds no more table rows, so a table was taken from %@.";
 "The tune moves the master volume while it plays, which no instrument does." = "The tune moves the master volume while it plays, which no instrument does.";
 "A song holds no more instruments: %@ left out." = "A song holds no more instruments: %@ left out.";

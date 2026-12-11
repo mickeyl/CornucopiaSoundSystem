@@ -58,8 +58,8 @@ enum SIDSoundLabText {
             case let .tuning(cents):
                 let offset = AppUnitFormatter.integer(abs(cents), unit: SIDStrings.text("cents"))
                 return cents < 0
-                    ? SIDStrings.text("The tune lies \(offset) below 440 Hz. The instruments are tuned to 440 Hz, so they sound that much higher than the recording.")
-                    : SIDStrings.text("The tune lies \(offset) above 440 Hz. The instruments are tuned to 440 Hz, so they sound that much lower than the recording.")
+                    ? SIDStrings.text("The tune lies \(offset) below 440\u{202F}Hz. The instruments are tuned to 440\u{202F}Hz, so they sound that much higher than the recording.")
+                    : SIDStrings.text("The tune lies \(offset) above 440\u{202F}Hz. The instruments are tuned to 440\u{202F}Hz, so they sound that much lower than the recording.")
             case let .tablesDropped(sounds):
                 return SIDStrings.text("A song holds no more table rows, so a table was taken from \(soundCount(sounds)).")
             case .volumeMoves:
