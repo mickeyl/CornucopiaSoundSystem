@@ -42,24 +42,7 @@ struct SIDSoundLabSoundRow: View {
                     .font(.caption)
                     .foregroundStyle(.orange)
             } else {
-                HStack(alignment: .top, spacing: Design.Spacing.lg) {
-                    SIDSoundLabAuditionStrip(
-                        title: SIDStrings.text("Recording"),
-                        sample: audition?.recorded,
-                        previewState: previewState,
-                        play: play,
-                        stop: stop
-                    )
-                    if audition == nil || audition?.fitted != nil {
-                        SIDSoundLabAuditionStrip(
-                            title: SIDStrings.text("Instrument"),
-                            sample: audition?.fitted,
-                            previewState: previewState,
-                            play: play,
-                            stop: stop
-                        )
-                    }
-                }
+                SIDSoundLabAuditionPair(audition: audition, previewState: previewState, play: play, stop: stop)
             }
         }
         .padding(.vertical, Design.Spacing.sm)
@@ -79,5 +62,23 @@ struct SIDSoundLabSoundRow: View {
                 }
             }
         )
+    }
+}
+
+struct SIDSoundLabAuditionPair: View {
+    var audition: SIDSoundLabSession.Audition?
+    var previewState: InstrumentPreviewState
+    var play: (SampleInstrument) -> Void
+    var stop: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Design.Spacing.lg) {
+            SIDSoundLabAuditionStrip(title: SIDStrings.text("Recording"), sample: audition?.recorded,
+                                     previewState: previewState, play: play, stop: stop)
+            if audition == nil || audition?.fitted != nil {
+                SIDSoundLabAuditionStrip(title: SIDStrings.text("Instrument"), sample: audition?.fitted,
+                                         previewState: previewState, play: play, stop: stop)
+            }
+        }
     }
 }

@@ -37,6 +37,19 @@ public enum SIDWriteFramer {
         writes: [SIDTimedWrite],
         profile: SIDTargetProfile = .c64PAL
     ) throws -> SIDRegisterCapture {
+        let grid = try frameGrid(writes: writes, profile: profile)
+        let capture = framed(writes: writes, origin: grid.origin, profile: profile)
+        let played = capture.calls.filter { !$0.isEmpty }
+        let split = played.filter { call in
+            call.dropFirst().contains { Int($0.delayCyclesBefore) > longestPauseInsideACall }
+        }
+        guard Double(split.count) <= toleratedShareOfSplitFrames * Double(played.count) else {
+            throw Refusal.notOneCallPerFrame(longestQuietCycles: grid.quiet)
+        }
+        return capture
+    }
+
+    static func frameGrid(writes: [SIDTimedWrite], profile: SIDTargetProfile) throws -> (origin: Int, quiet: Int) {
         let period = profile.cyclesPerPlayerCall
         guard let first = writes.first else { throw Refusal.noWrites }
         guard writes.allSatisfy({ $0.register < registersPerChip }) else { throw Refusal.secondChip }
@@ -50,8 +63,11 @@ public enum SIDWriteFramer {
         // The frame boundary lies in the middle of the quiet stretch, so a
         // call that runs a little early or late stays in its frame.
         let boundary = (quiet.start + quiet.length / 2) % period
-        let origin = first.cycle + boundary - period
+        return (first.cycle + boundary - period, quiet.length)
+    }
 
+    static func framed(writes: [SIDTimedWrite], origin: Int, profile: SIDTargetProfile, through end: Int? = nil) -> SIDRegisterCapture {
+        let period = profile.cyclesPerPlayerCall
         var calls: [[SIDRegisterWrite]] = []
         var lastCycle = origin
         for write in writes {
@@ -67,12 +83,8 @@ public enum SIDWriteFramer {
             ))
             lastCycle = write.cycle
         }
-        let played = calls.filter { !$0.isEmpty }
-        let split = played.filter { call in
-            call.dropFirst().contains { Int($0.delayCyclesBefore) > longestPauseInsideACall }
-        }
-        guard Double(split.count) <= toleratedShareOfSplitFrames * Double(played.count) else {
-            throw Refusal.notOneCallPerFrame(longestQuietCycles: quiet.length)
+        if let end {
+            while calls.count <= (end - origin) / period { calls.append([]) }
         }
         return SIDRegisterCapture(calls: calls)
     }

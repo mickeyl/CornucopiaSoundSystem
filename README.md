@@ -172,6 +172,18 @@ makes a song of the chosen sounds, with one pattern per instrument that plays
 it at the note and length the tune used, and **Add to Song** adds them to the
 C64 song that is open.
 
+Volume-register digis (including Galway-style counters and two-level digi
+waves) are separated from the three SID voices before fitting. The melodic
+stream must still pass the ordinary one-call-per-frame check. Recognised digi
+bursts become sample instruments for channel 4, with selectable A/B rows in
+the lab and listening report and their own showcase patterns in the saved
+project. They are integrated to the existing sample voice's fixed rate and
+packed to 4 bits; this conversion is not bit-exact. Similar repeated bursts
+are grouped conservatively, so different rates or phases can remain separate
+variants. Register fit percentages still describe the three chip voices,
+not digi fidelity. Other digi techniques and non-frame-locked melodic players
+remain outside this importer.
+
 How close an instrument comes is measured, not guessed: the instruments play
 the tune's own notes and the registers are compared with the recording call by
 call. From the shell,

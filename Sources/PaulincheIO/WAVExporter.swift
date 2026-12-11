@@ -12,6 +12,11 @@ public enum WAVExporter {
         try writeMonoFloatWAV(samples: samples, sampleRate: sampleRate, to: url, metadataChunks: [])
     }
 
+    /// Compact listening artifacts. The SID emulator already returns 16-bit PCM.
+    public static func writeMonoPCM16WAV(samples: [Float], sampleRate: Double, to url: URL) throws {
+        try writeMonoFloatWAV(samples: samples, sampleRate: sampleRate, to: url, metadataChunks: [], bitDepth: 16)
+    }
+
     public static func writeStereoFloatWAV(
         left: [Float],
         right: [Float],
@@ -51,7 +56,7 @@ public enum WAVExporter {
         try writeMonoFloatWAV(samples: instrument.frames, sampleRate: sampleRate, to: url, metadataChunks: metadataChunks)
     }
 
-    private static func writeMonoFloatWAV(samples: [Float], sampleRate: Double, to url: URL, metadataChunks: [RIFFChunkPayload]) throws {
+    private static func writeMonoFloatWAV(samples: [Float], sampleRate: Double, to url: URL, metadataChunks: [RIFFChunkPayload], bitDepth: Int = 32) throws {
         let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 1, interleaved: false)!
         guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)) else {
             throw ExportError.bufferAllocationFailed
@@ -63,7 +68,12 @@ public enum WAVExporter {
             }
         }
         do {
-            let file = try AVAudioFile(forWriting: url, settings: format.settings)
+            var settings = format.settings
+            if bitDepth == 16 {
+                settings[AVLinearPCMBitDepthKey] = 16
+                settings[AVLinearPCMIsFloatKey] = false
+            }
+            let file = try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
             try file.write(from: buffer)
         }
         if !metadataChunks.isEmpty {

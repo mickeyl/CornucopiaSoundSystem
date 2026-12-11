@@ -60,10 +60,22 @@ final class SIDSoundLabSession: Identifiable {
         self.fileURL = fileURL
         self.imported = imported
         self.seconds = seconds
-        chosenSounds = Set(imported.result.sounds.indices)
+        chosenSounds = Set(0..<(imported.result.sounds.count + (imported.result.digi?.sounds.count ?? 0)))
     }
 
     var sounds: [SIDSoundImport.Sound] { imported.result.sounds }
+
+    var soundCount: Int { sounds.count + (imported.result.digi?.sounds.count ?? 0) }
+    var allSoundIndices: Range<Int> { 0..<soundCount }
+    var digiIndices: Range<Int> { sounds.count..<soundCount }
+
+    var chosenSoundInstruments: [Instrument] {
+        chosenSounds.sorted().compactMap { index in
+            if sounds.indices.contains(index) { return .sid(sounds[index].instrument) }
+            guard let digi = imported.result.digi, digi.sounds.indices.contains(index - sounds.count) else { return nil }
+            return .sample(digi.sounds[index - sounds.count].instrument)
+        }
+    }
 
     var orderedSounds: [Int] {
         switch order {
@@ -78,14 +90,20 @@ final class SIDSoundLabSession: Identifiable {
 
     /// The chosen sounds, most used first.
     var chosenInstruments: [SIDInstrument] {
-        chosenSounds.sorted().map { sounds[$0].instrument }
+        chosenSounds.sorted().filter { sounds.indices.contains($0) }.map { sounds[$0].instrument }
     }
 
     /// The song of the chosen sounds: one pattern per sound, as the import
     /// makes it for all of them.
     var song: PaulincheSong {
         var chosen = imported.result
-        chosen.sounds = chosenSounds.sorted().map { sounds[$0] }
+        chosen.sounds = chosenSounds.sorted().filter { sounds.indices.contains($0) }.map { sounds[$0] }
+        if let digi = chosen.digi {
+            // This selection is a showcase, not a re-performance with
+            // the old sample indices.
+            chosen.digi?.triggers = []
+            chosen.digi?.sounds = digi.sounds.enumerated().filter { chosenSounds.contains(sounds.count + $0.offset) }.map(\.element)
+        }
         return chosen.song(title: imported.songTitle)
     }
 
@@ -95,12 +113,21 @@ final class SIDSoundLabSession: Identifiable {
     func prepareAudition(ofSound index: Int) async {
         // A row that scrolled away and back while its render ran must not
         // start a second one: that would swap the samples under a playhead.
-        guard sounds.indices.contains(index),
+        guard allSoundIndices.contains(index),
               soundAuditions[index] == nil,
               !failedSounds.contains(index),
               soundsInRender.insert(index).inserted
         else { return }
         defer { soundsInRender.remove(index) }
+        if digiIndices.contains(index), let digi = imported.result.digi {
+            let sound = index - sounds.count
+            let name = digi.sounds[sound].instrument.name
+            do {
+                soundAuditions[index] = try await soundRenderer.audition(digi: digi, sound: sound, settings: imported.result.settings,
+                    names: (name + " A", name + " B"))
+            } catch is CancellationError { return } catch { failedSounds.insert(index) }
+            return
+        }
         let sound = sounds[index]
         let names = (SIDSoundLabText.recordingName(of: sound), SIDSoundLabText.instrumentName(of: sound))
         do {
@@ -136,7 +163,7 @@ final class SIDSoundLabSession: Identifiable {
         let names = (SIDSoundLabText.tuneRecordingName(of: imported), SIDSoundLabText.tuneImportName(of: imported))
         do {
             let audition = try await tuneRenderer.audition(
-                ofTune: imported.recording.capture, import: imported.result, names: names
+                ofTune: imported.recording.originalCapture ?? imported.recording.capture, import: imported.result, names: names
             )
             try Task.checkCancellation()
             tuneAudition = .ready(audition)
@@ -163,6 +190,12 @@ final class SIDSoundLabSession: Identifiable {
         ) throws -> Audition {
             try Task.checkCancellation()
             return Self.audition(of: try SIDSoundAuditionRenderer.render(sound: sound, settings: settings), names: names)
+        }
+
+        func audition(digi: SIDVolumeDigiImport, sound: Int, settings: SIDSongSettings,
+                      names: (recorded: String, fitted: String)) throws -> Audition {
+            try Task.checkCancellation()
+            return Self.audition(of: try SIDSoundAuditionRenderer.render(digi: digi, sound: sound, settings: settings), names: names)
         }
 
         func audition(

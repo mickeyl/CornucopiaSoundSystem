@@ -44,7 +44,7 @@ extension PaulincheAppModel {
             importingSIDSoundsFileName = nil
             switch outcome {
                 case let .success(imported):
-                    guard !imported.result.sounds.isEmpty else {
+                    guard (!imported.result.sounds.isEmpty || !(imported.result.digi?.sounds.isEmpty ?? true)) else {
                         failSIDSoundLab(SIDStrings.text("\(name) has no sounds to import"))
                         return
                     }
@@ -81,10 +81,12 @@ extension PaulincheAppModel {
         else { return }
         sidSoundLabFailure = nil
         // Adding the same sound twice must not give two instruments one id.
-        let instruments = session.chosenInstruments.map { instrument in
-            var copy = instrument
-            copy.id = UUID()
-            return Instrument.sid(copy)
+        let instruments = session.chosenSoundInstruments.map { instrument in
+            switch instrument {
+                case var .sid(copy): copy.id = UUID(); return Instrument.sid(copy)
+                case var .sample(copy): copy.id = UUID(); return Instrument.sample(copy)
+                case var .wavetable(copy): copy.id = UUID(); return Instrument.wavetable(copy)
+            }
         }
         // The import keeps its own sounds within what a song holds, but it
         // does not know what the open song holds already.

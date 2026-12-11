@@ -14,7 +14,7 @@ struct SIDSoundLabFooter: View {
             Text(SIDSoundLabText.chosen(session))
                 .foregroundStyle(.secondary)
             Button(SIDStrings.text("Choose All")) {
-                session.chosenSounds = Set(session.sounds.indices)
+                session.chosenSounds = Set(session.allSoundIndices)
             }
             Button(SIDStrings.text("Choose None")) {
                 session.chosenSounds = []

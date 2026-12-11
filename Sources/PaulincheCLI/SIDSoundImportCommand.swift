@@ -95,7 +95,7 @@ func importSIDSounds(arguments: [String]) throws {
         let sampleRate = 44_100.0
         try FileManager.default.createDirectory(at: renderURL, withIntermediateDirectories: true)
         let recorded = try SIDCaptureRenderer.render(
-            recording.capture, chipModel: result.settings.chipModel, sampleRate: sampleRate
+            (recording.originalCapture ?? recording.capture), chipModel: result.settings.chipModel, sampleRate: sampleRate
         )
         try WAVExporter.writeMonoFloatWAV(
             samples: recorded, sampleRate: sampleRate, to: renderURL.appendingPathComponent("recorded.wav")
@@ -132,6 +132,9 @@ private func printSIDSoundImport(_ result: SIDSoundImport, recording: SIDTuneRec
             + "pitch \(percent(result.score.pitch))  pulse \(percent(result.score.pulseWidth))  "
             + "filter \(percent(result.score.filter))"
     )
+    if let digi = result.digi {
+        print("  Digi: \(digi.sounds.count) samples, \(digi.triggers.count) triggers on channel 4 (resampled, not bit-exact)")
+    }
     for remark in result.remarks {
         switch remark {
             case let .tuning(cents):
@@ -229,6 +232,9 @@ private struct SIDSoundImportSummary: Encodable {
     var literalPitchScore: SIDFitScore
     var literalPitchSounds: Int
     var performanceSlideNotes: Int
+    var masterVolume: Int
+    var digiSounds: Int
+    var digiTriggers: Int
     var performanceLegatoEvents: Int
     var truncatedSequences: Int
     var pitchGestures: SIDPitchGestureStudy
@@ -253,6 +259,9 @@ private func printSIDSoundImportJSON(_ result: SIDSoundImport, recording: SIDTun
         literalPitchScore: literal.score,
         literalPitchSounds: literal.sounds.count,
         performanceSlideNotes: result.notes.filter { $0.pitchSlides != nil }.count,
+        masterVolume: result.settings.masterVolume,
+        digiSounds: result.digi?.sounds.count ?? 0,
+        digiTriggers: result.digi?.triggers.count ?? 0,
         performanceLegatoEvents: result.notes.reduce(0) { $0 + ($1.legatoNotes?.count ?? 0) },
         truncatedSequences: result.sounds.filter(\.hasTruncatedSequence).count,
         pitchGestures: SIDPitchGestureStudy(capture: recording.capture),

@@ -40,6 +40,7 @@ public struct SIDSoundImport: Sendable {
     static let tableRowLimit = 255
     static let staticFilterShare = 0.98
 
+    public var digi: SIDVolumeDigiImport? = nil
     public var sounds: [Sound]
     /// The tune's notes with the sounds as instruments.
     public var notes: [SIDReperformance.Note]
@@ -64,6 +65,7 @@ public struct SIDSoundImport: Sendable {
             SIDSoundTraits(performance: $0, tuningOffset: tuningOffset, profile: profile)
         }
         if recognizesPerformanceSlides {
+            traits = SIDPerformanceArpeggioFit.normalize(traits, tuningOffset: tuningOffset, profile: profile)
             traits = SIDPerformancePitchFit.normalize(traits, tuningOffset: tuningOffset, profile: profile)
         }
         let groups = SIDSoundGrouping.groups(of: traits)
@@ -129,7 +131,7 @@ public struct SIDSoundImport: Sendable {
                     releaseFrame: fitted[index].hasProgrammedGate || release >= next ? nil : release,
                     pitchSlides: traits[member].pitchSlides.isEmpty ? nil : traits[member].pitchSlides,
                     legatoNotes: traits[member].legatoNotes.isEmpty ? nil : traits[member].legatoNotes.map {
-                        .init(firstCall: $0.firstCall, midiNote: $0.midiNote + fitted[index].noteShift)
+                        .init(firstCall: $0.firstCall, midiNote: $0.midiNote + fitted[index].noteShift, continuesAfterRelease: $0.continuesAfterRelease == true)
                     }
                 ))
                 soundOfNote.append(member)
@@ -189,8 +191,8 @@ public struct SIDSoundImport: Sendable {
             let all = members[index].map { traits[$0] }
             let held = all.map(\.performance.heldFrames).sorted()
             let example = all.max {
-                ($0.pitchSlides.isEmpty ? 0 : 1, $0.performance.frames.count)
-                    < ($1.pitchSlides.isEmpty ? 0 : 1, $1.performance.frames.count)
+                ($0.pitchSlides.isEmpty && $0.legatoNotes.isEmpty ? 0 : 1, $0.performance.frames.count)
+                    < ($1.pitchSlides.isEmpty && $1.legatoNotes.isEmpty ? 0 : 1, $1.performance.frames.count)
             }!
             return Sound(
                 instrument: instruments[rank],
@@ -202,7 +204,7 @@ public struct SIDSoundImport: Sendable {
                 example: example.performance,
                 exampleNote: example.note + fitted[index].noteShift,
                 examplePitchSlides: example.pitchSlides,
-                exampleLegatoNotes: example.legatoNotes.map { .init(firstCall: $0.firstCall, midiNote: $0.midiNote + fitted[index].noteShift) },
+                exampleLegatoNotes: example.legatoNotes.map { .init(firstCall: $0.firstCall, midiNote: $0.midiNote + fitted[index].noteShift, continuesAfterRelease: $0.continuesAfterRelease == true) },
                 hasFreeFilter: fitted[index].hasFreeFilter,
                 hasTruncatedSequence: fitted[index].hasTruncatedSequence
             )
@@ -226,9 +228,10 @@ public struct SIDSoundImport: Sendable {
     public func playback(hardRestart: SIDHardRestartMode = .off) -> SIDRegisterCapture? {
         var settings = settings
         settings.hardRestart = hardRestart
-        return SIDReperformance.capture(
+        guard let melodic = SIDReperformance.capture(
             notes: notes, instruments: sounds.map(\.instrument), settings: settings, frames: frameCount
-        )
+        ) else { return nil }
+        return digi?.applying(to: melodic, settings: settings) ?? melodic
     }
 
     // MARK: Chip-wide findings

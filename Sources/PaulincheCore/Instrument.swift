@@ -113,6 +113,8 @@ public struct SampleInstrument: Codable, Equatable, Identifiable, Sendable {
     public var endFrame: Int?
     public var loop: SampleLoop?
     public var volumeEnvelope: SampleVolumeEnvelope?
+    /// PCM encodes D418 levels as -1...1. Only the SID packer interprets this hint.
+    public var preservesSIDVolume: Bool
     public var variance: InstrumentVariance
 
     public init(
@@ -132,7 +134,8 @@ public struct SampleInstrument: Codable, Equatable, Identifiable, Sendable {
         loop: SampleLoop? = nil,
         volumeEnvelope: SampleVolumeEnvelope? = nil,
         variance: InstrumentVariance = InstrumentVariance(),
-        waveformSummary: WaveformSummary? = nil
+        waveformSummary: WaveformSummary? = nil,
+        preservesSIDVolume: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -155,6 +158,7 @@ public struct SampleInstrument: Codable, Equatable, Identifiable, Sendable {
         } else {
             self.waveformSummary = WaveformSummary(frames: clampedFrames)
         }
+        self.preservesSIDVolume = preservesSIDVolume
         self.source = source
         self.defaultVolume = min(defaultVolume, 64)
         self.finetune = max(-128, min(127, finetune))
@@ -186,6 +190,7 @@ public struct SampleInstrument: Codable, Equatable, Identifiable, Sendable {
         case volumeEnvelope
         case variance
         case waveformSummary
+        case preservesSIDVolume
     }
 
     public init(from decoder: Decoder) throws {
@@ -207,7 +212,8 @@ public struct SampleInstrument: Codable, Equatable, Identifiable, Sendable {
             loop: try container.decodeIfPresent(SampleLoop.self, forKey: .loop),
             volumeEnvelope: try container.decodeIfPresent(SampleVolumeEnvelope.self, forKey: .volumeEnvelope),
             variance: try container.decodeIfPresent(InstrumentVariance.self, forKey: .variance) ?? InstrumentVariance(),
-            waveformSummary: try container.decodeIfPresent(WaveformSummary.self, forKey: .waveformSummary)
+            waveformSummary: try container.decodeIfPresent(WaveformSummary.self, forKey: .waveformSummary),
+            preservesSIDVolume: try container.decodeIfPresent(Bool.self, forKey: .preservesSIDVolume) ?? false
         )
     }
 
@@ -230,6 +236,7 @@ public struct SampleInstrument: Codable, Equatable, Identifiable, Sendable {
         try container.encodeIfPresent(volumeEnvelope, forKey: .volumeEnvelope)
         try container.encode(variance, forKey: .variance)
         try container.encode(waveformSummary, forKey: .waveformSummary)
+        if preservesSIDVolume { try container.encode(true, forKey: .preservesSIDVolume) }
     }
 
     public var clampedStartOffsetFrame: Int {

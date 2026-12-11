@@ -11,7 +11,7 @@ final class SIDSoundLabTests: XCTestCase {
 
     /// A session over a tune the kernel played with factory instruments:
     /// no file and no emulator.
-    private func session() throws -> SIDSoundLabSession {
+    private func session(withDigi: Bool = false) throws -> SIDSoundLabSession {
         let instruments = try Self.instrumentNames.map { try XCTUnwrap(SIDFactoryLibrary.instrument(named: $0)) }
         var notes: [SIDReperformance.Note] = []
         var frame = 4
@@ -32,12 +32,69 @@ final class SIDSoundLabTests: XCTestCase {
             info: SIDFileHeader.Info(title: "Factory Round", author: "The Kernel", released: "2026 Tests"),
             chipModel: .mos6581, initAddress: 0x1000, playAddress: 0x1003
         ) + Data([0x00, 0x10, 0x60])))
-        let recording = SIDTuneRecorder.Recording(header: header, song: 1, capture: capture)
+        var recording = SIDTuneRecorder.Recording(header: header, song: 1, capture: capture)
+        if withDigi {
+            var writes: [SIDTimedWrite] = []
+            for (call, events) in capture.calls.enumerated() {
+                var cycle = call * SIDTargetProfile.c64PAL.cyclesPerPlayerCall + 1_000
+                for event in events {
+                    cycle += Int(event.delayCyclesBefore) + 10
+                    writes.append(.init(cycle: cycle, register: event.register, value: event.value))
+                }
+            }
+            writes.removeAll { $0.register == 24 && $0.cycle >= 40_000 && $0.cycle < 40_000 + 120 * 147 }
+            for index in 0..<120 {
+                writes.append(.init(cycle: 40_000 + index * 147, register: 24, value: UInt8((index * 5) & 15)))
+            }
+            let extracted = try SIDVolumeDigiImport.record(writes: writes.sorted { $0.cycle < $1.cycle })
+            recording.capture = extracted.melodic
+            recording.originalCapture = extracted.original
+            recording.digi = extracted.digi
+        }
         return SIDSoundLabSession(
             fileURL: URL(fileURLWithPath: "/nonexistent/factory-round.sid"),
             imported: SIDTuneSoundImport(recording: recording, fileName: "factory-round"),
             seconds: 30
         )
+    }
+
+    func testDigiSelectionAuditionAndSavedSampleSurviveTheLab() async throws {
+        let session = try session(withDigi: true)
+        let index = try XCTUnwrap(session.digiIndices.first)
+        XCTAssertEqual(session.chosenSounds, Set(session.allSoundIndices))
+        session.chosenSounds = [index]
+        XCTAssertEqual(session.chosenSoundInstruments.count, 1)
+        guard case .sample = session.chosenSoundInstruments[0] else { return XCTFail("Expected a sample") }
+        XCTAssertEqual(session.song.instruments.count, 1)
+        XCTAssertEqual(session.song.patterns.count, 1)
+        XCTAssertNotNil(session.song.patterns.last?.rows[0].cells[3].note)
+        XCTAssertNotNil(SIDProgramCompiler.compile(song: session.song).program)
+        await session.prepareAudition(ofSound: index)
+        let audition = try XCTUnwrap(session.soundAuditions[index])
+        let fitted = try XCTUnwrap(audition.fitted)
+        XCTAssertEqual(audition.recorded.frames.count, fitted.frames.count)
+        XCTAssertGreaterThan(fitted.frames.map(abs).max() ?? 0, 0.05)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".paulinche")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try ProjectStore.save(session.song, to: url)
+        let restored = try ProjectStore.load(from: url)
+        XCTAssertEqual(restored.instruments, session.song.instruments)
+        XCTAssertNotNil(SIDProgramCompiler.compile(song: restored).program)
+        let model = PaulincheAppModel()
+        defer { model.stop() }
+        model.state.song = SIDProjectTemplate.song()
+        model.sidSoundLab = session
+        let before = model.state.song.instruments.count
+        model.addSIDSoundLabInstrumentsToSong()
+        model.addSIDSoundLabInstrumentsToSong()
+        let added = Array(model.state.song.instruments.dropFirst(before))
+        XCTAssertEqual(added.count, 2)
+        XCTAssertNotEqual(added[0].id, added[1].id)
+        guard case .sample = added[0] else { return XCTFail("Expected imported sample") }
+        model.undo()
+        XCTAssertEqual(model.state.song.instruments.count, before + 1)
+        session.chosenSounds = []
+        XCTAssertTrue(session.song.instruments.isEmpty)
     }
 
     func testTheSongOfASessionHoldsTheChosenSoundsOnly() throws {
@@ -231,9 +288,9 @@ final class SIDSoundLabTests: XCTestCase {
     func testRenderTheLabInBothAppearances() async throws {
         let model = PaulincheAppModel()
         defer { model.stop() }
-        let session = try session()
+        let session = try session(withDigi: true)
         session.chosenSounds.remove(1)
-        for index in session.sounds.indices {
+        for index in session.allSoundIndices {
             await session.prepareAudition(ofSound: index)
         }
         await session.prepareTuneAudition()
@@ -280,6 +337,19 @@ final class SIDSoundLabTests: XCTestCase {
             rowsView.cacheDisplay(in: rowsView.bounds, to: rowsImage)
             let rowsData = try XCTUnwrap(rowsImage.representation(using: .png, properties: [:]))
             try rowsData.write(to: directory.appendingPathComponent("sid-lab-rows-\(name)-\(language).png"))
+            if let index = session.digiIndices.first {
+                let digiRow = SIDSoundLabDigiRow(session: session, index: index, previewState: model.instrumentPreviewState,
+                    play: { _ in }, stop: {})
+                    .padding().background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, scheme)
+                let digiView = NSHostingView(rootView: digiRow)
+                digiView.appearance = view.appearance
+                digiView.frame = NSRect(x: 0, y: 0, width: 920, height: 190)
+                digiView.layoutSubtreeIfNeeded()
+                let bitmap = try XCTUnwrap(digiView.bitmapImageRepForCachingDisplay(in: digiView.bounds))
+                digiView.cacheDisplay(in: digiView.bounds, to: bitmap)
+                try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(
+                    to: directory.appendingPathComponent("sid-lab-digi-\(name)-\(language).png"))
+            }
 
             model.importingSIDSoundsFileName = "commando.sid"
             let recordingLab = SIDSoundLabView(model: model)

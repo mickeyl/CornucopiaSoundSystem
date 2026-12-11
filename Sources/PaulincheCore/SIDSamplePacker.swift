@@ -53,6 +53,12 @@ public enum SIDSamplePacker {
         let rest = 1 - 0.5 * max(0, levels.max() ?? 0)
         let tail = loopStart == nil ? min(count / 4, tailValues) : 0
         let values = levels.enumerated().map { index, level -> UInt8 in
+            if sample.preservesSIDVolume {
+                // Already a volume waveform: retain DC, full excursion and attack.
+                // User gain reduces the excursion from the resting master level.
+                let volume = 1 - gain * 0.5 + level * 0.5
+                return UInt8(min(max(0, (volume * top).rounded()), top))
+            }
             // Over the tail the register climbs to the master volume and
             // the sample fades, so its last value is the one the frame
             // player writes next.

@@ -45,6 +45,10 @@ struct SIDSoundLabView: View {
                         stop: model.stopSIDSoundLabAudition
                     )
                 }
+                ForEach(session.digiIndices, id: \.self) { index in
+                    SIDSoundLabDigiRow(session: session, index: index, previewState: model.sidSoundLabPreviewState,
+                                       play: model.playSIDSoundLabAudition, stop: model.stopSIDSoundLabAudition)
+                }
             }
             .listStyle(.inset)
             Divider()

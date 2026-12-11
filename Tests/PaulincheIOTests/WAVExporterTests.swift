@@ -18,6 +18,19 @@ final class WAVExporterTests: XCTestCase {
         XCTAssertEqual(file.processingFormat.channelCount, 1)
     }
 
+    func testPCM16PreservesSIDIntegerSamplesExactly() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let samples: [Float] = [-1, -0.5, 0, 1.0 / 32768, 0.5, 32767.0 / 32768]
+        try WAVExporter.writeMonoPCM16WAV(samples: samples, sampleRate: 44_100, to: url)
+        let file = try AVAudioFile(forReading: url)
+        XCTAssertEqual(file.fileFormat.settings[AVLinearPCMBitDepthKey] as? Int, 16)
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(samples.count)))
+        try file.read(into: buffer)
+        let data = try XCTUnwrap(buffer.floatChannelData?[0])
+        XCTAssertEqual(Array(UnsafeBufferPointer(start: data, count: samples.count)), samples)
+    }
+
     func testWritesReadableStereoWAVFile() throws {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)

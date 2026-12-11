@@ -1381,6 +1381,135 @@ continue beyond call 100. All twelve SID VICE parity fixtures pass with
 unchanged target code. OCS PCM goldens pass. The app was rebuilt and restarted.
 The new standalone listening report and its WAVs stay outside the repository.
 
+#### Volume-register digi import: Arkanoid (2026-12-11)
+
+`SIDVolumeDigiImport` now separates fast D418 bursts before frame fitting.
+It recognises runs of at least 16 writes, at least eight short intervals
+(up to 2048 cycles), two or more volume values, no gap above 6000 cycles
+and constant mode bits within a run. Two values are sufficient: excluding
+one-bit digi leaves its zero levels in the melodic capture and can wrongly
+silence the imported song's master volume. An isolated leading rest write
+with a gap far above the run's median is excluded. Mode transitions and
+non-digi volume writes remain in the melodic stream. Its non-volume writes
+must independently pass the existing frame-lock validation; digi does not
+make multispeed or second-chip tunes acceptable.
+
+The original and melodic captures use the same frame origin and duration.
+The original retains every timed write. For each burst, zero-order-held
+volume levels are integrated over 123-cycle destination intervals. Ordinary
+`SampleInstrument` PCM at the sample voice storage rate is the only durable
+payload; it goes through the existing `SIDSamplePacker`, compiler, runtime
+and target player. No SID code or trace is persisted in the project.
+Similar bursts are deduplicated only within 2% duration and 0.06 mean
+normalised waveform error after alignment; this is conservative signal
+similarity, not recovery of original instrument IDs or pitch families.
+
+Offline re-performance merges those actual packed nibbles at the retained
+sub-frame trigger cycles, with D418 owned by the sample while active and
+restored afterwards. The first nibble is due one 123-cycle timer period
+after the trigger, exactly as in the existing sample runtime; an independent
+PCM comparison on both chip models guards this timing. It does not replay
+the raw digi as the imported side.
+The Sound Lab exposes selectable digi A/B rows, Add to Song and a showcase
+pattern on channel 4 for each chosen sample. The whole-tune original uses
+the unmodified capture, and the imported side includes the converted digi.
+CLI JSON reports digi sample/trigger counts separately. The standalone HTML
+and manifest include every SID and digi sound. The existing register scores
+remain scoped to the three melodic chip voices.
+
+Local example: Martin Galway's HVSC Arkanoid, subtune 1, nominal 60 seconds
+(3161 captured calls including startup), yields 16 SID sounds, 90 sample
+variants and 756 digi triggers. All 106 imports have isolated A/B WAVs in
+an external listening report. Packed sample levels were measured alongside
+the source, without separate normalisation. The sample showcase project
+passes the target check with notes: 25664/49152 bytes and estimated worst
+frame-player call 1692 cycles. This is a showcase of sounds, not a
+transcription of the original song. The sample interrupt load remains the
+existing target analyser's separate note.
+
+Known limits: rate conversion and the sample packer's bias/tail treatment
+change the digi; source mode changes cannot be copied by a PCM instrument;
+waveforms at different rates or phases can remain separate samples. Trigger
+timing in offline comparison is cycle-based, while the saved showcase uses
+ordinary sample notes. Other digi techniques, sample-only tunes without a
+frame-locked melodic/register clock, and general original-song transcription
+remain unsupported. Long or overlapping bursts are bounded by the next
+trigger in re-performance. No native OCS code, SID kernel/ASM contract,
+reSIDfp source or persistent instrument format changed.
+
+Validation uses kernel/factory-generated captures: timed-source preservation,
+volume separation including one-bit waves, interval integration, repetition,
+multispeed/second-chip rejection, packed D418 ownership and restoration,
+channel-4 compilation, sample-only lab selection, save/load, A/B rendering,
+Add to Song with distinct IDs and undo. Sound Lab rows were checked in light
+and dark appearances. Existing factory round-trip, sample-stream, audition,
+localisation/typography and OCS PCM checks pass; all twelve SID parity
+fixtures including sample/display variants remain unchanged.
+
+#### Chord identity and complete digi gestures (2026-12-11)
+
+Arkanoid exposed two over-segmentation cases. Contrasting discrete chord
+voicings now move into performance notes only when at least four occurrences
+share ADSR, waveform/control, routing, pulse and ranked note contour, but
+show different intervals. Candidates have 5...32 captured calls, at least
+three held calls and three to five distinct near-semitone tones. A single
+fixed factory chord remains an instrument sequence. The rule is deliberately
+narrow; it does not assert original instrument IDs for arbitrary music.
+
+The existing legato-note representation has an optional
+`continuesAfterRelease` flag for these chord notes (absent in legacy data).
+Held notes use native Lxx semantics. Released articulation uses the existing
+host pitch-offset hook: sending a legato cell alongside note-off would replace
+note-off in the one-cell mailbox. Ordinary internal legato still cancels on
+release. The example chooser prefers articulated occurrences over longer
+steady notes, and the HTML report provides the C audition even without slides.
+
+Digi segmentation joins at least four similar, regularly spaced bursts into
+one gesture, with matching mode, write counts and volume distributions,
+spacing within about 3%, and at most two seconds total. Their actual gaps
+remain held volume/rest values; no stretching or synthetic sustain is added.
+Pairs and isolated hits remain independent. Deduplication now uses linear
+waveform alignment within 3% duration and two sample positions, retaining
+the previous 0.06 waveform-error bound and separately checking attack energy.
+
+The sample model gains a default-false `preservesSIDVolume` encoding hint,
+omitted from ordinary project samples. Its PCM still contains only audio,
+with -1...1 representing D418 levels 0...15. The SID packer converts these
+levels directly, without its general audio bias and tail fade. Gain reduces
+the excursion from resting volume. Legacy sample packing, OCS playback,
+SID kernel, ASM and song ABI remain unchanged. The hint survives project
+save/load. Older app versions ignore it and use their ordinary sample bias.
+This fixes an avoidable conversion change; it cannot recover frequencies
+above the existing approximately 8 kHz storage rate's bandwidth. In particular,
+the very fast beginning of Galway's software-generated digi remains lossy.
+
+At the same 60-second Arkanoid capture: 12 SID instruments (previously 16),
+71 digi variants (90), and 726 gesture triggers (756). The first 16 short
+bursts now form one 9912-value sample, approximately 1.237 seconds. The common
+arpeggio timbre covers 235 occurrences; pitch notes retain its changing chords.
+The showcase target check passes with notes at 31186/49152 bytes and an
+estimated 1692-cycle worst frame-player call. All sounds have a new external
+listening report; a separate comparison includes the time-aligned previous
+full-tune digi rendering and the new chord's bare/performed auditions.
+Three 180-second local checks retain Crazy Comets at 32 sounds with exactly
+15638/18438 pitch, 3314/8034 pulse and 10940/18438 whole matches; Commando
+retains 34 with exactly 13703/15675, 4161/11510 and 6667/15680 respectively.
+Rambo has 37 rather than 38 sounds after chord separation. Its performance
+pitch score is 12737/13341 versus the literal baseline's 12857/13461:
+120 formerly counted, matching programmed-release calls no longer enter the
+held-note metric after merging. This denominator change is not a measured
+quality improvement. Original musical instrument identities and a renewed
+HVSC-wide survey remain outside these three local checks.
+
+Selection in generated reports is CSS-only, so embedded viewers need no
+JavaScript to switch sounds; native audio controls always remain usable.
+
+Validation: focused chord, legacy legato, factory round-trip, sample packing,
+stream/runtime, explicit attack rejection, project round-trip, Sound Lab and
+OCS PCM tests pass. All twelve existing VICE parity fixtures and display
+variants pass. The app was rebuilt and restarted. Generated tune data, WAVs
+and reports remain outside the repository.
+
 ## Verification matrix
 
 Follow `AGENTS.md`; do not run broad checks for documentation-only edits.

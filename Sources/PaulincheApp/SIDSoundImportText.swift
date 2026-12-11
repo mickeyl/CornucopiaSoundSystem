@@ -4,7 +4,7 @@ import PaulincheIO
 /// What the app says about a sound import.
 enum SIDSoundImportText {
     static func summary(of imported: SIDTuneSoundImport) -> String {
-        let sounds = AppUnitFormatter.integer(imported.result.sounds.count, unit: SIDStrings.text("sounds"))
+        let sounds = AppUnitFormatter.integer(imported.result.sounds.count + (imported.result.digi?.sounds.count ?? 0), unit: SIDStrings.text("sounds"))
         let share = AppUnitFormatter.integer(Int((imported.result.score.voice.share * 100).rounded(.down)), unit: "%")
         return SIDStrings.text(
             "Imported \(sounds) of \(imported.title): the instruments repeat \(share) of what its player wrote"

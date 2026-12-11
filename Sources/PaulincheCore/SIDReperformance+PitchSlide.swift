@@ -22,9 +22,13 @@ extension SIDReperformance {
         public var firstCall: Int
         public var midiNote: Int
 
-        public init(firstCall: Int, midiNote: Int) {
+        /// Explicit chord articulation may keep moving during the released envelope.
+        public var continuesAfterRelease: Bool?
+
+        public init(firstCall: Int, midiNote: Int, continuesAfterRelease: Bool = false) {
             self.firstCall = firstCall
             self.midiNote = midiNote
+            self.continuesAfterRelease = continuesAfterRelease ? true : nil
         }
     }
 }

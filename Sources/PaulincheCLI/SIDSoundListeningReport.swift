@@ -31,7 +31,8 @@ enum SIDSoundListeningReport {
     }
 
     struct Manifest: Encodable {
-        var formatVersion = 2
+        var formatVersion = 3
+        var audioBitDepth = 16
         var title: String
         var sourceSHA256: String
         var generatedAt: String
@@ -40,6 +41,7 @@ enum SIDSoundListeningReport {
         var chipModel: SIDChipModel
         var sampleRate: Double
         var sounds: [Entry]
+        var digiSounds: [DigiEntry] = []
     }
 
     static func write(imported: SIDTuneSoundImport, sourceSHA256: String, to directory: URL, studiesPitchCurves: Bool = false) throws {
@@ -59,7 +61,7 @@ enum SIDSoundListeningReport {
             let fitted = rendered.fitted == nil ? nil : stem + "-imported.wav"
             func audio(_ samples: [Float], name: String, label: String) throws -> String {
                 let url = directory.appendingPathComponent(name)
-                try WAVExporter.writeMonoFloatWAV(samples: samples, sampleRate: SIDSoundAuditionRenderer.sampleRate, to: url)
+                try WAVExporter.writeMonoPCM16WAV(samples: samples, sampleRate: SIDSoundAuditionRenderer.sampleRate, to: url)
                 let data = try Data(contentsOf: url).base64EncodedString()
                 return "<label>\(label)<audio controls preload=\"none\" src=\"data:audio/wav;base64,\(data)\"></audio></label>"
             }
@@ -70,7 +72,7 @@ enum SIDSoundListeningReport {
             var performed: String?
             var experiment: PitchExperiment?
             var prototypeFrames: [SIDRegisterFrame] = []
-            if studiesPitchCurves, sound.examplePitchSlides.isEmpty,
+            if studiesPitchCurves, sound.examplePitchSlides.isEmpty, sound.exampleLegatoNotes.isEmpty,
                let prototype = SIDPitchCurvePrototype(sound: sound, tuningOffset: result.tuningOffset) {
                 let rendering = try SIDSoundAuditionRenderer.render(sound: sound, settings: result.settings, pitchPrototype: prototype)
                 if let samples = rendering.fitted {
@@ -99,7 +101,7 @@ enum SIDSoundListeningReport {
                         firstLongSweep = index + 1
                     }
                 }
-            } else if !sound.examplePitchSlides.isEmpty {
+            } else if (!sound.examplePitchSlides.isEmpty || !sound.exampleLegatoNotes.isEmpty) {
                 let rendering = try SIDSoundAuditionRenderer.render(sound: sound, settings: result.settings, includesPerformanceSlides: true)
                 if let samples = rendering.fitted {
                     performed = stem + "-performed.wav"
@@ -142,7 +144,7 @@ enum SIDSoundListeningReport {
                 ("Stimme", sound.score.voice), ("Pitch", sound.score.pitch), ("Puls", sound.score.pulseWidth),
                 ("Hüllkurve", sound.score.envelope), ("Control", sound.score.control), ("Filter", sound.score.filter),
             ]
-            if !sound.examplePitchSlides.isEmpty {
+            if (!sound.examplePitchSlides.isEmpty || !sound.exampleLegatoNotes.isEmpty) {
                 limits.append("C enthält erkannte Performance-Slides und gegebenenfalls innere Legato-Noten; B ist das reine Instrument. Diese Spielbewegungen werden nicht in das Instrument gespeichert.")
                 for change in sound.exampleLegatoNotes {
                     limits.append("Innere Note: MIDI \(change.midiNote) ab Call \(change.firstCall), ohne neuen Anschlag. Startnote: MIDI \(sound.exampleNote).")
@@ -204,17 +206,32 @@ enum SIDSoundListeningReport {
                 pitchExperiment: experiment
             ))
         }
+        let digiEntries = try digiCards(imported: imported, directory: directory, cards: &cards, options: &options)
         let stamp = ISO8601DateFormatter().string(from: Date())
         let manifest = Manifest(
             title: imported.title, sourceSHA256: sourceSHA256, generatedAt: stamp,
             subtune: imported.recording.song, frameCount: result.frameCount, chipModel: result.settings.chipModel,
-            sampleRate: SIDSoundAuditionRenderer.sampleRate, sounds: entries
+            sampleRate: SIDSoundAuditionRenderer.sampleRate, sounds: entries, digiSounds: digiEntries
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(manifest).write(to: directory.appendingPathComponent("manifest.json"), options: .atomic)
-        let highlighted = firstLongSweep ?? firstPrototype ?? ((result.sounds.firstIndex { !$0.examplePitchSlides.isEmpty }
+        let highlighted = digiEntries.first?.number ?? firstLongSweep ?? firstPrototype ?? ((result.sounds.firstIndex { !$0.examplePitchSlides.isEmpty }
             ?? result.sounds.firstIndex { $0.hasTruncatedSequence } ?? 0) + 1)
+        // Sound selection is CSS-only, including embedded viewers that block scripts.
+        let picks = options.enumerated().map { index, option in
+            let number = index + 1
+            let label = option.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+            return "<label for=\"pick-\(number)\">\(label)</label>"
+        }.joined()
+        let radios = options.indices.map { index in
+            let n = index + 1
+            return "<input class=\"sound-radio\" type=\"radio\" name=\"sound\" id=\"pick-\(n)\"\(n == highlighted ? " checked" : "")>"
+        }.joined()
+        let selectionStyle = options.indices.map { index in
+            let n = index + 1
+            return "#pick-\(n):checked~.cards>#sound-\(n){display:block}#pick-\(n):checked~.intro label[for=\"pick-\(n)\"]{background:var(--primary,Highlight);color:var(--primary-foreground,HighlightText)}"
+        }.joined()
         let page = """
         <!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
         <title>\(escape(imported.title)) · SID Hörvergleich</title>
@@ -224,15 +241,19 @@ enum SIDSoundListeningReport {
         article,.intro{background:var(--card,light-dark(#f5f6f7,#20242b));border:1px solid var(--border,light-dark(#d5d9de,#3d4652));border-radius:var(--radius,12px);padding:16px;margin:16px 0}
         .players{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}audio{display:block;width:100%;margin-top:8px}label,button,select{font:inherit;font-size:.9rem}button,select{padding:9px;border-radius:6px;border:1px solid var(--border,GrayText);background:var(--secondary,ButtonFace);color:var(--foreground,ButtonText)}select{max-width:100%}.buttons,.scores{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:14px 0}.scores span{font-size:.8rem}.scores strong{display:block;font-size:1.15rem}.limits{font-size:.85rem;padding-left:20px}
         figure{margin:18px 0}figcaption{font-size:.8rem;margin-bottom:6px}svg{width:100%;height:130px;border:1px solid var(--border,GrayText);border-radius:6px}.a{stroke:var(--a)}.b{stroke:var(--b)}.c{stroke:var(--c)}.legend{font-size:.85rem}.legend .la{color:var(--a)}.legend .lb{color:var(--b)}.legend .lc{color:var(--c)}[hidden]{display:none!important}@media(max-width:550px){.players{grid-template-columns:1fr}}
+        .sound-radio{position:absolute;width:1px;height:1px;opacity:0}
+        .sound-list{display:flex;flex-wrap:wrap;gap:6px;max-height:210px;overflow:auto;padding:8px}.sound-list label{cursor:pointer;padding:8px;border:1px solid var(--border,GrayText);border-radius:6px}
+        .cards>article{display:none}
+        \(selectionStyle)
         </style><main><h1>\(escape(imported.title)) · SID Hörvergleich</h1>
-        <p>\(escape(imported.recording.header.info.author)) · Subtune \(imported.recording.song) · \(result.sounds.count) Sounds · \(result.settings.chipModel.rawValue)</p>
-        <div class="intro"><strong>Original → aktueller Import</strong>
+        <p>\(escape(imported.recording.header.info.author)) · Subtune \(imported.recording.song) · \(result.sounds.count) SID + \(digiEntries.count) Digi-Sounds · \(result.settings.chipModel.rawValue)</p>
+        \(radios)<div class="intro"><strong>Original → aktueller Import</strong>
         <p>Dieser Report hält den Importstand dieses Durchlaufs fest. Für Vorher/Nachher-Vergleiche bleibt jeder Durchlauf in einem eigenen Ordner erhalten. A rekonstruiert die isolierte Stimme aus der Aufnahme, B spielt das gefittete Instrument über unseren Kernel. Beide werden mit reSIDfp gerendert. Wo eine Spielbewegung getrennt erkannt wurde, spielt C das Instrument mit dieser Bewegung; B bleibt das reine Instrument.</p>
         \(studiesPitchCurves ? "<p><strong>Pitch-Experiment aktiv:</strong> Bei passenden abgeschnittenen Sounds spielt C eine kompakte Pitch-Kurve über denselben Kernel. Das ist eine Hörstudie ohne C64-Export; B bleibt der tatsächliche Importstand. Die Beispiel- und Wiederverwendungsmessungen stehen beim jeweiligen Sound.</p>" : "")
         <p class="muted">Beide starten aus Ruhe. Die Aufnahme enthält hier Zustände pro Call, keine originalen Schreibabstände innerhalb eines Calls. Vorherige Noten und Nachbarstimmen fehlen. Die Aufnahme behält die Originalstimmung; der Import ist auf 440 Hz bezogen. Eine bessere Gesamt-Re-Performance ist nicht automatisch ein besseres Einzelinstrument.</p>
-        <label>Sound auswählen <select id="selection">\(options.joined())<option value="all">Alle Sounds</option></select></label>
+        <strong>Sound auswählen</strong><div class="sound-list">\(picks)</div>
         <p class="legend"><b class="la">━━ A · Aufnahme</b> &nbsp; <b class="lb">┄┄ B · Instrument</b> &nbsp; <b class="lc">━━ C · Spielbewegung / Entwurf</b> · Kurven ohne Glättung; X = Calls ab Beispielbeginn, Y = Registerwert.</p></div>
-        \(cards.joined(separator: "\n"))
+        <div class="cards">\(cards.joined(separator: "\n"))</div>
         <p class="muted">Erzeugt \(stamp) · SHA-256 der SID-Datei: \(sourceSHA256). WAVs und Instrumentparameter liegen zusätzlich neben dieser eigenständig abspielbaren HTML-Datei.</p>
         </main><script>
         const audios=[...document.querySelectorAll('audio')];
@@ -251,16 +272,13 @@ enum SIDSoundListeningReport {
           card.querySelector('[data-stop]').onclick=()=>{pair.forEach(a=>{a.pause();a.currentTime=0});position=0};
           card.querySelector('[data-loop]').onchange=e=>pair.forEach(a=>a.loop=e.target.checked);
         });
-        const selection=document.querySelector('#selection');
-        selection.value='\(highlighted)';
-        function select(){audios.forEach(a=>a.pause());document.querySelectorAll('article').forEach(c=>c.hidden=selection.value!=='all'&&c.dataset.number!==selection.value)}
-        selection.addEventListener('change',select);select();
+        document.querySelectorAll('.sound-radio').forEach(r=>r.addEventListener('change',()=>audios.forEach(a=>a.pause())));
         </script></html>
         """
         try page.write(to: directory.appendingPathComponent("index.html"), atomically: true, encoding: .utf8)
     }
 
-    private static func escape(_ value: String) -> String {
+    static func escape(_ value: String) -> String {
         value.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
             .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
             .replacingOccurrences(of: "'", with: "&#39;")

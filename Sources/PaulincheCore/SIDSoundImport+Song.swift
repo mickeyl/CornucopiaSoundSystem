@@ -10,7 +10,7 @@ extension SIDSoundImport {
         guard !sounds.isEmpty else {
             var empty = PaulincheSong(title: title, instruments: [], soundTarget: .commodoreSID)
             empty.sidSettings = settings
-            return empty
+            return addingDigi(to: empty)
         }
         let patterns = sounds.enumerated().map { index, sound in
             var pattern = Pattern(
@@ -39,6 +39,27 @@ extension SIDSoundImport {
             soundTarget: .commodoreSID
         )
         song.sidSettings = settings
+        return addingDigi(to: song)
+    }
+
+    private func addingDigi(to source: PaulincheSong) -> PaulincheSong {
+        guard let digi else { return source }
+        var song = source
+        if source.instruments.isEmpty, !digi.sounds.isEmpty {
+            song.patterns = []
+            song.orders = []
+        }
+        for sound in digi.sounds {
+            let index = song.instruments.count
+            let id = (song.patterns.map(\.id).max() ?? -1) + 1
+            var pattern = Pattern(id: id, name: sound.instrument.name, rowCount: Self.showcaseRows,
+                                  channelCount: SIDVoiceLayout.channelCount)
+            pattern.rows[0].cells[SIDVoiceLayout.sampleVoiceChannel] = PatternCell(
+                note: sound.instrument.rootNote, instrument: index)
+            song.instruments.append(.sample(sound.instrument))
+            song.patterns.append(pattern)
+            song.orders.append(OrderEntry(patternID: id))
+        }
         return song
     }
 }

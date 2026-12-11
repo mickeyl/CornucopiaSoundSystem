@@ -30,7 +30,7 @@ enum SIDSoundLabText {
     @MainActor
     static func recordingSummary(of session: SIDSoundLabSession) -> String {
         let header = session.imported.recording.header
-        let sounds = soundCount(session.sounds.count)
+        let sounds = soundCount(session.soundCount)
         let length = AppUnitFormatter.integer(Int(session.seconds.rounded()), unit: "s")
         let song = "\(session.imported.recording.song)"
         let songs = "\(header.songCount)"
@@ -111,7 +111,7 @@ enum SIDSoundLabText {
     @MainActor
     static func chosen(_ session: SIDSoundLabSession) -> String {
         let chosen = "\(session.chosenSounds.count)"
-        let all = "\(session.sounds.count)"
+        let all = "\(session.soundCount)"
         return SIDStrings.text("\(chosen) of \(all) chosen")
     }
 

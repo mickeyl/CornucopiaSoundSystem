@@ -281,3 +281,5 @@
 
 "Step sequences were truncated in %@." = "Schrittsequenzen wurden bei %@ abgeschnitten.";
 "The step sequence does not fit: only its beginning is played, then the last step holds." = "Die Schrittsequenz passt nicht: Nur ihr Anfang wird abgespielt, danach bleibt der letzte Schritt stehen.";
+
+"Digi sample for channel 4. Converted to the sample player's fixed rate; not a bit-exact reconstruction." = "Digi-Sample für Kanal 4. Auf die feste Samplerate des Sample-Players umgerechnet; keine bitgenaue Rekonstruktion.";

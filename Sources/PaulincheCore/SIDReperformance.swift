@@ -72,6 +72,22 @@ public enum SIDReperformance {
             }
         }
         var offsets: [Int: [Int: Int]] = [:]
+        // A released chord can still change its pitch. The host-cell mailbox
+        // holds one cell, so sending Lxx beside note-off would replace note-off.
+        // Use the existing finite pitch offset hook after release instead;
+        // the gate, envelope and sequence remain untouched.
+        for note in notes {
+            guard let release = note.releaseFrame, let changes = note.legatoNotes,
+                  changes.contains(where: { $0.continuesAfterRelease == true }) else { continue }
+            let end = min(frames, notes.filter { $0.voice == note.voice && $0.frame > note.frame }.map(\.frame).min() ?? frames)
+            guard release >= note.frame, release < end else { continue }
+            let base = changes.filter { $0.firstCall < release - note.frame }.max { $0.firstCall < $1.firstCall }?.midiNote ?? note.midiNote
+            for frame in release..<end {
+                let target = changes.filter { $0.continuesAfterRelease == true && $0.firstCall <= frame - note.frame }
+                    .max { $0.firstCall < $1.firstCall }?.midiNote ?? base
+                offsets[frame, default: [:]][note.voice] = (target - base) * SIDFrequencyTable.unitsPerSemitone
+            }
+        }
         var envelopes: [Int: [Int: SIDEnvelopeChange]] = [:]
         for (index, changes) in experimentalEnvelopes {
             guard notes.indices.contains(index) else { continue }

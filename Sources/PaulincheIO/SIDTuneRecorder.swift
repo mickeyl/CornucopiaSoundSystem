@@ -19,6 +19,8 @@ public enum SIDTuneRecorder {
         /// The tune of the file that was played, counted from 1.
         public var song: Int
         public var capture: SIDRegisterCapture
+        public var originalCapture: SIDRegisterCapture? = nil
+        public var digi: SIDVolumeDigiImport? = nil
     }
 
     /// Cycles the emulator needs before the tune's first call.
@@ -59,8 +61,8 @@ public enum SIDTuneRecorder {
             throw RecordingError.emulatorWroteNothing
         }
         do {
-            let capture = try SIDWriteFramer.capture(writes: writes(inDump: dump), profile: profile)
-            return Recording(header: header, song: song, capture: capture)
+            let capture = try SIDVolumeDigiImport.record(writes: writes(inDump: dump), profile: profile)
+            return Recording(header: header, song: song, capture: capture.melodic, originalCapture: capture.original, digi: capture.digi)
         } catch let refusal as SIDWriteFramer.Refusal {
             throw RecordingError.refused(refusal)
         }

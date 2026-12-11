@@ -32,6 +32,13 @@ public enum SIDSoundAuditionRenderer {
         )
     }
 
+    public static func render(digi: SIDVolumeDigiImport, sound: Int, settings: SIDSongSettings) throws -> Rendering {
+        let captures = digi.auditionCaptures(sound: sound, settings: settings)
+        let rendering = try render(recorded: captures.recorded, fitted: captures.fitted, chipModel: settings.chipModel)
+        let lead = Int((Double(rendering.recorded.count) * Double(SIDSoundAudition.leadCalls) / Double(captures.recorded.calls.count)).rounded())
+        return Rendering(recorded: Array(rendering.recorded.dropFirst(lead)), fitted: rendering.fitted.map { Array($0.dropFirst(lead)) })
+    }
+
     /// The whole tune as recorded and as the import plays it
     /// (`SIDSoundImport.playback()`), equally long.
     public static func render(tune recording: SIDRegisterCapture, import result: SIDSoundImport) throws -> Rendering {
