@@ -174,9 +174,9 @@ prints that share per instrument and part (control, envelope, pitch, pulse
 width, filter) and, with `RENDER`, writes `recorded.wav` and `imported.wav`
 for a comparison by ear. Tunes that call their player more than once a frame,
 run at 60 Hz, play samples or need a second SID are refused. A filter that
-moves on its own across a whole tune, detuned instruments, slides and
-envelopes that change inside a note are not modelled yet and show up as
-mismatches. Imported instruments are for your own study and use of files you
+moves on its own across a whole tune, slides and envelopes that change
+inside a note are not modelled yet and show up as mismatches. An instrument
+that plays off the note comes back with its fine tune. Imported instruments are for your own study and use of files you
 have the right to use; nothing from the High Voltage SID Collection ships with
 the app.
 

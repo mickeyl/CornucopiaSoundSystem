@@ -53,6 +53,7 @@ public enum SIDSongDataWriter {
             ("SONG_FILTER_ROWS", program.filterRows.count),
             ("SONG_PULSE_CARRIES", program.instruments.contains(where: \.pulseContinues) ? 1 : 0),
             ("SONG_FILTER_CARRIES", program.instruments.contains(where: \.filterContinues) ? 1 : 0),
+            ("SONG_FINE_TUNES", program.hasFineTunes ? 1 : 0),
             ("SONG_SAMPLE_COUNT", program.samples.count),
             // Semitones under a sample's root note the latch table starts
             // at, and the table's length.
@@ -121,6 +122,12 @@ public enum SIDSongDataWriter {
         instrumentTable("ins_vibrato_step") { Int($0.vibratoStep) }
         instrumentTable("ins_vibrato_delay") { Int($0.vibratoDelay) }
         instrumentTable("ins_vibrato_half") { Int($0.vibratoHalfPeriod) }
+        // Two's complement, so the trigger adds it without a sign test. A
+        // song without a tuned instrument does not carry the tables.
+        if program.hasFineTunes {
+            instrumentTable("ins_tune_lo") { Int(UInt16(bitPattern: $0.fineTune) & 0xff) }
+            instrumentTable("ins_tune_hi") { Int(UInt16(bitPattern: $0.fineTune) >> 8) }
+        }
         instrumentTable("ins_flags") {
             ($0.filterRouted ? filterRoutedFlag : 0)
                 | ($0.claimsFilter ? claimsFilterFlag : 0)

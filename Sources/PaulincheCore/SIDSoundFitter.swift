@@ -81,7 +81,8 @@ enum SIDSoundFitter {
         if waveforms.contains(where: { $0.contains(.pulse) }) {
             (instrument.pulseWidth, instrument.pulseTable) = pulse(of: group, in: context)
         }
-        instrument.vibrato = vibrato(of: group, in: context)
+        instrument.fineTune = fineTune(of: group, in: context)
+        instrument.vibrato = vibrato(of: group, in: context, fineTune: instrument.fineTune)
         let filter = filter(of: group, in: context)
         instrument.filterRouted = filter.isRouted
         instrument.filterProgram = filter.program

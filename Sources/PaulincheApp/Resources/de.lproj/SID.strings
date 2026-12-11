@@ -216,3 +216,6 @@
 "The C64 emulator recorded nothing of %@" = "Der C64-Emulator hat von %@ nichts aufgezeichnet";
 "%@ is not called once per frame: it has a rate of its own, runs several times per frame or plays samples. Such tunes cannot be imported yet." = "%@ wird nicht einmal pro Frame aufgerufen: Das Stück hat einen eigenen Takt, läuft mehrmals pro Frame oder spielt Samples. Solche Stücke lassen sich noch nicht importieren.";
 "Sound import failed: %@" = "Klang-Import fehlgeschlagen: %@";
+"Fine Tune" = "Feinstimmung";
+"the fine tune" = "die Feinstimmung";
+"Tunes the instrument off the note. Two voices a few cents apart beat against each other." = "Verstimmt das Instrument gegen die Note. Zwei Stimmen, die wenige Cent auseinanderliegen, schweben gegeneinander.";

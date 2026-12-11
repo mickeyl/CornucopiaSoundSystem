@@ -216,3 +216,6 @@
 "The C64 emulator recorded nothing of %@" = "The C64 emulator recorded nothing of %@";
 "%@ is not called once per frame: it has a rate of its own, runs several times per frame or plays samples. Such tunes cannot be imported yet." = "%@ is not called once per frame: it has a rate of its own, runs several times per frame or plays samples. Such tunes cannot be imported yet.";
 "Sound import failed: %@" = "Sound import failed: %@";
+"Fine Tune" = "Fine Tune";
+"the fine tune" = "the fine tune";
+"Tunes the instrument off the note. Two voices a few cents apart beat against each other." = "Tunes the instrument off the note. Two voices a few cents apart beat against each other.";

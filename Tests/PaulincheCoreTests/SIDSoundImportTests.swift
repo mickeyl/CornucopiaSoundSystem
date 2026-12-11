@@ -67,6 +67,41 @@ final class SIDSoundImportTests: XCTestCase {
         XCTAssertEqual(free.instrument.pulseTable?.continuesAcrossNotes, true)
     }
 
+    /// A tune of one instrument that is off the note is a tune with a
+    /// tuning of its own, so the detuned instrument plays against two
+    /// voices that are in tune.
+    func testADetunedInstrumentComesBackWithItsFineTune() throws {
+        for name in ["Triangle Flute", "Saw Lead", "Major Chord"] {
+            for fineTune in [-64, 48] {
+                var detuned = factoryInstrument(name)
+                detuned.fineTune = fineTune
+                var notes: [SIDReperformance.Note] = []
+                var frame = 4
+                for entry in Self.plan {
+                    for voice in 0..<3 {
+                        notes.append(SIDReperformance.Note(
+                            frame: frame, voice: voice, instrument: voice == 1 ? 1 : 0,
+                            midiNote: entry.note + voice * 7, releaseFrame: frame + entry.held
+                        ))
+                    }
+                    frame += entry.held + entry.pause
+                }
+                let capture = SIDReperformance.capture(
+                    notes: notes,
+                    instruments: [factoryInstrument("Pulse Bass"), detuned],
+                    settings: SIDSongSettings(hardRestart: .off),
+                    frames: frame
+                )!
+
+                let result = SIDSoundImport(capture: capture)
+
+                XCTAssertEqual(result.tuningOffset, 0, name)
+                XCTAssertEqual(result.sounds.map(\.instrument.fineTune), [0, fineTune], name)
+                XCTAssertEqual(result.score.whole.matching, result.score.whole.compared, name)
+            }
+        }
+    }
+
     func testAGateThatClosesAtTheSamePlaceInEveryNoteBelongsToTheInstrument() throws {
         let kick = SIDProjectTemplate.starterInstruments().first { $0.name == "Kick" }!
         let sound = try XCTUnwrap(SIDSoundImport(capture: tune(of: kick)).sounds.first)

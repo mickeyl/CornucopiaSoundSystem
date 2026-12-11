@@ -163,8 +163,11 @@ public struct SIDPlayerKernel: Sendable {
             let instrument = program.instruments[Int(voices[index].instrument) - 1]
             voices[index].step = min(voices[index].step, UInt8(instrument.steps.count - 1))
             voices[index].stepCalls = 0
-            if instrument.vibratoStep == 0 { voices[index].vibratoOffset = 0 }
             let oldInstrument = oldProgram.instruments[Int(voices[index].instrument) - 1]
+            // A running vibrato keeps its place and moves with its centre.
+            voices[index].vibratoOffset = instrument.vibratoStep == 0
+                ? Int(instrument.fineTune)
+                : voices[index].vibratoOffset + Int(instrument.fineTune) - Int(oldInstrument.fineTune)
             (voices[index].pulseRow, voices[index].pulseCalls) = Self.carriedOver(
                 row: voices[index].pulseRow,
                 calls: voices[index].pulseCalls,
@@ -452,7 +455,7 @@ public struct SIDPlayerKernel: Sendable {
         voices[index].vibratoDelay = instrument.vibratoDelay
         // The triangle starts at its centre, so the first leg is half a leg.
         voices[index].vibratoCalls = instrument.vibratoHalfPeriod / 2
-        voices[index].vibratoOffset = 0
+        voices[index].vibratoOffset = Int(instrument.fineTune)
         voices[index].vibratoRising = true
     }
 

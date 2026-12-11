@@ -113,6 +113,7 @@ final class SIDProgramCompilerTests: XCTestCase {
         var instrument = SIDInstrument(name: "Broken")
         instrument.pulseWidth = 5_000
         instrument.adsr.attack = 16
+        instrument.fineTune = 129
         instrument.pulseTable = SIDPulseTable(segments: [.move(delta: 4, calls: 1)])
         instrument.pulseTable?.segments = [.move(delta: 4, calls: 0)]
         instrument.sequence.callsPerStep = 0
@@ -121,7 +122,7 @@ final class SIDProgramCompilerTests: XCTestCase {
         XCTAssertEqual(Set(kinds.compactMap { kind -> SIDCompileIssue.InstrumentField? in
             guard case let .instrumentValueOutOfRange(_, field) = kind else { return nil }
             return field
-        }), [.adsr, .pulseWidth, .pulseTable, .sequence])
+        }), [.adsr, .pulseWidth, .pulseTable, .fineTune, .sequence])
     }
 
     func testWarnsAboutNoiseCombinationsAndTheQuietSampleVoice() {

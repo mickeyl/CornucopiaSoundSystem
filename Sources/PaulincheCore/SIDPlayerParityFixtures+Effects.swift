@@ -1,6 +1,6 @@
 /// Fixtures for the pattern effects of player contract v1.
 extension SIDPlayerParityFixtures {
-    private static func effect(_ code: String, _ argument: UInt8 = 0) -> EffectCommand {
+    static func effect(_ code: String, _ argument: UInt8 = 0) -> EffectCommand {
         EffectCommand(code: code, argument: argument)
     }
 

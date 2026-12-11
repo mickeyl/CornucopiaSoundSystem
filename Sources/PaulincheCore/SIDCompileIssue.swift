@@ -12,6 +12,7 @@ public struct SIDCompileIssue: Equatable, Sendable {
         case pulseWidth
         case pulseTable
         case vibrato
+        case fineTune
         case filterProgram
         case sequence
     }

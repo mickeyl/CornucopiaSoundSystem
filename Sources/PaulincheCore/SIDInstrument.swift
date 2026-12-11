@@ -45,6 +45,8 @@ public struct SIDADSR: Codable, Equatable, Sendable {
 /// chip model here, both belong to the song.
 public struct SIDInstrument: Codable, Equatable, Identifiable, Sendable {
     public static let pulseWidthRange = 0...4095
+    /// Half a semitone either way; beyond that it is another note.
+    public static let fineTuneRange = -128...128
 
     public var id: UUID
     public var name: String
@@ -56,6 +58,9 @@ public struct SIDInstrument: Codable, Equatable, Identifiable, Sendable {
     public var pulseWidth: Int
     public var pulseTable: SIDPulseTable?
     public var vibrato: SIDVibrato?
+    /// Moves everything the instrument plays, fixed-pitch steps included,
+    /// in 1/256 semitone. The vibrato swings around it.
+    public var fineTune: Int
     /// Routes the voice through the chip's filter (`$D417`).
     public var filterRouted: Bool
     /// Makes a triggered note claim the shared filter and run this program.
@@ -71,6 +76,7 @@ public struct SIDInstrument: Codable, Equatable, Identifiable, Sendable {
         pulseWidth: Int = 2048,
         pulseTable: SIDPulseTable? = nil,
         vibrato: SIDVibrato? = nil,
+        fineTune: Int = 0,
         filterRouted: Bool = false,
         filterProgram: SIDFilterProgram? = nil,
         sequence: SIDStepSequence = SIDStepSequence()
@@ -83,6 +89,7 @@ public struct SIDInstrument: Codable, Equatable, Identifiable, Sendable {
         self.pulseWidth = pulseWidth.clamped(to: Self.pulseWidthRange)
         self.pulseTable = pulseTable
         self.vibrato = vibrato
+        self.fineTune = fineTune.clamped(to: Self.fineTuneRange)
         self.filterRouted = filterRouted
         self.filterProgram = filterProgram
         self.sequence = sequence
@@ -97,6 +104,7 @@ public struct SIDInstrument: Codable, Equatable, Identifiable, Sendable {
         case pulseWidth
         case pulseTable
         case vibrato
+        case fineTune
         case filterRouted
         case filterProgram
         case sequence
@@ -122,6 +130,7 @@ public struct SIDInstrument: Codable, Equatable, Identifiable, Sendable {
         baseWaveform = try container.decode(SIDWaveformMask.self, forKey: .baseWaveform)
         pulseWidth = try container.decode(Int.self, forKey: .pulseWidth)
         vibrato = try container.decodeIfPresent(SIDVibrato.self, forKey: .vibrato)
+        fineTune = try container.decodeIfPresent(Int.self, forKey: .fineTune) ?? 0
         filterRouted = try container.decode(Bool.self, forKey: .filterRouted)
         filterProgram = try container.decodeIfPresent(SIDFilterProgram.self, forKey: .filterProgram)
         sequence = try container.decode(SIDStepSequence.self, forKey: .sequence)

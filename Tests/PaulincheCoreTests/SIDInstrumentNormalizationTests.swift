@@ -15,6 +15,7 @@ final class SIDInstrumentNormalizationTests: XCTestCase {
         instrument.adsr.attack = 99
         instrument.adsr.release = -3
         instrument.pulseWidth = 9_000
+        instrument.fineTune = -700
         instrument.vibrato = SIDVibrato(halfPeriodCalls: 8, step: 4)
         instrument.vibrato?.halfPeriodCalls = 7
         instrument.vibrato?.step = 0
@@ -41,6 +42,7 @@ final class SIDInstrumentNormalizationTests: XCTestCase {
         XCTAssertEqual(normalized.adsr.attack, 15)
         XCTAssertEqual(normalized.adsr.release, 0)
         XCTAssertEqual(normalized.pulseWidth, 4_095)
+        XCTAssertEqual(normalized.fineTune, SIDInstrument.fineTuneRange.lowerBound)
         XCTAssertEqual(normalized.vibrato?.halfPeriodCalls, 6)
         XCTAssertEqual(normalized.vibrato?.step, 1)
         XCTAssertEqual(normalized.filterProgram?.start.cutoff, 2_047)
@@ -56,6 +58,17 @@ final class SIDInstrumentNormalizationTests: XCTestCase {
         ])
         XCTAssertNil(normalized.sequence.loopStart)
         XCTAssertEqual(normalized.sequence.callsPerStep, 16)
+    }
+
+    func testAnInstrumentStoredBeforeTheFineTuneIsUntuned() throws {
+        let encoded = try JSONEncoder().encode(SIDInstrument(name: "Tuned", fineTune: 48))
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        XCTAssertEqual(object["fineTune"] as? Int, 48)
+        XCTAssertEqual(try JSONDecoder().decode(SIDInstrument.self, from: encoded).fineTune, 48)
+
+        object["fineTune"] = nil
+        let older = try JSONSerialization.data(withJSONObject: object)
+        XCTAssertEqual(try JSONDecoder().decode(SIDInstrument.self, from: older).fineTune, 0)
     }
 
     func testAFactoryInstrumentStaysAsItIs() {

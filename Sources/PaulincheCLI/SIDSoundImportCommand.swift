@@ -181,6 +181,7 @@ private struct SIDSoundImportSummary: Encodable {
     var notes: Int
     var tuningCents: Int
     var score: SIDFitScore
+    var pitchStudy: SIDPitchStudy
     var sounds: [Sound]
 }
 
@@ -194,6 +195,7 @@ private func printSIDSoundImportJSON(_ result: SIDSoundImport, recording: SIDTun
         notes: result.notes.count,
         tuningCents: result.tuningOffset * 100 / SIDFrequencyTable.unitsPerSemitone,
         score: result.score,
+        pitchStudy: SIDPitchStudy(result: result, capture: recording.capture),
         sounds: result.sounds.map {
             SIDSoundImportSummary.Sound(
                 name: $0.instrument.name, occurrences: $0.occurrences, note: $0.note, score: $0.score,

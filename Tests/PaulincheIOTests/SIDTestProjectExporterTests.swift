@@ -97,6 +97,18 @@ final class SIDTestProjectExporterTests: XCTestCase {
         XCTAssertEqual(try bytes(of: "ptab_calls", in: output.data), ["$00"])
     }
 
+    func testOnlyASongWithATunedInstrumentCarriesTheFineTunes() throws {
+        let tuned = SIDSongDataWriter.write(try program("sid-parity-fine-tune"), title: "")
+        XCTAssertTrue(tuned.configuration.contains("SONG_FINE_TUNES         = 1"))
+        // 40, -96, none, 128 and -128 as 16-bit two's complement.
+        XCTAssertEqual(try bytes(of: "ins_tune_lo", in: tuned.data), ["$00", "$28", "$a0", "$00", "$80", "$80"])
+        XCTAssertEqual(try bytes(of: "ins_tune_hi", in: tuned.data), ["$00", "$00", "$ff", "$00", "$00", "$ff"])
+
+        let plain = SIDSongDataWriter.write(try program("sid-parity-tables"), title: "")
+        XCTAssertTrue(plain.configuration.contains("SONG_FINE_TUNES         = 0"))
+        XCTAssertFalse(plain.data.contains("ins_tune_lo"))
+    }
+
     func testAPatternIsTheAddressesOfItsPackedRows() throws {
         let data = SIDSongDataWriter.write(try program("sid-parity-note-release"), title: "").data
         let low = try bytes(of: "rowlo_0", in: data)

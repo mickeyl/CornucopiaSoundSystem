@@ -84,6 +84,10 @@ on their own across a tune. `SID_TARGET_PLAN.md`, Phase 10, has the table and
 the candidates for further model growth; `Studies/HVSCSurvey/soundimport.py`
 repeats the measurement.
 
+The first of those candidates is built: a fine tune per instrument. With it
+the same sample gives 72.1% of all calls and 79.0% of the voice registers
+(median tune 75.2% and 83.9%), pitch 85.7%.
+
 Two further limits concern songs and not sounds. Patterns span all channels,
 where most C64 players keep a sequence per voice with transposition, and
 slides and vibrato rest on the first call of a row, so a transcription at one

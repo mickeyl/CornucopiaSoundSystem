@@ -27,6 +27,7 @@ extension SIDInstrument {
         copy.vibrato = vibrato.map {
             SIDVibrato(delayCalls: $0.delayCalls, halfPeriodCalls: $0.halfPeriodCalls, step: $0.step)
         }
+        copy.fineTune = fineTune.clamped(to: Self.fineTuneRange)
         copy.filterProgram = filterProgram.map {
             SIDFilterProgram(start: $0.start.normalized(), table: $0.table?.normalized())
         }

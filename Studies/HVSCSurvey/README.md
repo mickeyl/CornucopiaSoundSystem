@@ -27,7 +27,10 @@ so the easy sample of 1,200 yields 1,099 results.
 `SID_TARGET_PLAN.md`): it runs `paulinche import-sid-sounds --json` over a
 random sample of the whole collection and sums up how many of the calls the
 imported instruments repeat register for register. It needs `vsid` from VICE
-and a built command line tool, and prints shares only.
+and a built command line tool, and prints shares only. Its `pitch study`
+line answers one question about the instrument model: how many pitched calls
+would be in tune with one constant offset per instrument, in pitch or in
+frequency, per instrument or per instrument and voice.
 
 ```bash
 swift build -c release --product paulinche

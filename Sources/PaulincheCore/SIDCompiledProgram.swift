@@ -28,6 +28,10 @@ public struct SIDCompiledProgram: Equatable, Sendable {
         public var next: UInt8
     }
 
+    /// Whether any instrument is tuned off the note. The player assembles
+    /// the addition and carries the tables only then.
+    public var hasFineTunes: Bool { instruments.contains { $0.fineTune != 0 } }
+
     public struct Instrument: Equatable, Sendable {
         /// Index into the song's instrument list; the host reports playing
         /// notes with it. The 6510 player never sees it.
@@ -45,6 +49,9 @@ public struct SIDCompiledProgram: Equatable, Sendable {
         public var vibratoStep: UInt8
         public var vibratoDelay: UInt8
         public var vibratoHalfPeriod: UInt8
+        /// Where the bend of a note starts and its vibrato swings around,
+        /// in 1/256 semitone.
+        public var fineTune: Int16
         public var filterRouted: Bool
         public var claimsFilter: Bool
         public var filterCutoff: UInt16

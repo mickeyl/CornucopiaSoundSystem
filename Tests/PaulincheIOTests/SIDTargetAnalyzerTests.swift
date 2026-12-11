@@ -4,11 +4,12 @@ import PaulincheCore
 
 final class SIDTargetAnalyzerTests: XCTestCase {
     /// Worst player call of each song as `make parity` measured it in VICE
-    /// 3.10 on 2026-12-10, over one pass and the 32 calls after it. Measure
+    /// 3.10 on 2026-12-11, over one pass and the 32 calls after it. Measure
     /// again and refit the estimator when the 6510 player changes. For a song
     /// with samples this is the player's own cost, without the interrupts of
     /// the sample voice that fell into the call.
     private static let measuredWorstCycles: [String: Int] = [
+        "sid-parity-fine-tune": 2_516,
         "sid-parity-groove": 1_676,
         "sid-parity-hard-restart": 2_110,
         "sid-parity-modulation": 2_011,

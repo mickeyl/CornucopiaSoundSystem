@@ -14,26 +14,26 @@ long. Each count has a weight in cycles; the estimate is their sum.
 | Term | What it counts | Cycles |
 | --- | --- | --- |
 | call | every call | 503 |
-| rowStart | the call decodes a row | 187 |
+| rowStart | the call decodes a row | 186 |
 | plainCells | chip cells of the row without a pitch effect | 47 |
-| effectCells | chip cells of the row with one | 127 |
+| effectCells | chip cells of the row with one | 128 |
 | sampleCell | a cell on the sample voice | 82 |
 | triggers | notes started in the call | 118 |
 | hardRestartGap | the call waits out the hard restart | 301 |
 | soundingVoices | voices that run an instrument program | 58 |
 | recomputedVoices | voices whose pitch had to be worked out anew | 183 |
 | pulseTables | voices whose pulse table worked on a row | 77 |
-| filterTable | the filter table worked on a row | 98 |
-| effectVoices | voices under a pitch effect in this row | 59 |
+| filterTable | the filter table worked on a row | 97 |
+| effectVoices | voices under a pitch effect in this row | 58 |
 | arpeggios | of these, arpeggios | -15 |
-| slides | slides after the row's first call | 53 |
-| portamentos | portamentos after the row's first call | 60 |
-| vibratos | effect vibratos after the row's first call | 222 |
-| cellsAfterEffect | cells on a voice whose last row had an effect | 120 |
+| slides | slides after the row's first call | 58 |
+| portamentos | portamentos after the row's first call | 61 |
+| vibratos | effect vibratos after the row's first call | 225 |
+| cellsAfterEffect | cells on a voice whose last row had an effect | 118 |
 | effectNotes | effect cells that carry a note | 70 |
-| bentVoices | recomputed voices whose pitch lies between two notes | 93 |
-| bentOctaveShifts | octaves these lie below the frequency table's own | 15 |
-| patternEnd | the call that ends a pattern | 94 |
+| bentVoices | recomputed voices whose pitch lies between two notes | 90 |
+| bentOctaveShifts | octaves these lie below the frequency table's own | 16 |
+| patternEnd | the call that ends a pattern | 93 |
 
 Six counts come from the kernel, which reports them with every call
 (`SIDCallTransport.soundingVoices`, `recomputedVoices`, `bentVoices`,
@@ -65,20 +65,25 @@ Only the sum means something.
 
 ## How good it is
 
-The weights are a least-squares fit to 12,565 calls: the seven parity
+The weights are a least-squares fit to 12,693 calls: the eight parity
 fixtures without samples, the three bundled demo songs without samples and
-the tour of the factory instruments, measured in VICE 3.10 on 2026-12-10 with
-pulse and filter tables.
+the tour of the factory instruments, measured in VICE 3.10 on 2026-12-11 with
+pulse and filter tables and the fine tune.
 
-- Single calls: 32 cycles root mean square error; the worst misses are 357
-  cycles too low and 183 too high, on calls far from a song's most expensive.
+- Single calls: 33 cycles root mean square error; the worst misses are 367
+  cycles too low and 179 too high, on calls far from a song's most expensive.
 - The most expensive call of a song, which is what the check reports: between
-  59 cycles too low and 98 too high over the eleven songs.
-- The same for each song from a fit that never saw it: between 120 too low and
-  100 too high.
-- The three songs with samples, which the fit does not see: 2 too low
-  (`sid-parity-groove`), 75 too high (`sid-parity-sample-voice`) and 36 too
+  61 cycles too low and 98 too high over the twelve songs.
+- The same for each song from a fit that never saw it: between 124 too low and
+  99 too high.
+- The three songs with samples, which the fit does not see: 3 too low
+  (`sid-parity-groove`), 74 too high (`sid-parity-sample-voice`) and 35 too
   high (Digi Break).
+
+A tuned instrument has no term of its own. Its notes count as bent voices,
+which they are to the player, and that prices the call that starts three of
+them 86 cycles too high (`sid-parity-fine-tune`). The 10 cycles the trigger
+of a tuned song costs more are inside that.
 
 The weight of `sampleCell` is not fitted any more. In the songs of the fit
 only eight calls of Ring Station show the term, far too few to tell it from

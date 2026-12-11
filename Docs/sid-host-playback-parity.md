@@ -92,6 +92,27 @@ them as projects.
 | `sid-parity-sample-voice` | One-shot and looped samples at the root, at both ends of the range and in between, a sample that takes over from another, note off, `EC3`, `EC0`, a hard restart and a filter-mode change while a sample plays, the song wrap under a playing sample |
 
 | `sid-parity-tables` | Pulse and filter tables with rows that set, move, hold, loop and end, values that wrap at both registers' widths, a filter row that changes resonance and mode, a pulse table kept across notes of one instrument and started over after another, a filter table kept across voices, after a release and after the filter was given up, started over after another program, three triggers of both kinds in one call, test-bit steps with and without the gate |
+| `sid-parity-fine-tune` | Instruments tuned off the note by both ends of the range and in between, with and without vibrato, an untuned instrument after a tuned one, slides, portamento, arpeggio and legato on tuned notes, an effect vibrato that runs on under a tuned note, fixed-pitch steps, both ends of the frequency table, three tuned triggers in one call |
+
+## Result with the fine tune (2026-12-11)
+
+An instrument can be tuned off its note by up to half a semitone
+(`SIDInstrument.fineTune`, 1/256 semitone). In the player it is where the
+bend of a note starts: the trigger adds `ins_tune_lo`/`ins_tune_hi` to what
+it loads into `v_vib`, so the instrument's vibrato swings around it and no
+later call pays for it. Addition and tables exist only in a song that has a
+tuned instrument (`SONG_FINE_TUNES`).
+
+All ten fixtures, the four demo songs and the factory tour match write for
+write. The nine older fixtures, the demos and the tour cost what they did
+before, cycle for cycle, which is the proof that a song without a tuned
+instrument assembles the player it assembled before. `sid-parity-fine-tune`:
+128 calls, worst call 2,516, mean 1,296.
+
+What a tuned instrument pays: 10 cycles in its trigger, and its notes leave
+the short way through the frequency lookup that whole notes take, as a note
+under a vibrato does. The fixture's worst call starts three tuned notes at
+once.
 
 ## Result with pulse and filter tables (2026-12-10)
 

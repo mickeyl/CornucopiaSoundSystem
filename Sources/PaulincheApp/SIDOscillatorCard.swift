@@ -41,7 +41,32 @@ struct SIDOscillatorCard: View {
                     .foregroundStyle(.tertiary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+
+            SIDRegisterRow(
+                title: SIDStrings.text("Fine Tune"),
+                value: instrument.fineTune,
+                range: SIDInstrument.fineTuneRange,
+                step: Self.fineTuneStep,
+                detail: fineTuneText
+            ) { value in
+                edit(continuous: true) { $0.fineTune = value }
+            }
+
+            Text(SIDStrings.text("Tunes the instrument off the note. Two voices a few cents apart beat against each other."))
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+                .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    /// The frequency table has sixteen entries per semitone; a smaller
+    /// move changes nothing a held note plays.
+    private static var fineTuneStep: Int { 16 }
+
+    private var fineTuneText: String {
+        let cents = Double(abs(instrument.fineTune)) * 100 / Double(SIDFrequencyTable.unitsPerSemitone)
+        let sign = instrument.fineTune > 0 ? "+" : instrument.fineTune < 0 ? "\u{2212}" : ""
+        return sign + AppUnitFormatter.decimal(cents, fractionDigits: 0, unit: SIDStrings.text("cents"))
     }
 
     private var usesPulse: Bool {

@@ -13,7 +13,7 @@ extension SIDSoundFitter {
     /// step's note while the sound is held, nil when it stays or moves in
     /// another way. A tune's vibrato adds to the frequency and this one to
     /// the pitch, so the two never agree to the unit.
-    static func vibrato(of group: SIDSoundGroup, in context: Context) -> SIDVibrato? {
+    static func vibrato(of group: SIDSoundGroup, in context: Context, fineTune: Int) -> SIDVibrato? {
         let members = group.members.map { context.sounds[$0] }
         guard let sound = members.max(by: { $0.performance.heldFrames < $1.performance.heldFrames }) else { return nil }
         let held = min(sound.performance.heldFrames, longestVibratoFit)
@@ -23,7 +23,7 @@ extension SIDSoundFitter {
         let settled = codes.indices.dropFirst().last { codes[$0].pitch != codes[$0 - 1].pitch } ?? 0
         guard held - settled >= leastVibratoFrames,
               case let .relative(semitones) = codes[settled].pitch else { return nil }
-        let centre = SIDFrequencyTable.pitch(midiNote: sound.note + semitones)
+        let centre = SIDFrequencyTable.pitch(midiNote: sound.note + semitones) + fineTune
         var movement: [Int] = []
         for call in settled..<held {
             guard let pitch = sound.pitches[call] else { return nil }

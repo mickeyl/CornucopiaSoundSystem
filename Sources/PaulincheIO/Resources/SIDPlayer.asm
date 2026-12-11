@@ -583,10 +583,22 @@ _pulse_done     sta v_triggered,x
                 sta v_fine,x
                 ; The bend starts at what an effect vibrato of this row holds,
                 ; which runs on under the new note; without one that is zero.
+        .if SONG_FINE_TUNES
+                ; A fine tune is where the instrument's bend starts: the
+                ; vibrato swings around it and no call pays for it again.
+                clc
+                lda v_fxvib_lo,x
+                adc ins_tune_lo,y
+                sta v_vib_lo,x
+                lda v_fxvib_hi,x
+                adc ins_tune_hi,y
+                sta v_vib_hi,x
+        .else
                 lda v_fxvib_lo,x
                 sta v_vib_lo,x
                 lda v_fxvib_hi,x
                 sta v_vib_hi,x
+        .endif
                 lda ins_vibrato_delay,y
                 sta v_vib_delay,x
                 ; The triangle starts at its centre: the first leg is half one.

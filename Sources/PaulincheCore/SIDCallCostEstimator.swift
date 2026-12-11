@@ -41,16 +41,16 @@ public enum SIDCallCostEstimator {
     }
 
     /// Cycles per unit of `Work`, in the order of `Term`: a least-squares fit
-    /// to 12,565 calls of the parity fixtures, the bundled demo songs and the
+    /// to 12,693 calls of the parity fixtures, the bundled demo songs and the
     /// factory tour, those without samples, measured in VICE.
     /// `Docs/sid-call-cost.md` holds the fit and how to repeat it; refit
     /// after any change to the 6510 player.
     static let weights: [Double] = [
-        503, 187, 47, 127, 82, 118, 301, 58, 183, 77, 98, 59, -15, 53, 60, 222, 120, 70, 93, 15, 94,
+        503, 186, 47, 128, 82, 118, 301, 58, 183, 77, 97, 58, -15, 58, 61, 225, 118, 70, 90, 16, 93,
     ]
 
     /// How far the estimate of a song's most expensive call may lie from the
-    /// measured one. Over the songs of the fit it lay between 59 cycles
+    /// measured one. Over the songs of the fit it lay between 61 cycles
     /// below and 98 above.
     public static let tolerance = 150
 

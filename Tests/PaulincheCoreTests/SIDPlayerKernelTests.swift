@@ -138,6 +138,25 @@ final class SIDPlayerKernelTests: XCTestCase {
         XCTAssertEqual(frequencies, offsets.map { table.frequency(forPitch: centre + $0) })
     }
 
+    func testAFineTuneMovesTheNoteAndItsVibratoSwingsAroundIt() throws {
+        var tuned = lead
+        tuned.fineTune = 48
+        var wobbling = lead
+        wobbling.fineTune = -32
+        wobbling.vibrato = SIDVibrato(delayCalls: 1, halfPeriodCalls: 4, step: 32)
+        var song = SIDSongFixture.song(instruments: [.sid(tuned), .sid(wobbling), .sid(lead)], speed: 4)
+        song.patterns[0].rows[0].cells[0] = PatternCell(note: Note(.a, octave: 4), instrument: 0)
+        song.patterns[0].rows[1].cells[0] = PatternCell(note: Note(.a, octave: 4), instrument: 1)
+        song.patterns[0].rows[3].cells[0] = PatternCell(note: Note(.a, octave: 4), instrument: 2)
+        let table = SIDFrequencyTable(clockHz: SIDTargetProfile.c64PAL.clockHz)
+        let centre = SIDFrequencyTable.pitch(midiNote: 69)
+
+        let frequencies = try trace(song, calls: 13).map { frequency(0, in: $0) }
+
+        let offsets = [48, 48, 48, 48, -32, -32, 0, 32, 0, -32, -64, -96, 0]
+        XCTAssertEqual(frequencies, offsets.map { table.frequency(forPitch: centre + $0) })
+    }
+
     func testInstrumentColumnAloneDoesNotTouchTheSoundingNote() throws {
         let other = SIDInstrument(name: "Other", adsr: SIDADSR(attack: 15, decay: 15, sustain: 15, release: 15), baseWaveform: .triangle)
         var song = SIDSongFixture.song(instruments: [.sid(lead), .sid(other)], speed: 1)

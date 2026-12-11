@@ -152,6 +152,7 @@ public enum SIDProgramCompiler {
                     && SIDVibrato.stepRange.contains(vibrato.step)
                 if !inRange { report(invalid(.vibrato)) }
             }
+            if !SIDInstrument.fineTuneRange.contains(sid.fineTune) { report(invalid(.fineTune)) }
             if let filter = sid.filterProgram, !filter.start.isInRange || !(filter.table?.isInRange ?? true) {
                 report(invalid(.filterProgram))
             }
@@ -185,6 +186,7 @@ public enum SIDProgramCompiler {
                 vibratoStep: UInt8(truncatingIfNeeded: sid.vibrato?.step ?? 0),
                 vibratoDelay: UInt8(truncatingIfNeeded: sid.vibrato?.delayCalls ?? 0),
                 vibratoHalfPeriod: UInt8(truncatingIfNeeded: sid.vibrato?.halfPeriodCalls ?? 0),
+                fineTune: Int16(truncatingIfNeeded: sid.fineTune),
                 filterRouted: sid.filterRouted,
                 claimsFilter: sid.filterProgram != nil,
                 filterCutoff: UInt16(truncatingIfNeeded: sid.filterProgram?.start.cutoff ?? 0),

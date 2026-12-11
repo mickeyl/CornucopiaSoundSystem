@@ -1,7 +1,7 @@
 # SID Target Implementation Plan
 
 **Date:** 2026-12-09, revised 2026-12-11  
-**Status:** Implementation contract. Phases 0 to 7 are done; the license is decided (GPL from version 2.0 on). Phase 8 is in progress: the export plays in VICE from the app, the contract v1 effects are in, four demo songs are bundled, the C64 target check estimates call cost and memory, the sample voice plays on host and target, a factory library of 50 chip instruments is in and patterns are stored packed. Phase 8 is complete but for the listening checks only the owner can make. Phase 9 is done: a song exports as a `.sid` file. Phase 10 has its first version: the sounds of a `.sid` file import as instruments, measured against the recording; the lab view in the app and the model growth the measurements ask for are open. See the dated "Phase N outcomes" sections.  
+**Status:** Implementation contract. Phases 0 to 7 are done; the license is decided (GPL from version 2.0 on). Phase 8 is in progress: the export plays in VICE from the app, the contract v1 effects are in, four demo songs are bundled, the C64 target check estimates call cost and memory, the sample voice plays on host and target, a factory library of 50 chip instruments is in and patterns are stored packed. Phase 8 is complete but for the listening checks only the owner can make. Phase 9 is done: a song exports as a `.sid` file. Phase 10 has its first version: the sounds of a `.sid` file import as instruments, measured against the recording, and the first model growth the measurements asked for is in (a fine tune per instrument). The lab view in the app and the further growth are open. See the dated "Phase N outcomes" sections.  
 **Audience:** A fresh implementation context. Read this file together with `AGENTS.md` before editing.
 
 ## Mission
@@ -987,6 +987,32 @@ A call matches when control and envelope are equal and pitch, pulse width and cu
 **Candidates for model growth**, in the order the measurements suggest: a fine tune per instrument; a slide segment in the step sequence, or a pitch table like the two others; a filter movement owned by the song instead of an instrument; a pulse counter owned by the voice. None is decided.
 
 **Not done.** Nobody has listened to an import next to its recording; every number here is registers. The lab view in the app (the sound list with scores, the raw sound and the fitted one side by side) does not exist: the app imports and opens the song. Ties, second songs of a file beyond `--song`, NTSC tunes and everything the framer refuses are open. The menu command was built and not clicked.
+
+#### Phase 10 model growth: fine tune per instrument (2026-12-11)
+
+**Asked before building.** `SIDPitchStudy` (in the `--json` output of `import-sid-sounds`, summed up by the survey script) counts how many pitched calls one constant per instrument would bring in tune. On the sample above: 78.8% in tune as imported, 84.2% with the best offset in pitch per instrument, 83.4% with the best offset added to the frequency register, 84.3% with one per instrument and voice. So the constant is one of pitch and belongs to the instrument, and it is worth about a quarter of the pitch misses, not all of them.
+
+**Model.** `SIDInstrument.fineTune`, in 1/256 semitone, half a semitone either way (`fineTuneRange`). It moves everything the instrument plays, fixed-pitch steps included, and the vibrato swings around it. Projects stored before have none and load untuned.
+
+**Kernel and player.** The fine tune is where the bend of a note starts: a trigger loads it into what the vibrato moves (`vibratoOffset`, `v_vib` in the player, on top of an effect vibrato that runs on). Nothing else changed, so no later call pays for it. The player assembles the addition and the song carries `ins_tune_lo`/`ins_tune_hi` only when an instrument is tuned (`SONG_FINE_TUNES`). A live edit moves a running vibrato with its centre.
+
+**Measured (VICE 3.10).** New fixture `sid-parity-fine-tune`; ten fixtures, four demos and the tour match write for write, and everything but the new fixture costs exactly the cycles it cost before. A tuned trigger costs 10 cycles more, and tuned notes take the general way through the frequency lookup, as a note under a vibrato does: the fixture's worst call, three tuned triggers at once, is 2,516 cycles. The call-cost fit is renewed with the fixture (12,693 calls, 33 cycles RMS, worst call of a song between 61 too low and 98 too high); a tuned instrument got no term of its own, its notes count as bent voices.
+
+**Editor.** A Fine Tune row in the Oscillator card, in steps of a sixteenth of a semitone, which is what the frequency table can give, shown in cents.
+
+**Import.** `SIDSoundFitter.fineTune(of:in:)`, two steps: the stretch of offsets that holds the most held calls in tune says roughly where the tuning is, and inside it the offset most calls rest on is taken exactly, unless that would lose calls the rough one kept (sounds of two tunings in one group). The vibrato is then fitted around it. Three other rules were measured and dropped: the median of resting tones (85.1% pitch), the most frequent offset alone (84.9%), and resting tones only with the closest among equals (83.7%). A tune's own tuning is taken out before: an instrument that is alone in a tune and off the note is a tune with a tuning of its own.
+
+| Part | Calls that match | before | Median tune | before |
+| --- | --- | --- | --- | --- |
+| All registers | 72.1% | 69.9% | 75.2% | 73.3% |
+| Voice registers | 79.0% | 76.6% | 83.9% | 80.6% |
+| Pitch | 85.7% | 82.9% | 89.1% | 86.6% |
+
+Tunes with 95% or more of all registers: 10% (7%). The other parts did not move.
+
+**What it leaves.** 53% of the remaining pitch misses are still less than half a semitone off: slides and vibratos that add to the frequency. A slide segment or a pitch table is the next candidate. Two limits of the fit: an instrument tuned so far that its vibrato crosses the quarter tone reads as two notes and gets no vibrato, and a group that holds sounds of two tunings gets the offset between them instead of being split in two instruments.
+
+**Not done.** Listening: nobody has heard a tuned instrument on either chip. No factory instrument uses the fine tune.
 
 ## Verification matrix
 

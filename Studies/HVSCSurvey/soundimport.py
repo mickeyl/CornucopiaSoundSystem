@@ -85,6 +85,13 @@ def main():
     misses = sum(s["score"]["pitch"]["compared"] - s["score"]["pitch"]["matching"] for _, s in imported)
     near = sum(s["score"]["pitchNearMisses"] for _, s in imported)
     print(f"pitch mismatches less than half a semitone off: {near / max(1, misses):.0%}")
+    study = {}
+    for _, summary in imported:
+        for key, value in summary.get("pitchStudy", {}).items():
+            study[key] = study.get(key, 0) + value
+    if study.get("compared"):
+        print("pitch study: " + "  ".join(
+            f"{key} {value / study['compared']:.1%}" for key, value in study.items() if key != "compared"))
     sounds = [len(summary["sounds"]) for _, summary in imported]
     print(f"sounds per tune: median {statistics.median(sounds)}, most {max(sounds)}")
     worst = sorted(imported, key=lambda item: share(item[1]["score"]["whole"]))

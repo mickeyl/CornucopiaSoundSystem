@@ -19,6 +19,7 @@ public enum SIDPlayerParityFixtures {
             pitchEffects(),
             sampleVoice(),
             tables(),
+            fineTune(),
         ]
     }
 

@@ -96,6 +96,7 @@ enum SIDCompileIssueDescription {
             case .pulseWidth: String(localized: "the pulse width", table: "SID", bundle: .module)
             case .pulseTable: String(localized: "the pulse table", table: "SID", bundle: .module)
             case .vibrato: String(localized: "the vibrato", table: "SID", bundle: .module)
+            case .fineTune: String(localized: "the fine tune", table: "SID", bundle: .module)
             case .filterProgram: String(localized: "the filter program", table: "SID", bundle: .module)
             case .sequence: String(localized: "the step sequence", table: "SID", bundle: .module)
         }
