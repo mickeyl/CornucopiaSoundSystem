@@ -153,6 +153,33 @@ or an RSID when the song uses samples; `make sid-file PROJECT=…` from the
 shell, which also checks the file in `vsid`). Their
 generator lives in `Studies/SIDDemos`.
 
+**File > Import Sounds from SID File…** turns the sounds of a `.sid` file into
+editable C64 instruments. It does not transcribe the song. The tune runs for
+90 seconds in `vsid` (VICE), every write to the SID is recorded, and each
+voice is cut into sounds from one opening of the gate to the next. Sounds that
+behave alike become one instrument: envelope, waveform and arpeggio steps,
+pulse and filter tables, vibrato. The result opens as a new C64 song with the
+instruments, most used first, and one pattern per instrument that plays it at
+the note and length the tune used.
+
+How close an instrument comes is measured, not guessed: the instruments play
+the tune's own notes and the registers are compared with the recording call by
+call. From the shell,
+
+```bash
+make sid-import-sounds SID=/path/tune.sid OUTPUT=/tmp/tune-sounds.paulinche RENDER=/tmp/tune-ab
+```
+
+prints that share per instrument and part (control, envelope, pitch, pulse
+width, filter) and, with `RENDER`, writes `recorded.wav` and `imported.wav`
+for a comparison by ear. Tunes that call their player more than once a frame,
+run at 60 Hz, play samples or need a second SID are refused. A filter that
+moves on its own across a whole tune, detuned instruments, slides and
+envelopes that change inside a note are not modelled yet and show up as
+mismatches. Imported instruments are for your own study and use of files you
+have the right to use; nothing from the High Voltage SID Collection ships with
+the app.
+
 **Vector Flight** is the four-channel OCS study (38.4 seconds). Its arpeggio now runs a resonant filter/ring-modulation
 sweep across note attacks, with matched bank levels and a further nominal 7 dB
 gain lift. It sustains until the chord changes; the punchier drums and

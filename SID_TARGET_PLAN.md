@@ -1,7 +1,7 @@
 # SID Target Implementation Plan
 
-**Date:** 2026-12-09, revised 2026-12-10  
-**Status:** Implementation contract. Phases 0 to 7 are done; the license is decided (GPL from version 2.0 on). Phase 8 is in progress: the export plays in VICE from the app, the contract v1 effects are in, four demo songs are bundled, the C64 target check estimates call cost and memory, the sample voice plays on host and target, a factory library of 50 chip instruments is in and patterns are stored packed. Phase 8 is complete but for the listening checks only the owner can make. Phase 9 is done: a song exports as a `.sid` file. Phase 10 is optional and not started; the growth of the instrument model it needs is done (pulse and filter tables, test bit, silent modulators). See the dated "Phase N outcomes" sections.  
+**Date:** 2026-12-09, revised 2026-12-11  
+**Status:** Implementation contract. Phases 0 to 7 are done; the license is decided (GPL from version 2.0 on). Phase 8 is in progress: the export plays in VICE from the app, the contract v1 effects are in, four demo songs are bundled, the C64 target check estimates call cost and memory, the sample voice plays on host and target, a factory library of 50 chip instruments is in and patterns are stored packed. Phase 8 is complete but for the listening checks only the owner can make. Phase 9 is done: a song exports as a `.sid` file. Phase 10 has its first version: the sounds of a `.sid` file import as instruments, measured against the recording; the lab view in the app and the model growth the measurements ask for are open. See the dated "Phase N outcomes" sections.  
 **Audience:** A fresh implementation context. Read this file together with `AGENTS.md` before editing.
 
 ## Mission
@@ -930,6 +930,63 @@ Done before the trace lab, because every sound an import yields has to fit the i
 **Still outside the model**, from the survey's list: envelope registers that change inside a note (15% of the surveyed tunes) and waveform programs longer than 32 steps (8%). Pattern effects that set pulse width or cutoff from the effect column do not exist either; a table is the only way to move them.
 
 Not done: listening. Every check here is register writes and cycle counts; nobody has heard the five new instruments or the modulators on a 6581.
+
+#### Phase 10 first version: sound import from a register trace (design and outcomes, 2026-12-11)
+
+Scope: the sounds of a tune become `SIDInstrument`s. No song is transcribed.
+
+**Pipeline.** Each stage is a type of its own in PaulincheCore, pure and testable without an emulator; only the recorder (PaulincheIO) runs `vsid`.
+
+1. *Record.* `vsid -sounddev dump` gives every register write with its distance in cycles. The framer puts the writes on a grid of one PAL frame, with the frame boundary in the widest gap, and refuses a tune by measurement instead of by header: writes that fill the whole frame (a second call per frame, another call rate, sample playback) or a second chip.
+2. *Segment.* A sound is one voice from a gate edge in the write stream (not in the frame-end state, so a restart inside one call counts) to the next. It keeps the voice's registers and the filter for each frame.
+3. *Group.* Sounds with the same envelope whose control and pitch programs agree as far as the shorter one goes are one instrument. Pitch is measured against the note the sound rests on, noise against fixed notes. A tune's own tuning is taken out first.
+4. *Fit.* Per group: envelope, step sequence (smallest of hold or loop, with calls per step), pulse table and filter table from the value series (runs of equal change, a loop where the changes repeat), vibrato, and whether pulse or filter restart with a note or carry on. A gate that closes at the same place in every note belongs to the instrument; one that follows the note length is the key.
+5. *Play back and compare.* The fitted instruments play the tune's own notes through `SIDPlayerKernel`, at the frames and on the voices where the tune had them, and the kernel's registers are compared with the recording frame by frame. The share of matching frames is the confidence: measured, not estimated, per sound and for the whole tune.
+
+**Result.** A SID project with the instruments, most used first, and one pattern per instrument that plays it at the note and length the tune used. The raw recording stays next to it (`CapturedSIDPerformance` per sound), and the command line renders recording and playback as two audio files for comparison.
+
+**Not in this version.** Tied notes without a gate edge are one sound with a long pitch program. Envelope changes inside a note and slides are measured as mismatches, not modelled. A filter that moves on its own, independent of notes, is not assigned to an instrument.
+
+**Built.** The stages as designed: `SIDTuneRecorder` (PaulincheIO, runs `vsid`), `SIDWriteFramer`, `SIDRegisterCapture`, `SIDTraceSegmenter`, `SIDSoundTraits`, `SIDSoundGrouping`, `SIDSoundFitter`, `SIDReperformance`, `SIDFitScore`, held together by `SIDSoundImport`. `SIDCaptureRenderer` (PaulincheEngine) plays a capture's writes through reSIDfp untouched, for the comparison by ear. Recording 60 seconds of a tune takes about 6 seconds.
+
+**Rules the fit came to**, each because the score asked for it:
+
+- The frame boundary is measured: it lies in the longest stretch of the frame's 19,656 cycles without a write. A tune with less than 6,000 quiet cycles, or with pauses of more than 4,500 cycles between the writes of a frame in more than 5% of the frames, is refused.
+- A sound's note is its first tone that is not noise, so two lengths of one sound stay one sound; the instrument is then shifted to the note it rests on.
+- Noise counts as fixed notes first. A second pass joins groups that agree once noise is read against the note (`noiseFollowsNote`).
+- A closing gate belongs to the instrument only when every note of the sound closes it at the same call although the notes follow each other at different distances, or when it closes within two calls.
+- Pulse and filter restart with the note when the first calls agree across the sound's notes, and carry on otherwise; a carried table is fitted to the longest run of notes on one voice.
+- Carried pulse that shows no loop in the run is tried as one of two idioms: a counter in the low byte alone (a sawtooth 256 wide), or a triangle between two bounds with calls skipped in step with the song.
+- Vibrato is searched once the pitch program has settled: delay, half period from whole periods, and the step that leaves the least error against what the frequency table can give.
+
+**Reach.** `paulinche import-sid-sounds <file.sid> [--song N] [--seconds S] [--output song.paulinche] [--render folder] [--json] [--inspect N]`, `make sid-import-sounds SID=… [OUTPUT=…] [SONG=n] [DURATION=90] [RENDER=folder]`, and File > Import Sounds from SID File… in the app, which records off the main thread and opens the result as a new C64 song after the usual question about unsaved changes. The command prints the measured share per sound and part; `--inspect` puts one sound next to its playback call by call.
+
+**Measured on the kernel's own instruments.** Each of the 55 factory instruments that open the gate, played as five notes of different pitch and length, comes back as one sound whose playback matches the recording in every compared call.
+
+**Measured on HVSC #83** (`Studies/HVSCSurvey/soundimport.py`, 200 files drawn at random from the whole collection, seed 1, first song, 60 seconds each): 162 imported, 38 refused as not one call per frame (19%: multispeed, 60 Hz, samples, RSID timing), none failed. A tune yields 12 sounds at the median, 79 at most.
+
+| Part | Calls that match | Median tune | Tunes at 80% or more | Tunes at 95% or more |
+| --- | --- | --- | --- | --- |
+| All registers | 69.9% | 73.3% | 37% | 7% |
+| Voice registers (all but the filter) | 76.6% | 80.6% | 51% | 14% |
+| Control (waveform, gate, ring, sync, test) | 99.7% | 100% | 99% | 98% |
+| Envelope | 98.0% | 100% | 97% | 92% |
+| Pitch (within an eighth of a semitone) | 82.9% | 86.6% | 65% | 27% |
+| Pulse width | 88.2% | 98.9% | 82% | 62% |
+| Filter (125 tunes use it) | 67.7% | 83.1% | 53% | 35% |
+
+A call matches when control and envelope are equal and pitch, pulse width and cutoff lie within a small tolerance (32 pitch units, 256 for noise; 16 for width and cutoff). The comparison plays without hard restart.
+
+**What the numbers say about the model.**
+
+- Segmentation, grouping, waveform programs and envelopes work. The survey's fear that envelope registers changing inside a note would cost much (15% of tunes) does not show: 2% of the calls. A per-step envelope stays unbuilt.
+- Pitch is the largest loss. 65% of its mismatches are less than half a semitone off: instruments detuned against each other, slides and vibratos that add to the frequency instead of the pitch. The rest are notes read wrongly, mostly where a tie or a slide starts a sound away from its note.
+- The filter splits the tunes: for half of them it is right in more than 83% of the calls, for a tenth in less than 17%. The losses are filters that run on their own across the whole tune, independent of notes and instruments, which no instrument can own.
+- Pulse width is good for most tunes and bad for a few, where one counter per voice runs across all instruments of that voice.
+
+**Candidates for model growth**, in the order the measurements suggest: a fine tune per instrument; a slide segment in the step sequence, or a pitch table like the two others; a filter movement owned by the song instead of an instrument; a pulse counter owned by the voice. None is decided.
+
+**Not done.** Nobody has listened to an import next to its recording; every number here is registers. The lab view in the app (the sound list with scores, the raw sound and the fitted one side by side) does not exist: the app imports and opens the song. Ties, second songs of a file beyond `--song`, NTSC tunes and everything the framer refuses are open. The menu command was built and not clicked.
 
 ## Verification matrix
 

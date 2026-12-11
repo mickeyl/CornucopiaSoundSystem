@@ -30,7 +30,7 @@ public struct SIDFilterMode: OptionSet, Codable, Hashable, Sendable {
 
 /// One complete state of the chip's single filter: the 11-bit cutoff, the
 /// 4-bit resonance and the mode bits of `$D418`.
-public struct SIDFilterSetting: Codable, Equatable, Sendable {
+public struct SIDFilterSetting: Codable, Hashable, Sendable {
     public static let cutoffRange = 0...2047
     public static let resonanceRange = 0...15
 

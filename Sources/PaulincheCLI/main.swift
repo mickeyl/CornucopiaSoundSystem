@@ -444,6 +444,9 @@ func run(_ arguments: [String]) throws {
             if options.runsEmulator {
                 try runMake(target: "run", at: outputURL)
             }
+        case "import-sid-sounds":
+            guard arguments.count >= 2 else { throw CLIError.missingPath }
+            try importSIDSounds(arguments: Array(arguments.dropFirst()))
         case "make-ocs-sketch-project":
             guard arguments.count >= 2 else { throw CLIError.missingPath }
             let song = OCSPlayerSmokeFixtures.sketchStarterSong()

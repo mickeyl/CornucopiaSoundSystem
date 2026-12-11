@@ -202,3 +202,17 @@
 "Export SID File…" = "Export SID File…";
 "Building %@" = "Building %@";
 "SID file build failed (exit %lld): %@" = "SID file build failed (exit %lld): %@";
+"Import Sounds from SID File…" = "Import Sounds from SID File…";
+"Import Sounds from SID File" = "Import Sounds from SID File";
+"Sound import cancelled" = "Sound import cancelled";
+"Imported the sounds of %@" = "Imported the sounds of %@";
+"Recording %@ in the C64 emulator…" = "Recording %@ in the C64 emulator…";
+"Imported %1$@ of %2$@: the instruments repeat %3$@ of what its player wrote" = "Imported %1$@ of %2$@: the instruments repeat %3$@ of what its player wrote";
+"sounds" = "sounds";
+"%@ has no sounds to import" = "%@ has no sounds to import";
+"%@ is not a SID file" = "%@ is not a SID file";
+"%@ needs more than one SID chip, which a song here does not have" = "%@ needs more than one SID chip, which a song here does not have";
+"vsid was not found. It comes with VICE (brew install vice)." = "vsid was not found. It comes with VICE (brew install vice).";
+"The C64 emulator recorded nothing of %@" = "The C64 emulator recorded nothing of %@";
+"%@ is not called once per frame: it has a rate of its own, runs several times per frame or plays samples. Such tunes cannot be imported yet." = "%@ is not called once per frame: it has a rate of its own, runs several times per frame or plays samples. Such tunes cannot be imported yet.";
+"Sound import failed: %@" = "Sound import failed: %@";

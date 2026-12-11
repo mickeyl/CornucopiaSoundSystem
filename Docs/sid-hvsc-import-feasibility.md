@@ -61,6 +61,29 @@ that leaves the envelope inside a note (15%) and waveform programs longer
 than 32 frames (8%). The shares were not measured again: the 76% is what the
 survey predicted for a model with tables, not a result of the new one.
 
+## What the sound import measures (2026-12-11)
+
+The first version of the import exists, and it measures itself: the fitted
+instruments play the tune's own notes and the registers are compared with the
+recording call by call. On 200 files drawn at random from the whole
+collection (not only the easy kind), 60 seconds each:
+
+- 162 imported, 38 (19%) refused because the tune does not call its player
+  once per frame, none failed.
+- 69.9% of all compared calls match in every register, 76.6% in the voice
+  registers when the filter is left aside. For the median tune that is 73.3%
+  and 80.6%.
+- By part: control 99.7%, envelope 98.0%, pulse width 88.2%, pitch 82.9%,
+  filter 67.7%.
+
+So the prediction was of the right size, and the list of what is missing
+changed. Envelope changes inside a note cost 2% of the calls, not the 15% of
+tunes the survey counted. What costs most is pitch that leaves the semitone
+grid (detuned instruments, slides, frequency vibrato) and filters that move
+on their own across a tune. `SID_TARGET_PLAN.md`, Phase 10, has the table and
+the candidates for further model growth; `Studies/HVSCSurvey/soundimport.py`
+repeats the measurement.
+
 Two further limits concern songs and not sounds. Patterns span all channels,
 where most C64 players keep a sequence per voice with transposition, and
 slides and vibrato rest on the first call of a row, so a transcription at one

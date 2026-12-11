@@ -1,0 +1,179 @@
+import XCTest
+@testable import PaulincheCore
+
+final class SIDSoundImportTests: XCTestCase {
+    private static let plan: [(note: Int, held: Int, pause: Int)] = [
+        (48, 70, 12), (55, 40, 6), (60, 90, 10), (52, 24, 4), (64, 130, 20),
+    ]
+
+    /// A tune of one instrument: notes of different pitch and length with
+    /// pauses between, as the kernel plays them.
+    private func tune(of instrument: SIDInstrument) -> SIDRegisterCapture {
+        var notes: [SIDReperformance.Note] = []
+        var frame = 4
+        for entry in Self.plan {
+            notes.append(SIDReperformance.Note(
+                frame: frame, voice: 1, instrument: 0, midiNote: entry.note, releaseFrame: frame + entry.held
+            ))
+            frame += entry.held + entry.pause
+        }
+        return SIDReperformance.capture(
+            notes: notes, instruments: [instrument], settings: SIDSongSettings(hardRestart: .off), frames: frame
+        )!
+    }
+
+    private func factoryInstrument(_ name: String) -> SIDInstrument {
+        SIDFactoryLibrary.entries.first { $0.instrument.name == name }!.instrument
+    }
+
+    func testEveryFactoryInstrumentComesBackAsOneSoundThatRepeatsEveryCall() {
+        for entry in SIDFactoryLibrary.entries where entry.instrument.sequence.opensGate {
+            let result = SIDSoundImport(capture: tune(of: entry.instrument))
+
+            XCTAssertEqual(result.sounds.count, 1, entry.instrument.name)
+            XCTAssertEqual(result.score.whole.matching, result.score.whole.compared, entry.instrument.name)
+            XCTAssertGreaterThan(result.score.whole.compared, 200, entry.instrument.name)
+        }
+    }
+
+    func testTheNotesAreTheOnesTheTunePlayed() {
+        for name in ["Saw Lead", "Major Chord", "Octave Blip Lead"] {
+            let result = SIDSoundImport(capture: tune(of: factoryInstrument(name)))
+
+            XCTAssertEqual(result.notes.map(\.midiNote), Self.plan.map(\.note), name)
+            XCTAssertEqual(result.notes.map(\.voice), [1, 1, 1, 1, 1], name)
+        }
+    }
+
+    func testAnInstrumentComesBackWithItsParts() throws {
+        let lead = try XCTUnwrap(SIDSoundImport(capture: tune(of: factoryInstrument("Saw Lead"))).sounds.first)
+        XCTAssertEqual(lead.instrument.adsr, factoryInstrument("Saw Lead").adsr)
+        XCTAssertEqual(lead.instrument.baseWaveform, .sawtooth)
+        let vibrato = try XCTUnwrap(lead.instrument.vibrato)
+        let original = try XCTUnwrap(factoryInstrument("Saw Lead").vibrato)
+        XCTAssertEqual(vibrato.delayCalls, original.delayCalls)
+        XCTAssertEqual(vibrato.halfPeriodCalls, original.halfPeriodCalls)
+        XCTAssertEqual(Double(vibrato.step), Double(original.step), accuracy: 1)
+
+        let chord = try XCTUnwrap(SIDSoundImport(capture: tune(of: factoryInstrument("Major Chord"))).sounds.first)
+        XCTAssertEqual(chord.instrument.sequence, factoryInstrument("Major Chord").sequence)
+
+        let wobble = try XCTUnwrap(SIDSoundImport(capture: tune(of: factoryInstrument("Wobble Bass"))).sounds.first)
+        XCTAssertEqual(wobble.instrument.filterProgram?.table?.continuesAcrossNotes, true)
+        XCTAssertNotNil(wobble.instrument.filterProgram?.table?.loopStart)
+        XCTAssertTrue(wobble.instrument.filterRouted)
+
+        let free = try XCTUnwrap(SIDSoundImport(capture: tune(of: factoryInstrument("Free PWM Lead"))).sounds.first)
+        XCTAssertEqual(free.instrument.pulseTable?.continuesAcrossNotes, true)
+    }
+
+    func testAGateThatClosesAtTheSamePlaceInEveryNoteBelongsToTheInstrument() throws {
+        let kick = SIDProjectTemplate.starterInstruments().first { $0.name == "Kick" }!
+        let sound = try XCTUnwrap(SIDSoundImport(capture: tune(of: kick)).sounds.first)
+
+        XCTAssertNil(sound.heldCalls)
+        XCTAssertEqual(sound.instrument.sequence.steps.last?.gate, false)
+
+        let lead = try XCTUnwrap(SIDSoundImport(capture: tune(of: factoryInstrument("Saw Lead"))).sounds.first)
+        XCTAssertEqual(lead.heldCalls, 70)
+        XCTAssertTrue(lead.instrument.sequence.steps.allSatisfy(\.gate))
+    }
+
+    func testNoiseThatFollowsTheNoteIsOneSoundAndFixedNoiseIsADrum() throws {
+        let wind = try XCTUnwrap(SIDSoundImport(capture: tune(of: factoryInstrument("Wind"))).sounds.first)
+        XCTAssertTrue(wind.instrument.sequence.steps.allSatisfy {
+            if case .relative = $0.pitch { true } else { false }
+        })
+
+        let hat = SIDProjectTemplate.starterInstruments().first { $0.name == "Hat" }!
+        let imported = try XCTUnwrap(SIDSoundImport(capture: tune(of: hat)).sounds.first)
+        XCTAssertEqual(imported.instrument.sequence.steps.first?.pitch, .absolute(midiNote: 104))
+    }
+
+    func testATuneWithItsOwnTuningIsMeasuredAgainstThatTuning() {
+        let capture = tune(of: factoryInstrument("Triangle Flute"))
+        let sharp = capture.retuned(byCents: 40)
+
+        let result = SIDSoundImport(capture: sharp)
+
+        XCTAssertEqual(Double(result.tuningOffset), 0.4 * 256, accuracy: 12)
+        XCTAssertTrue(result.remarks.contains { if case .tuning = $0 { true } else { false } })
+        XCTAssertEqual(result.notes.map(\.midiNote), Self.plan.map(\.note))
+        XCTAssertGreaterThan(result.score.pitch.share, 0.95)
+    }
+
+    func testTheSongHoldsTheInstrumentsAndPlaysEachOnce() throws {
+        let result = SIDSoundImport(capture: tune(of: factoryInstrument("Filter Bass")), namePrefix: "Tune")
+        let song = result.song(title: "Tune (sounds)")
+
+        XCTAssertEqual(song.instruments.count, result.sounds.count)
+        XCTAssertEqual(song.patterns.count, result.sounds.count)
+        XCTAssertEqual(song.instruments.first?.name, "Tune 01")
+        let compilation = SIDProgramCompiler.compile(song: song)
+        XCTAssertNotNil(compilation.program)
+        XCTAssertTrue(compilation.errors.isEmpty)
+        let cell = song.patterns[0].rows[0].cells[1]
+        XCTAssertEqual(cell.note?.midiNote, result.sounds[0].note)
+        XCTAssertEqual(cell.instrument, 0)
+    }
+
+    func testANoteHeldLongerThanASoundIsFollowedIsComparedAsFarAsItIsKnown() {
+        let held = SIDTraceSegmenter.longestSound + 150
+        let notes = [
+            SIDReperformance.Note(frame: 4, voice: 0, instrument: 0, midiNote: 57, releaseFrame: 4 + held),
+            SIDReperformance.Note(frame: 30 + held, voice: 0, instrument: 0, midiNote: 60, releaseFrame: 60 + held),
+        ]
+        let capture = SIDReperformance.capture(
+            notes: notes,
+            instruments: [factoryInstrument("Triangle Flute")],
+            settings: SIDSongSettings(hardRestart: .off),
+            frames: 100 + held
+        )!
+
+        let result = SIDSoundImport(capture: capture)
+
+        XCTAssertEqual(result.sounds.count, 1)
+        XCTAssertEqual(result.score.whole.compared, SIDTraceSegmenter.longestSound + 30)
+        XCTAssertEqual(result.score.whole.matching, result.score.whole.compared)
+    }
+
+    func testTwoInstrumentsOfATuneStayTwoSounds() {
+        let instruments = [factoryInstrument("Saw Lead"), factoryInstrument("Pulse Bass")]
+        var notes: [SIDReperformance.Note] = []
+        for index in 0..<8 {
+            notes.append(SIDReperformance.Note(
+                frame: 2 + index * 40, voice: index % 2, instrument: index % 2,
+                midiNote: 40 + index * 3, releaseFrame: 30 + index * 40
+            ))
+        }
+        let capture = SIDReperformance.capture(
+            notes: notes, instruments: instruments, settings: SIDSongSettings(hardRestart: .off), frames: 340
+        )!
+
+        let result = SIDSoundImport(capture: capture)
+
+        XCTAssertEqual(result.sounds.count, 2)
+        XCTAssertEqual(result.sounds.map(\.occurrences), [4, 4])
+        XCTAssertEqual(result.score.whole.matching, result.score.whole.compared)
+    }
+}
+
+private extension SIDRegisterCapture {
+    /// The same writes with every frequency moved by `cents`.
+    func retuned(byCents cents: Double) -> SIDRegisterCapture {
+        let factor = pow(2, cents / 1_200)
+        return SIDRegisterCapture(calls: calls.map { writes in
+            var writes = writes
+            for voice in 0..<SIDVoiceLayout.chipVoiceCount {
+                let low = UInt8(voice) * SIDRegister.voiceStride + SIDRegister.frequencyLow
+                guard let lowIndex = writes.lastIndex(where: { $0.register == low }),
+                      let highIndex = writes.lastIndex(where: { $0.register == low + 1 }) else { continue }
+                let frequency = Double(UInt16(writes[lowIndex].value) | UInt16(writes[highIndex].value) << 8)
+                let moved = UInt16((frequency * factor).rounded())
+                writes[lowIndex].value = UInt8(truncatingIfNeeded: moved)
+                writes[highIndex].value = UInt8(truncatingIfNeeded: moved >> 8)
+            }
+            return writes
+        })
+    }
+}

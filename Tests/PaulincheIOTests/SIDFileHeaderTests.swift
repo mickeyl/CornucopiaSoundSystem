@@ -74,3 +74,48 @@ final class SIDFileHeaderTests: XCTestCase {
         }
     }
 }
+
+extension SIDFileHeaderTests {
+    func testAWrittenHeaderReadsBackWithItsFields() throws {
+        let info = SIDFileHeader.Info(title: "Pulse Runner", author: "Somebody", released: "2026 Nobody")
+        let data = SIDFileHeader.data(info: info, chipModel: .csg8580, initAddress: 0x1000, playAddress: 0x1003)
+
+        let contents = try XCTUnwrap(SIDFileHeader.Contents(data: data + Data([0x00, 0x10, 0x60])))
+
+        XCTAssertFalse(contents.isRSID)
+        XCTAssertEqual(contents.version, 2)
+        XCTAssertEqual(contents.songCount, 1)
+        XCTAssertEqual(contents.startSong, 1)
+        XCTAssertEqual(contents.info, info)
+        XCTAssertEqual(contents.chipModel, .csg8580)
+        XCTAssertFalse(contents.usesMoreThanOneChip)
+    }
+
+    func testAHeaderWithASecondChipAddressSaysSo() throws {
+        var data = SIDFileHeader.data(
+            info: SIDFileHeader.Info(title: "Two"), chipModel: .mos6581, initAddress: 0x1000, playAddress: nil
+        )
+        data[5] = 3
+        data[0x7a] = 0x42
+
+        let contents = try XCTUnwrap(SIDFileHeader.Contents(data: data))
+
+        XCTAssertTrue(contents.isRSID)
+        XCTAssertTrue(contents.usesMoreThanOneChip)
+    }
+
+    func testOtherDataIsNoSIDFile() {
+        XCTAssertNil(SIDFileHeader.Contents(data: Data("M.K. is not a SID file, and neither is this text of some length that goes on and on and on for more than a header".utf8)))
+        XCTAssertNil(SIDFileHeader.Contents(data: Data()))
+    }
+
+    func testTheEmulatorDumpBecomesTimedWrites() {
+        let writes = SIDTuneRecorder.writes(inDump: "342 24 15\n181 4 0\n4 11 65\n\nnot a line\n")
+
+        XCTAssertEqual(writes, [
+            SIDTimedWrite(cycle: 342, register: 24, value: 15),
+            SIDTimedWrite(cycle: 523, register: 4, value: 0),
+            SIDTimedWrite(cycle: 527, register: 11, value: 65),
+        ])
+    }
+}

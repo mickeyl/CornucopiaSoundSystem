@@ -22,3 +22,14 @@ python3 trace.py cia cia.json rates.json                   # call rates of the t
 `trace.py` runs each tune for 1,500 frames on a plain 6502 core without the
 C64's interrupts and I/O. Tunes that fail there or stay silent are left out,
 so the easy sample of 1,200 yields 1,099 results.
+
+`soundimport.py` measures the sound import itself (Phase 10 of
+`SID_TARGET_PLAN.md`): it runs `paulinche import-sid-sounds --json` over a
+random sample of the whole collection and sums up how many of the calls the
+imported instruments repeat register for register. It needs `vsid` from VICE
+and a built command line tool, and prints shares only.
+
+```bash
+swift build -c release --product paulinche
+python3 soundimport.py /path/to/C64Music ../../.build/release/paulinche --tunes 200 --seconds 60 --seed 1
+```

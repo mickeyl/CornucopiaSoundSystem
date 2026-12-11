@@ -1,4 +1,4 @@
-.PHONY: help run build test release sid-tools-install sid-tools-check sid-spike sid-parity-projects sid-parity-fixtures sid-parity sid-factory-tour sid-file sid-project-run ocs-tools-install ocs-tools-check ocs-check-raster-budget ocs-smoke-projects ocs-smoke-trace ocs-parity-projects ocs-parity-fixtures ocs-parity ocs-parity-showcase ocs-music-previews ocs-sketch ocs-project-trace ocs-project-run ocs-project-run-showcase clean
+.PHONY: help run build test release sid-tools-install sid-tools-check sid-spike sid-parity-projects sid-parity-fixtures sid-parity sid-factory-tour sid-file sid-import-sounds sid-project-run ocs-tools-install ocs-tools-check ocs-check-raster-budget ocs-smoke-projects ocs-smoke-trace ocs-parity-projects ocs-parity-fixtures ocs-parity ocs-parity-showcase ocs-music-previews ocs-sketch ocs-project-trace ocs-project-run ocs-project-run-showcase clean
 
 .DEFAULT_GOAL := help
 
@@ -195,6 +195,13 @@ sid-file: sid-tools-check ## PROJECT als .sid-Datei nach OUTPUT exportieren und 
 	destination="$(if $(OUTPUT),$(OUTPUT),$(basename $(PROJECT)).sid)"; \
 	cp "$$output/build/song.sid" "$$destination"; \
 	echo "Saved $$destination"
+
+sid-import-sounds: ## Klänge einer SID-Datei (SID=…) als Instrumente nach OUTPUT importieren; RENDER=Ordner rendert Aufnahme und Import
+	@test -n "$(SID)" || { echo "Usage: make sid-import-sounds SID=/path/tune.sid [OUTPUT=/path/sounds.paulinche] [SONG=n] [DURATION=90] [RENDER=/path/folder]"; exit 2; }
+	swift build --product paulinche
+	@$(PAULINCHE_CLI) import-sid-sounds "$(SID)" \
+		--output "$(if $(OUTPUT),$(OUTPUT),$(basename $(SID)) (sounds).paulinche)" \
+		$(if $(SONG),--song $(SONG)) $(if $(DURATION),--seconds $(DURATION)) $(if $(RENDER),--render "$(RENDER)")
 
 sid-project-run: sid-tools-check ## Eigenes PROJECT exportieren und mit Anzeige in VICE abspielen
 	@test -n "$(PROJECT)" || { echo "Usage: make sid-project-run PROJECT=/path/song.paulinche"; exit 2; }

@@ -127,6 +127,7 @@ private enum ProjectResetIntent: Equatable {
     case percussiveChipDemoSong
     case hybridWavetableDemoSong
     case demoProject(BundledDemoProject)
+    case importedSIDSounds(tune: String)
 
     var promptVerb: String {
         switch self {
@@ -136,6 +137,7 @@ private enum ProjectResetIntent: Equatable {
             case .percussiveChipDemoSong: "Generate Demo"
             case .hybridWavetableDemoSong: "Generate Demo"
             case .demoProject: String(localized: "Open Demo", table: "DemoProjects", bundle: .module)
+            case .importedSIDSounds: "Replace"
         }
     }
 
@@ -147,6 +149,7 @@ private enum ProjectResetIntent: Equatable {
             case .percussiveChipDemoSong: "generating the percussive chip demo song"
             case .hybridWavetableDemoSong: "generating the hybrid wavetable demo song"
             case let .demoProject(demo): String(localized: "opening the \(demo.rawValue) demo project", table: "DemoProjects", bundle: .module)
+            case let .importedSIDSounds(tune): "importing the sounds of \(tune)"
         }
     }
 
@@ -161,6 +164,7 @@ private enum ProjectResetIntent: Equatable {
             case .percussiveChipDemoSong: "Demo song generation cancelled"
             case .hybridWavetableDemoSong: "Demo song generation cancelled"
             case .demoProject: String(localized: "Demo project opening cancelled", table: "DemoProjects", bundle: .module)
+            case .importedSIDSounds: SIDStrings.text("Sound import cancelled")
         }
     }
 
@@ -173,6 +177,7 @@ private enum ProjectResetIntent: Equatable {
             case .percussiveChipDemoSong: "Generated OCS-compatible percussive chip demo song"
             case .hybridWavetableDemoSong: "Generated OCS-compatible hybrid wavetable demo song"
             case let .demoProject(demo): String(localized: "Opened \(demo.rawValue) demo project", table: "DemoProjects", bundle: .module)
+            case let .importedSIDSounds(tune): SIDStrings.text("Imported the sounds of \(tune)")
         }
     }
 }
@@ -362,6 +367,8 @@ final class PaulincheAppModel {
     var instrumentEditorOpenRequestID: UUID?
     var pendingSongOpen: PendingSongOpen?
     private(set) var importingModuleFileName: String?
+    /// True while a SID tune is recorded in the emulator for its sounds.
+    var isImportingSIDSounds = false
     var isImportingModule: Bool { importingModuleFileName != nil }
     var isShowingWhatsNew = false
     @ObservationIgnored private var moduleImportRequest: UUID?
@@ -6531,6 +6538,13 @@ final class PaulincheAppModel {
         }
     }
 
+    /// Makes `song`, the instruments imported from a SID tune, the open
+    /// song. false when the user kept the song that was open.
+    @discardableResult
+    func openImportedSIDSounds(_ song: PaulincheSong, tune: String) -> Bool {
+        resetProject(intent: .importedSIDSounds(tune: tune), payload: .demoSong(song))
+    }
+
     func generatePercussiveChipDemoSong() {
         resetProject(intent: .percussiveChipDemoSong)
     }
@@ -6632,7 +6646,8 @@ final class PaulincheAppModel {
         if intent == .synthDemoSong
             || intent == .percussiveChipDemoSong
             || intent == .hybridWavetableDemoSong
-            || { if case .demoProject = intent { true } else { false } }() {
+            || { if case .demoProject = intent { true } else { false } }()
+            || { if case .importedSIDSounds = intent { true } else { false } }() {
             stopForSongReplacement()
             referenceVideo.remove()
             switch intent {
@@ -6642,7 +6657,7 @@ final class PaulincheAppModel {
                     execute(.generatePercussiveChipDemoSong)
                 case .hybridWavetableDemoSong:
                     execute(.generateHybridWavetableDemoSong, payload: payload)
-                case .demoProject:
+                case .demoProject, .importedSIDSounds:
                     execute(.openDemoProject, payload: payload)
                 case .close, .newProject, .newSIDProject:
                     break
