@@ -53,16 +53,33 @@ final class SIDSoundLabTests: XCTestCase {
         XCTAssertEqual(session.song.soundTarget, .commodoreSID)
     }
 
-    func testTheOrderSortsByMatchWithoutLosingASound() throws {
+    func testTheOrderPutsTheBestOrTheWorstMatchFirstWithoutLosingASound() throws {
+        let made = try session()
+        var imported = made.imported
+        let shares = [60, 100, 20, 100, 85, 40]
+        for (index, share) in shares.enumerated() {
+            var score = SIDFitScore()
+            score.voice.compared = 100
+            score.voice.matching = share
+            imported.result.sounds[index].score = score
+        }
+        let session = SIDSoundLabSession(fileURL: made.fileURL, imported: imported, seconds: 30)
+        XCTAssertEqual(session.sounds.count, shares.count)
+
+        XCTAssertEqual(session.orderedSounds, [0, 1, 2, 3, 4, 5])
+        session.order = .bestMatch
+        XCTAssertEqual(session.orderedSounds, [1, 3, 4, 0, 5, 2])
+        session.order = .worstMatch
+        XCTAssertEqual(session.orderedSounds, [2, 5, 0, 4, 1, 3])
+    }
+
+    func testARowSaysWhatItsSoundAloneCannotRepeat() throws {
         let session = try session()
 
-        for order in SIDSoundLabSession.Order.allCases {
-            session.order = order
-            XCTAssertEqual(session.orderedSounds.sorted(), Array(session.sounds.indices), "\(order)")
-        }
-        session.order = .worstMatch
-        let shares = session.orderedSounds.map { session.sounds[$0].score.voice.share }
-        XCTAssertEqual(shares, shares.sorted())
+        let hints = session.sounds.map { SIDSoundLabText.hints(of: $0) }
+
+        XCTAssertEqual(hints.filter { !$0.isEmpty }.count, 1)
+        XCTAssertEqual(hints.joined().count, 1)
     }
 
     func testBothSidesOfASoundAreRenderedOnce() async throws {
@@ -106,6 +123,81 @@ final class SIDSoundLabTests: XCTestCase {
         model.addSIDSoundLabInstrumentsToSong()
 
         XCTAssertEqual(model.state.song.instruments.count, before)
+    }
+
+    func testTheChosenSoundsOpenAsANewC64Song() throws {
+        let model = PaulincheAppModel()
+        defer { model.stop() }
+        let session = try session()
+        session.chosenSounds = [0, 2]
+        model.sidSoundLab = session
+
+        model.openSIDSoundLabSong()
+
+        XCTAssertEqual(model.state.song.soundTarget, .commodoreSID)
+        XCTAssertEqual(model.state.song.instruments.map(\.name), [session.sounds[0], session.sounds[2]].map(\.instrument.name))
+        XCTAssertEqual(model.state.song.title, session.imported.songTitle)
+    }
+
+    func testASongThatCannotHoldTheSoundsKeepsItsInstrumentsAndTheLabSaysWhy() throws {
+        let model = PaulincheAppModel()
+        defer { model.stop() }
+        var song = SIDProjectTemplate.song()
+        let filler = try XCTUnwrap(SIDFactoryLibrary.instrument(named: "Saw Lead"))
+        while song.instruments.count < 254 {
+            var copy = filler
+            copy.id = UUID()
+            song.instruments.append(.sid(copy))
+        }
+        model.state.song = song
+        let session = try session()
+        session.chosenSounds = [0, 1, 2]
+        model.sidSoundLab = session
+
+        model.addSIDSoundLabInstrumentsToSong()
+
+        XCTAssertEqual(model.state.song.instruments.count, 254)
+        XCTAssertNotNil(model.sidSoundLabFailure)
+
+        session.chosenSounds = [0]
+        model.addSIDSoundLabInstrumentsToSong()
+
+        XCTAssertEqual(model.state.song.instruments.count, 255)
+        XCTAssertNil(model.sidSoundLabFailure)
+    }
+
+    func testALabSoundPlaysOnAStateOfItsOwnAndStopsWithEveryPreview() async throws {
+        let model = PaulincheAppModel()
+        defer { model.stop() }
+        let session = try session()
+        await session.prepareAudition(ofSound: 0)
+        let sample = try XCTUnwrap(session.soundAuditions[0]?.recorded)
+
+        model.playSIDSoundLabAudition(sample)
+        XCTAssertTrue(model.sidSoundLabPreviewState.isPreviewing(sample.id))
+        XCTAssertNil(model.instrumentPreviewState.instrumentID)
+
+        model.stopInstrumentPreview()
+        XCTAssertFalse(model.sidSoundLabPreviewState.isPreviewing(sample.id))
+
+        model.playSIDSoundLabAudition(sample)
+        model.stopSIDSoundLabAudition()
+        XCTAssertNil(model.sidSoundLabPreviewState.instrumentID)
+    }
+
+    func testACancelledTuneRenderLeavesNoAudition() async throws {
+        let session = try session()
+
+        session.startTuneAudition()
+        guard case .rendering = session.tuneAudition else {
+            return XCTFail("the render must start synchronously: \(session.tuneAudition)")
+        }
+        session.cancelRenders()
+        try await Task.sleep(for: .seconds(1.5))
+
+        guard case .notRendered = session.tuneAudition else {
+            return XCTFail("a cancelled render must not deliver: \(session.tuneAudition)")
+        }
     }
 
     /// Writes the lab window as images, for a look at the layout without a

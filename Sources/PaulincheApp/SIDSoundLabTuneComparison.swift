@@ -11,7 +11,7 @@ struct SIDSoundLabTuneComparison: View {
         switch session.tuneAudition {
             case .notRendered:
                 Button(SIDStrings.text("Compare the Whole Tune")) {
-                    Task { await session.prepareTuneAudition() }
+                    session.startTuneAudition()
                 }
                 .controlSize(.small)
                 .help(SIDStrings.text("Renders the recording and the instruments playing the tune’s notes, to hear one next to the other."))
@@ -28,19 +28,19 @@ struct SIDSoundLabTuneComparison: View {
                     SIDSoundLabAuditionStrip(
                         title: SIDStrings.text("Whole tune, recording"),
                         sample: audition.recorded,
-                        previewState: model.instrumentPreviewState,
+                        previewState: model.sidSoundLabPreviewState,
                         waveformHeight: 40,
                         play: model.playSIDSoundLabAudition,
-                        stop: model.stopInstrumentPreview
+                        stop: model.stopSIDSoundLabAudition
                     )
                     if let fitted = audition.fitted {
                         SIDSoundLabAuditionStrip(
                             title: SIDStrings.text("Whole tune, instruments"),
                             sample: fitted,
-                            previewState: model.instrumentPreviewState,
+                            previewState: model.sidSoundLabPreviewState,
                             waveformHeight: 40,
                             play: model.playSIDSoundLabAudition,
-                            stop: model.stopInstrumentPreview
+                            stop: model.stopSIDSoundLabAudition
                         )
                     }
                 }

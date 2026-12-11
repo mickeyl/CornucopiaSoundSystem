@@ -25,9 +25,12 @@ public enum SIDCaptureRenderer {
     ) -> [Float] {
         var chip = chip
         var samples: [Float] = []
+        // The chip's resampler yields a little more than the calls nominally
+        // last (about a sample in five calls); without room for it the last
+        // append would double the buffer of a whole tune.
         samples.reserveCapacity(SIDOfflineRenderer.sampleCount(
             calls: capture.calls.count, profile: profile, sampleRate: sampleRate
-        ))
+        ) + capture.calls.count)
         let samplesPerCall = Int(Double(profile.cyclesPerPlayerCall) * sampleRate / Double(profile.clockHz)) + 16
         var scratch = [Int16](repeating: 0, count: samplesPerCall)
         func run(_ cycles: Int) {

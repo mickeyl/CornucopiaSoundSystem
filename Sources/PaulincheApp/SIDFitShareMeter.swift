@@ -4,6 +4,9 @@ import SwiftUI
 /// what the tune wrote an instrument repeats.
 struct SIDFitShareMeter: View {
     var share: Double
+    /// What the share is of, for a reader who does not see the label
+    /// beside the bar.
+    var label: String
     var width: CGFloat = 120
 
     var body: some View {
@@ -22,6 +25,7 @@ struct SIDFitShareMeter: View {
                 .frame(minWidth: 48, alignment: .trailing)
         }
         .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
         .accessibilityValue(SIDSoundLabText.percent(share))
     }
 

@@ -144,6 +144,18 @@ final class SIDSoundAuditionTests: XCTestCase {
         XCTAssertFalse(fitted.frames[Self.lead + 130].voice(Self.voice).isGated)
     }
 
+    func testAnExampleHeldToItsEndIsNotReleased() throws {
+        let result = try XCTUnwrap(Self.imports.first { $0.name == "Saw Lead" }).result
+        var sound = try XCTUnwrap(result.sounds.first)
+        // The tune's next note cut the sound off before its gate closed.
+        sound.example.frames = Array(sound.example.frames.prefix(sound.example.heldFrames))
+
+        let fitted = try XCTUnwrap(SIDSoundAudition(sound: sound, settings: result.settings).fitted)
+
+        XCTAssertEqual(fitted.frames.count, Self.lead + sound.example.heldFrames)
+        XCTAssertEqual(fitted.frames.last?.voice(sound.example.voice).isGated, true)
+    }
+
     func testTheExampleNoteIsTheNoteTheExamplePlays() throws {
         forEverySound { name, sound, result, _ in
             let played = result.notes.first { $0.frame == sound.example.startFrame && $0.voice == sound.example.voice }

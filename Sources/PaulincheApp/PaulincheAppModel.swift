@@ -372,6 +372,9 @@ final class PaulincheAppModel {
     /// The tune the sound lab shows; it stays until another is recorded.
     var sidSoundLab: SIDSoundLabSession?
     var sidSoundLabOpenRequestID: UUID?
+    /// Why the lab's last recording, command or play did nothing, for the
+    /// lab to show: the status line is in another window.
+    var sidSoundLabFailure: String?
     var isImportingModule: Bool { importingModuleFileName != nil }
     var isShowingWhatsNew = false
     @ObservationIgnored private var moduleImportRequest: UUID?
@@ -406,6 +409,9 @@ final class PaulincheAppModel {
     /// Momentary, app-owned capture state mirrored into the SwiftUI and hardware scenes.
     var midiInputCapture: MIDIInputCaptureState?
     @ObservationIgnored let instrumentPreviewState = InstrumentPreviewState()
+    /// The sound lab's own, so that a preview elsewhere cannot take the
+    /// playhead of a lab sound that is still heard, nor the lab theirs.
+    @ObservationIgnored let sidSoundLabPreviewState = InstrumentPreviewState()
     @ObservationIgnored let sidInstrumentPreviews = SIDInstrumentPreviewStore()
     @ObservationIgnored let instrumentLibraryPreviewState = InstrumentPreviewState()
     /// Drives the mix/resample sheet when one instrument is dropped onto another.
@@ -725,7 +731,7 @@ final class PaulincheAppModel {
     /// instrument preview plays a sample at a tracker channel's quarter of
     /// the bus, which would set a recording far below its own song.
     private let sidSoundLabEngine: InstrumentAuditionEngine
-    private var isSIDSoundLabAuditionPlaying = false
+    private var sidSoundLabPlayheadTask: Task<Void, Never>?
     private var controlSurface: PaulincheControlSurfacePort?
     private var controlSurfaceConnectionTask: Task<Void, Never>?
     private var controlSurfaceFleetTask: Task<Void, Never>?
@@ -7314,6 +7320,9 @@ final class PaulincheAppModel {
     private func auditionInstrumentEditorNoteOn(_ note: Note, velocity: UInt8, at index: Int) {
         guard state.song.instruments.indices.contains(index) else { return }
         let instrument = state.song.instruments[index]
+        // A whole tune can be playing in the lab, with its stop button in
+        // another window.
+        stopSIDSoundLabAudition()
         // The preview engine and its playhead belong to the sample and
         // wavetable editors; a SID instrument plays on the chip audition.
         if case .sid = instrument {
@@ -8809,30 +8818,39 @@ final class PaulincheAppModel {
     }
 
     /// Plays one side of a comparison in the sound lab, a render wrapped as
-    /// a sample, with the preview's playhead.
+    /// a sample, with a playhead of the lab's own.
     func playSIDSoundLabAudition(_ sample: SampleInstrument) {
         stopInstrumentPreview()
+        sidSoundLabFailure = nil
         do {
             try sidSoundLabEngine.noteOn(sample.rootNote, velocity: 127, instrument: .sample(sample), mode: .oneShot)
         } catch {
             logger.error("sound lab audition failed: \(String(describing: error))")
+            sidSoundLabFailure = SIDStrings.text("The sound could not be played: \("\(error)")")
             return
         }
-        isSIDSoundLabAuditionPlaying = true
-        instrumentPreviewState.start(instrumentID: sample.id, looped: false)
+        sidSoundLabPreviewState.start(instrumentID: sample.id, looped: false)
 
         let instrumentID = sample.id
         let engine = sidSoundLabEngine
-        instrumentPreviewTask = WaveformPlayheadDriver.start(
+        sidSoundLabPlayheadTask = WaveformPlayheadDriver.start(
             poll: { engine.playhead(forInstrumentID: instrumentID) },
             publish: { [weak self] playhead in
-                self?.instrumentPreviewState.updatePlayhead(playhead, for: instrumentID) ?? false
+                self?.sidSoundLabPreviewState.updatePlayhead(playhead, for: instrumentID) ?? false
             },
             onFinish: { [weak self] in
-                guard self?.instrumentPreviewState.instrumentID == instrumentID else { return }
-                self?.stopInstrumentPreview()
+                guard self?.sidSoundLabPreviewState.instrumentID == instrumentID else { return }
+                self?.stopSIDSoundLabAudition()
             }
         )
+    }
+
+    func stopSIDSoundLabAudition() {
+        guard sidSoundLabPreviewState.instrumentID != nil else { return }
+        sidSoundLabPlayheadTask?.cancel()
+        sidSoundLabPlayheadTask = nil
+        sidSoundLabPreviewState.stop()
+        sidSoundLabEngine.reset()
     }
 
     /// Builds the sound lab's audio node before the first play asks for it.
@@ -8848,10 +8866,7 @@ final class PaulincheAppModel {
         instrumentPreviewStopTask?.cancel()
         instrumentPreviewStopTask = nil
         releaseSIDInstrumentPreview()
-        if isSIDSoundLabAuditionPlaying {
-            isSIDSoundLabAuditionPlaying = false
-            sidSoundLabEngine.reset()
-        }
+        stopSIDSoundLabAudition()
         // reset(), not stop(): silences the voices but keeps the engine hot,
         // matching RealtimePlaybackEngine's always-render-silence strategy.
         instrumentPreviewEngine.reset()

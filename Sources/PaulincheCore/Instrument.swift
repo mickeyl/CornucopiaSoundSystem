@@ -138,7 +138,15 @@ public struct SampleInstrument: Codable, Equatable, Identifiable, Sendable {
         self.name = name
         self.color = color
         self.metadata = metadata
-        let clampedFrames = frames.map { min(1, max(-1, $0)) }
+        // A whole rendered tune is tens of megabytes a side and already in
+        // range; copying it only to clamp it would double that memory.
+        var clampedFrames = frames
+        for index in clampedFrames.indices {
+            let value = clampedFrames[index]
+            let clamped = min(1, max(-1, value))
+            guard clamped != value else { continue }
+            clampedFrames[index] = clamped
+        }
         self.frames = clampedFrames
         // Reuse a persisted summary only when it still matches the frames, so
         // stale or absent summaries (older projects, edited files) self-heal.

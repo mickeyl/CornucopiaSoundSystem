@@ -22,7 +22,7 @@ struct SIDSoundLabHeader: View {
         let score = imported.result.score
         VStack(alignment: .leading, spacing: Design.Spacing.md) {
             HStack(alignment: .firstTextBaseline, spacing: Design.Spacing.md) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: Design.Spacing.xs / 2) {
                     Text(imported.title)
                         .font(.title3.weight(.semibold))
                         .lineLimit(1)
@@ -40,13 +40,16 @@ struct SIDSoundLabHeader: View {
             Text(SIDSoundLabText.recordingSummary(of: session))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if let failure = model.sidSoundLabFailure {
+                SIDSoundLabFailureLabel(text: failure)
+            }
 
             HStack(spacing: Design.Spacing.xl) {
                 labelled(SIDStrings.text("Voice Registers")) {
-                    SIDFitShareMeter(share: score.voice.share, width: 160)
+                    SIDFitShareMeter(share: score.voice.share, label: SIDStrings.text("Voice Registers"), width: 160)
                 }
                 labelled(SIDStrings.text("With the Filter")) {
-                    SIDFitShareMeter(share: score.whole.share, width: 160)
+                    SIDFitShareMeter(share: score.whole.share, label: SIDStrings.text("With the Filter"), width: 160)
                 }
             }
             .help(SIDStrings.text("Share of the player calls in which the instruments wrote what the tune wrote, measured by playing the tune’s notes with them."))

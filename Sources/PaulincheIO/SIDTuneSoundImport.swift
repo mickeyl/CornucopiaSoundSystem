@@ -32,6 +32,8 @@ public struct SIDTuneSoundImport: Sendable {
     /// The song with the imported instruments. Its title says that it is
     /// not the tune.
     public var song: PaulincheSong {
-        result.song(title: "\(title) (sounds)")
+        result.song(title: songTitle)
     }
+
+    public var songTitle: String { "\(title) (sounds)" }
 }

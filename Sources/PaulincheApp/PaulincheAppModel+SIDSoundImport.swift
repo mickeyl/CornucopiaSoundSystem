@@ -21,6 +21,7 @@ extension PaulincheAppModel {
     func importSIDSounds(from url: URL, song: Int? = nil, seconds: Double = SIDSoundLabSession.defaultSeconds) {
         guard !isImportingSIDSounds else { return }
         isImportingSIDSounds = true
+        sidSoundLabFailure = nil
         let name = url.lastPathComponent
         statusMessage = SIDStrings.text("Recording \(name) in the C64 emulator…")
         Task { @MainActor in
@@ -33,18 +34,19 @@ extension PaulincheAppModel {
             switch outcome {
                 case let .success(imported):
                     guard !imported.result.sounds.isEmpty else {
-                        statusMessage = SIDStrings.text("\(name) has no sounds to import")
+                        failSIDSoundLab(SIDStrings.text("\(name) has no sounds to import"))
                         return
                     }
-                    // A preview of the tune before must not play on under
-                    // the new one.
-                    stopInstrumentPreview()
+                    // Neither a sound nor a render of the tune before
+                    // outlives it.
+                    stopSIDSoundLabAudition()
+                    sidSoundLab?.cancelRenders()
                     sidSoundLab = SIDSoundLabSession(fileURL: url, imported: imported, seconds: seconds)
                     sidSoundLabOpenRequestID = UUID()
                     prewarmSIDSoundLabAudition()
                     statusMessage = SIDSoundImportText.summary(of: imported)
                 case let .failure(error):
-                    statusMessage = SIDSoundImportText.failure(error, fileName: name)
+                    failSIDSoundLab(SIDSoundImportText.failure(error, fileName: name))
             }
         }
     }
@@ -53,6 +55,7 @@ extension PaulincheAppModel {
     /// usual question about unsaved changes.
     func openSIDSoundLabSong() {
         guard let session = sidSoundLab, !session.chosenSounds.isEmpty else { return }
+        sidSoundLabFailure = nil
         stopInstrumentPreview()
         guard openImportedSIDSounds(session.song, tune: session.imported.title) else { return }
         statusMessage = SIDStrings.text("Opened \(SIDSoundLabText.soundCount(session.chosenSounds.count)) of \(session.imported.title) as a new song")
@@ -65,14 +68,29 @@ extension PaulincheAppModel {
               !session.chosenSounds.isEmpty,
               state.song.soundTarget == .commodoreSID
         else { return }
+        sidSoundLabFailure = nil
         // Adding the same sound twice must not give two instruments one id.
         let instruments = session.chosenInstruments.map { instrument in
             var copy = instrument
             copy.id = UUID()
             return Instrument.sid(copy)
         }
+        // The import keeps its own sounds within what a song holds, but it
+        // does not know what the open song holds already.
+        var grown = state.song
+        grown.instruments += instruments
+        let known = SIDProgramCompiler.compile(song: state.song).errors
+        if let refusal = SIDProgramCompiler.compile(song: grown).errors.first(where: { !known.contains($0) }) {
+            failSIDSoundLab(SIDStrings.text("The song cannot take these sounds. \(SIDCompileIssueDescription.text(for: refusal))"))
+            return
+        }
         focusTrackerArea(.instruments)
         execute(.importSampleInstruments, payload: .instruments(instruments))
         statusMessage = SIDStrings.text("Added \(SIDSoundLabText.soundCount(instruments.count)) of \(session.imported.title) to the song")
+    }
+
+    private func failSIDSoundLab(_ reason: String) {
+        sidSoundLabFailure = reason
+        statusMessage = reason
     }
 }

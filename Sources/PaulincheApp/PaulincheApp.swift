@@ -320,9 +320,6 @@ struct PaulincheApp: App {
                 Button("Keyboard Shortcuts") {
                     toggleWindow(id: PaulincheWindowID.keyboardShortcuts)
                 }
-                Button(SIDStrings.text("SID Sound Lab")) {
-                    openWindow(id: PaulincheWindowID.sidSoundLab)
-                }
             }
 
             CommandGroup(after: .toolbar) {

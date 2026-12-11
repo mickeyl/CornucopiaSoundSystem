@@ -11,7 +11,8 @@ struct SIDSoundLabView: View {
         Group {
             if let session = model.sidSoundLab {
                 lab(session)
-                    // A new recording starts with its own picker values.
+                    // A new recording starts with its own picker values,
+                    // and its rows ask for their renders anew.
                     .id(session.id)
             } else {
                 emptyState
@@ -21,6 +22,10 @@ struct SIDSoundLabView: View {
             if model.isImportingSIDSounds {
                 recordingOverlay
             }
+        }
+        // A whole tune must not play on behind a closed window.
+        .onDisappear {
+            model.stopSIDSoundLabAudition()
         }
     }
 
@@ -34,51 +39,17 @@ struct SIDSoundLabView: View {
                     SIDSoundLabSoundRow(
                         session: session,
                         index: index,
-                        previewState: model.instrumentPreviewState,
+                        previewState: model.sidSoundLabPreviewState,
                         play: model.playSIDSoundLabAudition,
-                        stop: model.stopInstrumentPreview
+                        stop: model.stopSIDSoundLabAudition
                     )
                 }
             }
             .listStyle(.inset)
             Divider()
-            footer(session)
+            SIDSoundLabFooter(model: model, session: session)
                 .padding(Design.Spacing.lg)
         }
-    }
-
-    private func footer(_ session: SIDSoundLabSession) -> some View {
-        @Bindable var session = session
-        return HStack(spacing: Design.Spacing.md) {
-            Text(SIDSoundLabText.chosen(session))
-                .foregroundStyle(.secondary)
-            Button(SIDStrings.text("Choose All")) {
-                session.chosenSounds = Set(session.sounds.indices)
-            }
-            Button(SIDStrings.text("Choose None")) {
-                session.chosenSounds = []
-            }
-            Picker(SIDStrings.text("Sort"), selection: $session.order) {
-                ForEach(SIDSoundLabSession.Order.allCases) { order in
-                    Text(SIDSoundLabText.title(of: order)).tag(order)
-                }
-            }
-            .fixedSize()
-            Spacer(minLength: Design.Spacing.md)
-            Button(SIDStrings.text("Add to Song")) {
-                model.addSIDSoundLabInstrumentsToSong()
-            }
-            .disabled(session.chosenSounds.isEmpty || model.song.soundTarget != .commodoreSID)
-            .help(SIDStrings.text("Adds the chosen sounds as instruments to the C64 song that is open."))
-            Button(SIDStrings.text("Open as New C64 Song")) {
-                model.openSIDSoundLabSong()
-            }
-            .keyboardShortcut(.defaultAction)
-            .disabled(session.chosenSounds.isEmpty)
-            .help(SIDStrings.text("Opens a new C64 song with the chosen sounds as instruments and one pattern for each."))
-        }
-        .controlSize(.small)
-        .font(.caption)
     }
 
     private var emptyState: some View {
@@ -97,6 +68,9 @@ struct SIDSoundLabView: View {
                 model.importSIDSoundsWithPanel()
             }
             .disabled(model.isImportingSIDSounds)
+            if let failure = model.sidSoundLabFailure {
+                SIDSoundLabFailureLabel(text: failure)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(Design.Spacing.xxl)

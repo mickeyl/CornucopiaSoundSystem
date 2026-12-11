@@ -27,7 +27,7 @@ struct SIDSoundLabSoundRow: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer(minLength: Design.Spacing.md)
-                SIDFitShareMeter(share: sound.score.voice.share)
+                SIDFitShareMeter(share: sound.score.voice.share, label: SIDStrings.text("Voice Registers"))
                     .help(SIDStrings.text("Share of the player calls in which the instrument wrote to its voice what the tune wrote. The filter is listed on its own."))
             }
             SIDFitPartsView(score: sound.score)
@@ -37,22 +37,28 @@ struct SIDSoundLabSoundRow: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(alignment: .top, spacing: Design.Spacing.lg) {
-                SIDSoundLabAuditionStrip(
-                    title: SIDStrings.text("Recording"),
-                    sample: audition?.recorded,
-                    previewState: previewState,
-                    play: play,
-                    stop: stop
-                )
-                if audition == nil || audition?.fitted != nil {
+            if session.failedSounds.contains(index) {
+                Label(SIDStrings.text("The sound could not be rendered."), systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            } else {
+                HStack(alignment: .top, spacing: Design.Spacing.lg) {
                     SIDSoundLabAuditionStrip(
-                        title: SIDStrings.text("Instrument"),
-                        sample: audition?.fitted,
+                        title: SIDStrings.text("Recording"),
+                        sample: audition?.recorded,
                         previewState: previewState,
                         play: play,
                         stop: stop
                     )
+                    if audition == nil || audition?.fitted != nil {
+                        SIDSoundLabAuditionStrip(
+                            title: SIDStrings.text("Instrument"),
+                            sample: audition?.fitted,
+                            previewState: previewState,
+                            play: play,
+                            stop: stop
+                        )
+                    }
                 }
             }
         }

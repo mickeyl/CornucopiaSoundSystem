@@ -46,8 +46,15 @@ final class SIDSoundLabSession: Identifiable {
     var chosenSounds: Set<Int>
     var order = Order.mostUsed
     private(set) var soundAuditions: [Int: Audition] = [:]
+    /// Sounds whose render failed.
+    private(set) var failedSounds: Set<Int> = []
     private(set) var tuneAudition = TuneAudition.notRendered
-    @ObservationIgnored private let renderer = Renderer()
+    @ObservationIgnored private var soundsInRender: Set<Int> = []
+    @ObservationIgnored private var tuneRender: Task<Void, Never>?
+    @ObservationIgnored private let soundRenderer = Renderer()
+    /// The tune takes seconds; on a renderer of its own it does not hold
+    /// up the rows that come into view meanwhile.
+    @ObservationIgnored private let tuneRenderer = Renderer()
 
     init(fileURL: URL, imported: SIDTuneSoundImport, seconds: Double) {
         self.fileURL = fileURL
@@ -79,32 +86,73 @@ final class SIDSoundLabSession: Identifiable {
     var song: PaulincheSong {
         var chosen = imported.result
         chosen.sounds = chosenSounds.sorted().map { sounds[$0] }
-        return chosen.song(title: "\(imported.title) (sounds)")
+        return chosen.song(title: imported.songTitle)
     }
 
     /// Renders both sides of a sound unless they are there. A render runs
     /// the chip for the length of the sound, so it happens off the main
     /// actor, one at a time.
     func prepareAudition(ofSound index: Int) async {
-        guard sounds.indices.contains(index), soundAuditions[index] == nil else { return }
+        // A row that scrolled away and back while its render ran must not
+        // start a second one: that would swap the samples under a playhead.
+        guard sounds.indices.contains(index),
+              soundAuditions[index] == nil,
+              !failedSounds.contains(index),
+              soundsInRender.insert(index).inserted
+        else { return }
+        defer { soundsInRender.remove(index) }
         let sound = sounds[index]
         let names = (SIDSoundLabText.recordingName(of: sound), SIDSoundLabText.instrumentName(of: sound))
-        // A render that finished is kept even when its row has scrolled
-        // away meanwhile.
-        guard let audition = await renderer.audition(of: sound, settings: imported.result.settings, names: names) else {
+        do {
+            // A render that finished is kept even when its row has scrolled
+            // away meanwhile; one that was cancelled before it began comes
+            // back empty and is asked for again when the row returns.
+            soundAuditions[index] = try await soundRenderer.audition(
+                of: sound, settings: imported.result.settings, names: names
+            )
+        } catch is CancellationError {
             return
+        } catch {
+            failedSounds.insert(index)
         }
-        soundAuditions[index] = audition
     }
 
-    func prepareTuneAudition() async {
+    /// Renders the whole tune in a task the session can cancel. The state
+    /// changes before the task starts, so a second click cannot queue a
+    /// second render first.
+    func startTuneAudition() {
         guard case .notRendered = tuneAudition else { return }
         tuneAudition = .rendering
+        tuneRender = Task { await finishTuneAudition() }
+    }
+
+    /// Renders and waits, for tests and QA images.
+    func prepareTuneAudition() async {
+        startTuneAudition()
+        if let tuneRender { await tuneRender.value }
+    }
+
+    private func finishTuneAudition() async {
         let names = (SIDSoundLabText.tuneRecordingName(of: imported), SIDSoundLabText.tuneImportName(of: imported))
-        let audition = await renderer.audition(
-            ofTune: imported.recording.capture, import: imported.result, names: names
-        )
-        tuneAudition = audition.map(TuneAudition.ready) ?? .failed
+        do {
+            let audition = try await tuneRenderer.audition(
+                ofTune: imported.recording.capture, import: imported.result, names: names
+            )
+            try Task.checkCancellation()
+            tuneAudition = .ready(audition)
+        } catch is CancellationError {
+            // Cancellation means nobody waits for this render any more; a
+            // surviving session may ask for it again.
+            tuneAudition = .notRendered
+        } catch {
+            tuneAudition = .failed
+        }
+    }
+
+    /// For a session that is being replaced: nobody will hear its tune.
+    func cancelRenders() {
+        tuneRender?.cancel()
+        tuneRender = nil
     }
 
     private actor Renderer {
@@ -112,22 +160,18 @@ final class SIDSoundLabSession: Identifiable {
             of sound: SIDSoundImport.Sound,
             settings: SIDSongSettings,
             names: (recorded: String, fitted: String)
-        ) -> Audition? {
-            guard !Task.isCancelled,
-                  let rendering = try? SIDSoundAuditionRenderer.render(sound: sound, settings: settings)
-            else { return nil }
-            return Self.audition(of: rendering, names: names)
+        ) throws -> Audition {
+            try Task.checkCancellation()
+            return Self.audition(of: try SIDSoundAuditionRenderer.render(sound: sound, settings: settings), names: names)
         }
 
         func audition(
             ofTune recording: SIDRegisterCapture,
             import result: SIDSoundImport,
             names: (recorded: String, fitted: String)
-        ) -> Audition? {
-            guard let rendering = try? SIDSoundAuditionRenderer.render(tune: recording, import: result) else {
-                return nil
-            }
-            return Self.audition(of: rendering, names: names)
+        ) throws -> Audition {
+            try Task.checkCancellation()
+            return Self.audition(of: try SIDSoundAuditionRenderer.render(tune: recording, import: result), names: names)
         }
 
         private static func audition(

@@ -34,12 +34,12 @@ struct SIDSoundLabAuditionStrip: View {
                 }
             )
         } else {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Design.Spacing.focusInset) {
                 Text(title)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .frame(height: 20)
-                RoundedRectangle(cornerRadius: 5)
+                RoundedRectangle(cornerRadius: Design.Radius.section)
                     .fill(Color.secondary.opacity(0.08))
                     .frame(height: waveformHeight)
                     .overlay {

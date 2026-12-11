@@ -106,7 +106,8 @@ enum SIDSoundLabText {
     @MainActor
     static func chosen(_ session: SIDSoundLabSession) -> String {
         let chosen = "\(session.chosenSounds.count)"
-        return SIDStrings.text("\(chosen) of \(soundCount(session.sounds.count)) chosen")
+        let all = "\(session.sounds.count)"
+        return SIDStrings.text("\(chosen) of \(all) chosen")
     }
 
     static func title(of order: SIDSoundLabSession.Order) -> String {

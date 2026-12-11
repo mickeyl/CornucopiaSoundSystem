@@ -47,6 +47,9 @@ public enum SIDSoundAuditionRenderer {
             recorded: try SIDCaptureRenderer.render(recorded, chipModel: chipModel, sampleRate: sampleRate)
         )
         guard let fitted else { return rendering }
+        // A whole tune takes seconds a side: a render nobody waits for any
+        // more stops here.
+        try Task.checkCancellation()
         var played = try SIDCaptureRenderer.render(fitted, chipModel: chipModel, sampleRate: sampleRate)
         // Captures of equally many calls can still differ by a sample of
         // resampling, and a player switches between the two by position.
