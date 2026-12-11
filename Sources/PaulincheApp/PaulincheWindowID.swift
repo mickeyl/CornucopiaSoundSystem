@@ -6,4 +6,5 @@ enum PaulincheWindowID {
     static let waveformSliceEditor = "waveform-slice-editor"
     static let keyboardShortcuts = "keyboard-shortcuts"
     static let help = "help"
+    static let sidSoundLab = "sid-sound-lab"
 }

@@ -158,9 +158,19 @@ editable C64 instruments. It does not transcribe the song. The tune runs for
 90 seconds in `vsid` (VICE), every write to the SID is recorded, and each
 voice is cut into sounds from one opening of the gate to the next. Sounds that
 behave alike become one instrument: envelope, waveform and arpeggio steps,
-pulse and filter tables, vibrato. The result opens as a new C64 song with the
-instruments, most used first, and one pattern per instrument that plays it at
-the note and length the tune used.
+pulse and filter tables, vibrato.
+
+The result opens in the **SID Sound Lab** (also in the Window menu), and the
+song you have open stays as it is. The lab lists the sounds, most used first,
+each with the share of the tune's player calls its instrument repeats, split
+by control, envelope, pitch, pulse width and filter. Next to that are two
+strips to listen to: the tune's own longest note with the sound, alone on the
+chip, and the instrument playing the same note. **Compare the Whole Tune**
+does the same for the recording and all instruments together. Another subtune
+or length is one **Record Again** away. From there, **Open as New C64 Song**
+makes a song of the chosen sounds, with one pattern per instrument that plays
+it at the note and length the tune used, and **Add to Song** adds them to the
+C64 song that is open.
 
 How close an instrument comes is measured, not guessed: the instruments play
 the tune's own notes and the registers are compared with the recording call by

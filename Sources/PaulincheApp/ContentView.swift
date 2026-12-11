@@ -47,6 +47,10 @@ struct ContentView: View {
             guard !model.isImportingModule else { return false }
             return handleDrop(providers)
         }
+        .onChange(of: model.sidSoundLabOpenRequestID) { _, requestID in
+            guard requestID != nil else { return }
+            openWindow(id: PaulincheWindowID.sidSoundLab)
+        }
         .onChange(of: model.instrumentEditorOpenRequestID) { _, requestID in
             guard requestID != nil else { return }
             openWindow(id: PaulincheWindowID.instrumentEditor)

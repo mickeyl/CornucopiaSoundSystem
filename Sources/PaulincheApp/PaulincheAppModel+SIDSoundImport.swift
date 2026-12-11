@@ -16,7 +16,9 @@ extension PaulincheAppModel {
         importSIDSounds(from: url)
     }
 
-    func importSIDSounds(from url: URL) {
+    /// Records the tune and shows what the import found in the sound lab.
+    /// Nothing of the open song changes until the user asks for it there.
+    func importSIDSounds(from url: URL, song: Int? = nil, seconds: Double = SIDSoundLabSession.defaultSeconds) {
         guard !isImportingSIDSounds else { return }
         isImportingSIDSounds = true
         let name = url.lastPathComponent
@@ -25,7 +27,7 @@ extension PaulincheAppModel {
             // The emulator plays the tune faster than real time, but it
             // still takes seconds.
             let outcome = await Task.detached(priority: .userInitiated) {
-                Result { try SIDTuneSoundImport(fileURL: url) }
+                Result { try SIDTuneSoundImport(fileURL: url, song: song, seconds: seconds) }
             }.value
             isImportingSIDSounds = false
             switch outcome {
@@ -34,11 +36,43 @@ extension PaulincheAppModel {
                         statusMessage = SIDStrings.text("\(name) has no sounds to import")
                         return
                     }
-                    guard openImportedSIDSounds(imported.song, tune: imported.title) else { return }
+                    // A preview of the tune before must not play on under
+                    // the new one.
+                    stopInstrumentPreview()
+                    sidSoundLab = SIDSoundLabSession(fileURL: url, imported: imported, seconds: seconds)
+                    sidSoundLabOpenRequestID = UUID()
+                    prewarmSIDSoundLabAudition()
                     statusMessage = SIDSoundImportText.summary(of: imported)
                 case let .failure(error):
                     statusMessage = SIDSoundImportText.failure(error, fileName: name)
             }
         }
+    }
+
+    /// Opens a new C64 song with the sounds chosen in the lab, after the
+    /// usual question about unsaved changes.
+    func openSIDSoundLabSong() {
+        guard let session = sidSoundLab, !session.chosenSounds.isEmpty else { return }
+        stopInstrumentPreview()
+        guard openImportedSIDSounds(session.song, tune: session.imported.title) else { return }
+        statusMessage = SIDStrings.text("Opened \(SIDSoundLabText.soundCount(session.chosenSounds.count)) of \(session.imported.title) as a new song")
+    }
+
+    /// Adds the sounds chosen in the lab to the open C64 song as
+    /// instruments, one undo step.
+    func addSIDSoundLabInstrumentsToSong() {
+        guard let session = sidSoundLab,
+              !session.chosenSounds.isEmpty,
+              state.song.soundTarget == .commodoreSID
+        else { return }
+        // Adding the same sound twice must not give two instruments one id.
+        let instruments = session.chosenInstruments.map { instrument in
+            var copy = instrument
+            copy.id = UUID()
+            return Instrument.sid(copy)
+        }
+        focusTrackerArea(.instruments)
+        execute(.importSampleInstruments, payload: .instruments(instruments))
+        statusMessage = SIDStrings.text("Added \(SIDSoundLabText.soundCount(instruments.count)) of \(session.imported.title) to the song")
     }
 }

@@ -106,6 +106,16 @@ struct PaulincheApp: App {
         .defaultPosition(.center)
         .windowStyle(.titleBar)
 
+        Window(SIDStrings.text("SID Sound Lab"), id: PaulincheWindowID.sidSoundLab) {
+            SIDSoundLabView(model: model)
+                .frame(minWidth: 780, minHeight: 520)
+                .paulincheWindowPersistence(identifier: PaulincheWindowID.sidSoundLab, title: SIDStrings.text("SID Sound Lab"))
+                .preferredColorScheme(selectedAppearance.colorScheme)
+        }
+        .defaultSize(width: 920, height: 760)
+        .defaultPosition(.center)
+        .windowStyle(.titleBar)
+
         Window("Keyboard Shortcuts", id: PaulincheWindowID.keyboardShortcuts) {
             KeyboardShortcutsView()
                 .paulincheWindowPersistence(identifier: PaulincheWindowID.keyboardShortcuts, title: "Keyboard Shortcuts")
@@ -309,6 +319,9 @@ struct PaulincheApp: App {
             CommandGroup(after: .windowArrangement) {
                 Button("Keyboard Shortcuts") {
                     toggleWindow(id: PaulincheWindowID.keyboardShortcuts)
+                }
+                Button(SIDStrings.text("SID Sound Lab")) {
+                    openWindow(id: PaulincheWindowID.sidSoundLab)
                 }
             }
 

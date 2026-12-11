@@ -369,6 +369,9 @@ final class PaulincheAppModel {
     private(set) var importingModuleFileName: String?
     /// True while a SID tune is recorded in the emulator for its sounds.
     var isImportingSIDSounds = false
+    /// The tune the sound lab shows; it stays until another is recorded.
+    var sidSoundLab: SIDSoundLabSession?
+    var sidSoundLabOpenRequestID: UUID?
     var isImportingModule: Bool { importingModuleFileName != nil }
     var isShowingWhatsNew = false
     @ObservationIgnored private var moduleImportRequest: UUID?
@@ -585,6 +588,7 @@ final class PaulincheAppModel {
             performancePadAuditionEngine.setMasterGain(clampedValue)
             instrumentPreviewEngine.setMasterGain(clampedValue)
             instrumentLibraryPreviewEngine.setMasterGain(clampedValue)
+            sidSoundLabEngine.setMasterGain(clampedValue)
         }
     }
     var wavetableHeadroom: Double {
@@ -717,6 +721,11 @@ final class PaulincheAppModel {
     private let sidAuditionEngine: SIDAuditionEngine
     private let instrumentPreviewEngine: InstrumentAuditionEngine
     private let instrumentLibraryPreviewEngine: InstrumentAuditionEngine
+    /// Plays the sound lab's renders at the level a SID song plays at. The
+    /// instrument preview plays a sample at a tracker channel's quarter of
+    /// the bus, which would set a recording far below its own song.
+    private let sidSoundLabEngine: InstrumentAuditionEngine
+    private var isSIDSoundLabAuditionPlaying = false
     private var controlSurface: PaulincheControlSurfacePort?
     private var controlSurfaceConnectionTask: Task<Void, Never>?
     private var controlSurfaceFleetTask: Task<Void, Never>?
@@ -817,6 +826,9 @@ final class PaulincheAppModel {
         self.sidAuditionEngine = SIDAuditionEngine(host: audioHost)
         self.instrumentPreviewEngine = InstrumentAuditionEngine(host: audioHost)
         self.instrumentLibraryPreviewEngine = InstrumentAuditionEngine(host: audioHost)
+        self.sidSoundLabEngine = InstrumentAuditionEngine(
+            outputGain: Double(SIDSongRenderer<ResidfpChip>.outputScale), host: audioHost
+        )
         self.stateSong = state.song
         self.stateCursor = state.cursor
         self.cursorOrder = state.cursor.order
@@ -932,6 +944,7 @@ final class PaulincheAppModel {
         sidAuditionEngine.setMasterGain(masterGainStorage)
         instrumentPreviewEngine.setMasterGain(masterGainStorage)
         instrumentLibraryPreviewEngine.setMasterGain(masterGainStorage)
+        sidSoundLabEngine.setMasterGain(masterGainStorage)
         performancePadAuditionEngine.setMasterGain(masterGainStorage)
         performancePadAuditionEngine.setVoiceMode(performancePadModeStorage.auditionVoiceMode)
         auditionEngine.setVoiceMode(auditionVoiceModeStorage)
@@ -8795,11 +8808,50 @@ final class PaulincheAppModel {
         sidAuditionNoteOff(SIDInstrumentPreview.note, voiceID: .instrumentPreview)
     }
 
+    /// Plays one side of a comparison in the sound lab, a render wrapped as
+    /// a sample, with the preview's playhead.
+    func playSIDSoundLabAudition(_ sample: SampleInstrument) {
+        stopInstrumentPreview()
+        do {
+            try sidSoundLabEngine.noteOn(sample.rootNote, velocity: 127, instrument: .sample(sample), mode: .oneShot)
+        } catch {
+            logger.error("sound lab audition failed: \(String(describing: error))")
+            return
+        }
+        isSIDSoundLabAuditionPlaying = true
+        instrumentPreviewState.start(instrumentID: sample.id, looped: false)
+
+        let instrumentID = sample.id
+        let engine = sidSoundLabEngine
+        instrumentPreviewTask = WaveformPlayheadDriver.start(
+            poll: { engine.playhead(forInstrumentID: instrumentID) },
+            publish: { [weak self] playhead in
+                self?.instrumentPreviewState.updatePlayhead(playhead, for: instrumentID) ?? false
+            },
+            onFinish: { [weak self] in
+                guard self?.instrumentPreviewState.instrumentID == instrumentID else { return }
+                self?.stopInstrumentPreview()
+            }
+        )
+    }
+
+    /// Builds the sound lab's audio node before the first play asks for it.
+    func prewarmSIDSoundLabAudition() {
+        let engine = sidSoundLabEngine
+        Task.detached(priority: .utility) {
+            engine.prewarm()
+        }
+    }
+
     func stopInstrumentPreview() {
         resetInstrumentPreviewUIState()
         instrumentPreviewStopTask?.cancel()
         instrumentPreviewStopTask = nil
         releaseSIDInstrumentPreview()
+        if isSIDSoundLabAuditionPlaying {
+            isSIDSoundLabAuditionPlaying = false
+            sidSoundLabEngine.reset()
+        }
         // reset(), not stop(): silences the voices but keeps the engine hot,
         // matching RealtimePlaybackEngine's always-render-silence strategy.
         instrumentPreviewEngine.reset()

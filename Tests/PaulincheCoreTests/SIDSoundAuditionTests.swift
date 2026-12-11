@@ -168,6 +168,24 @@ final class SIDSoundAuditionTests: XCTestCase {
         )
     }
 
+    func testTheLimitsNameWhatASoundAloneCannotRepeat() throws {
+        var limitsOfInstrument: [String: [SIDSoundAudition.Limit]] = [:]
+        forEverySound { name, sound, _, _ in
+            limitsOfInstrument[name, default: []] += SIDSoundAudition.limits(of: sound)
+        }
+
+        XCTAssertEqual(limitsOfInstrument["Saw Lead"], [])
+        XCTAssertEqual(limitsOfInstrument["Free PWM Lead"], [.tablesStartOver])
+        XCTAssertEqual(limitsOfInstrument["Wobble Bass"], [.tablesStartOver])
+        let ringOrSync = SIDFactoryLibrary.entries.map(\.instrument).filter { instrument in
+            instrument.sequence.opensGate && instrument.sequence.steps.contains { $0.ring || $0.sync }
+        }
+        XCTAssertFalse(ringOrSync.isEmpty)
+        for instrument in ringOrSync {
+            XCTAssertEqual(limitsOfInstrument[instrument.name]?.contains(.partnerVoiceMissing), true, instrument.name)
+        }
+    }
+
     func testAnInstrumentThatDoesNotCompileLeavesTheRecordedSideAlone() throws {
         let result = try XCTUnwrap(Self.imports.first { $0.name == "Saw Lead" }).result
         var sound = try XCTUnwrap(result.sounds.first)

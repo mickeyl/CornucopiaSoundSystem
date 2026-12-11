@@ -10,11 +10,17 @@ public struct SIDTuneSoundImport: Sendable {
     public var title: String
 
     public init(fileURL: URL, song: Int? = nil, seconds: Double = 90) throws {
-        let recording = try SIDTuneRecorder.record(fileURL: fileURL, song: song, seconds: seconds)
+        self.init(
+            recording: try SIDTuneRecorder.record(fileURL: fileURL, song: song, seconds: seconds),
+            fileName: fileURL.deletingPathExtension().lastPathComponent
+        )
+    }
+
+    /// Fits instruments to a recording that is there already. `fileName`
+    /// names the tune when its header does not.
+    public init(recording: SIDTuneRecorder.Recording, fileName: String) {
         let named = recording.header.info.title
-        title = named.isEmpty || named == SIDFileHeader.unknown
-            ? fileURL.deletingPathExtension().lastPathComponent
-            : named
+        title = named.isEmpty || named == SIDFileHeader.unknown ? fileName : named
         result = SIDSoundImport(
             capture: recording.capture,
             chipModel: recording.header.chipModel ?? .mos6581,
