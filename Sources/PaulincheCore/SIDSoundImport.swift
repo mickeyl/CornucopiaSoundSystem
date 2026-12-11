@@ -18,6 +18,7 @@ public struct SIDSoundImport: Sendable {
         /// The MIDI note the instrument plays for `example`.
         public var exampleNote: Int
         public var examplePitchSlides: [SIDReperformance.PitchSlide]
+        public var exampleLegatoNotes: [SIDReperformance.LegatoNote] = []
         /// The filter moves without regard to this sound's notes, so it
         /// has no filter program.
         public var hasFreeFilter: Bool
@@ -126,7 +127,10 @@ public struct SIDSoundImport: Sendable {
                     instrument: rank,
                     midiNote: traits[member].note + fitted[index].noteShift,
                     releaseFrame: fitted[index].hasProgrammedGate || release >= next ? nil : release,
-                    pitchSlides: traits[member].pitchSlides.isEmpty ? nil : traits[member].pitchSlides
+                    pitchSlides: traits[member].pitchSlides.isEmpty ? nil : traits[member].pitchSlides,
+                    legatoNotes: traits[member].legatoNotes.isEmpty ? nil : traits[member].legatoNotes.map {
+                        .init(firstCall: $0.firstCall, midiNote: $0.midiNote + fitted[index].noteShift)
+                    }
                 ))
                 soundOfNote.append(member)
             }
@@ -143,9 +147,10 @@ public struct SIDSoundImport: Sendable {
         let plainNotes = notes.map { note in
             var plain = note
             plain.pitchSlides = nil
+            plain.legatoNotes = nil
             return plain
         }
-        let played = notes.contains(where: { $0.pitchSlides != nil })
+        let played = notes.contains(where: { $0.pitchSlides != nil || $0.legatoNotes != nil })
             ? SIDReperformance.capture(notes: plainNotes, instruments: instruments, settings: comparison, frames: capture.frames.count)
             : playedPerformance
         var scores = [SIDFitScore](repeating: SIDFitScore(), count: order.count)
@@ -197,6 +202,7 @@ public struct SIDSoundImport: Sendable {
                 example: example.performance,
                 exampleNote: example.note + fitted[index].noteShift,
                 examplePitchSlides: example.pitchSlides,
+                exampleLegatoNotes: example.legatoNotes.map { .init(firstCall: $0.firstCall, midiNote: $0.midiNote + fitted[index].noteShift) },
                 hasFreeFilter: fitted[index].hasFreeFilter,
                 hasTruncatedSequence: fitted[index].hasTruncatedSequence
             )

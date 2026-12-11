@@ -13,14 +13,16 @@ public enum SIDReperformance {
         /// next one or closes its gate itself.
         public var releaseFrame: Int?
         public var pitchSlides: [PitchSlide]?
+        public var legatoNotes: [LegatoNote]?
 
-        public init(frame: Int, voice: Int, instrument: Int, midiNote: Int, releaseFrame: Int? = nil, pitchSlides: [PitchSlide]? = nil) {
+        public init(frame: Int, voice: Int, instrument: Int, midiNote: Int, releaseFrame: Int? = nil, pitchSlides: [PitchSlide]? = nil, legatoNotes: [LegatoNote]? = nil) {
             self.frame = frame
             self.voice = voice
             self.instrument = instrument
             self.midiNote = midiNote
             self.releaseFrame = releaseFrame
             self.pitchSlides = pitchSlides
+            self.legatoNotes = legatoNotes
         }
     }
 
@@ -56,6 +58,19 @@ public enum SIDReperformance {
             cells[release, default: []].append((note.voice, .hostRelease))
         }
         var slides: [Int: [Int: Int]] = [:]
+        var legatos: [Int: [(voice: Int, cell: SIDCompiledProgram.Cell)]] = [:]
+        for note in notes {
+            guard slots[note.instrument] != nil, (0..<SIDVoiceLayout.chipVoiceCount).contains(note.voice),
+                  note.frame >= 0, note.frame < frames else { continue }
+            let end = min(frames, note.releaseFrame ?? frames,
+                          notes.filter { $0.voice == note.voice && $0.frame > note.frame }.map(\.frame).min() ?? frames)
+            for change in note.legatoNotes ?? [] where change.firstCall > 0 && change.firstCall < end - note.frame {
+                legatos[note.frame + change.firstCall, default: []].append((note.voice, .init(
+                    note: UInt8(clamping: change.midiNote.clamped(to: 0...program.frequencyTable.maximumMIDINote) + 1),
+                    instrument: 0, effect: .legato, argument: 0
+                )))
+            }
+        }
         var offsets: [Int: [Int: Int]] = [:]
         var envelopes: [Int: [Int: SIDEnvelopeChange]] = [:]
         for (index, changes) in experimentalEnvelopes {
@@ -102,7 +117,10 @@ public enum SIDReperformance {
                     // A later onset on this voice takes over even if a
                     // caller gave the earlier note an overlong gesture.
                     if let nextOnset, frame >= nextOnset { break }
-                    slides[frame, default: [:]][note.voice] = slide.rate
+                    if (note.legatoNotes ?? []).contains(where: { $0.firstCall > slide.firstCall && frame - note.frame >= $0.firstCall }) { break }
+                    if offset % (slide.stride ?? 1).clamped(to: 1...16) == 0 {
+                        slides[frame, default: [:]][note.voice] = slide.rate
+                    }
                 }
             }
         }
@@ -122,6 +140,9 @@ public enum SIDReperformance {
         calls.reserveCapacity(frames)
         for frame in 0..<frames {
             for (voice, cell) in cells[frame] ?? [] {
+                kernel.playHostCell(cell, onVoice: voice)
+            }
+            for (voice, cell) in legatos[frame] ?? [] where !(cells[frame] ?? []).contains(where: { $0.voice == voice }) {
                 kernel.playHostCell(cell, onVoice: voice)
             }
             for (voice, rate) in slides[frame] ?? [:] {

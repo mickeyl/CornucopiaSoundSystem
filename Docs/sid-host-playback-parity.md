@@ -359,3 +359,10 @@ changes in offline C auditions. Like the pitch offset, it lasts one call,
 has no song ABI or ASM counterpart, and cannot alter the default target
 stream. The release-clear/restore render test checks tail energy on both
 chip models; a host test checks voice isolation and onset takeover.
+
+Offline performance notes also carry internal legato targets and optionally
+spaced slide increments. The former use the existing `.legato` cell decoder;
+the latter use `slideHostPitch` only on scheduled calls. A synthetic native
+speed-2 slide/legato pattern matches this host schedule register for register.
+No target arithmetic, ABI or cycle counts changed; all twelve parity runs
+still pass. Release, later onsets and later internal notes bound the schedule.

@@ -36,6 +36,32 @@ final class SIDSoundImportTests: XCTestCase {
         }
     }
 
+    func testCompactRestartingPulseLoopBeatsTruncatedCrossNoteRun() throws {
+        let table = SIDPulseTable(segments: [
+            .move(delta: 0, calls: 22), .move(delta: 7, calls: 1),
+            .move(delta: 23, calls: 1), .move(delta: -41, calls: 1), .move(delta: 12, calls: 1),
+        ], loopStart: 1)
+        let tones = [1000, 1008, 1016].map {
+            SIDInstrument(name: "Restarting pulse", adsr: .init(attack: 0, decay: 0, sustain: 12, release: 0),
+                          baseWaveform: .pulse, pulseWidth: $0, pulseTable: table)
+        }
+        let capture = try XCTUnwrap(SIDReperformance.capture(notes: [
+            .init(frame: 0, voice: 0, instrument: 0, midiNote: 60),
+            .init(frame: 131, voice: 0, instrument: 1, midiNote: 64),
+            .init(frame: 242, voice: 0, instrument: 2, midiNote: 67),
+        ], instruments: tones, settings: SIDSongSettings(hardRestart: .off), frames: 395))
+        let result = SIDSoundImport(capture: capture)
+        XCTAssertEqual(result.sounds.count, 1)
+        let fitted = try XCTUnwrap(result.sounds.first?.instrument.pulseTable)
+        XCTAssertFalse(fitted.continuesAcrossNotes)
+        XCTAssertNotNil(fitted.loopStart)
+        XCTAssertLessThan(fitted.segments.count, 64)
+        XCTAssertEqual(result.score.pulseWidth.share, 1)
+        let audition = try XCTUnwrap(SIDSoundAudition(sound: result.sounds[0], settings: result.settings).fitted)
+        let widths = audition.frames.dropFirst(SIDSoundAudition.leadCalls + 100).map { $0.voice(0).pulseWidth }
+        XCTAssertGreaterThan(Set(widths).count, 1)
+    }
+
     func testTheNotesAreTheOnesTheTunePlayed() {
         for name in ["Saw Lead", "Major Chord", "Octave Blip Lead"] {
             let result = SIDSoundImport(capture: tune(of: factoryInstrument(name)))

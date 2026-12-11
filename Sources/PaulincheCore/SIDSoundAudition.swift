@@ -30,7 +30,8 @@ public struct SIDSoundAudition: Sendable {
             instrument: 0,
             midiNote: sound.exampleNote,
             releaseFrame: isReleased ? Self.leadCalls + example.heldFrames : nil,
-            pitchSlides: includesPerformanceSlides ? sound.examplePitchSlides : nil
+            pitchSlides: includesPerformanceSlides ? sound.examplePitchSlides : nil,
+            legatoNotes: includesPerformanceSlides ? sound.exampleLegatoNotes : nil
         )
         fitted = SIDReperformance.capture(
             notes: [note],

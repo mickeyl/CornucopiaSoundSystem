@@ -208,6 +208,19 @@ without removing slides. `--literal-pitch` disables that removal for a run.
 A steady held note of the same timbre must exist before a slide is removed;
 noise, changing waveforms, multiplexed pitches and curves that the existing
 slide rates cannot follow are left alone. No gate events are merged.
+One directed glide followed by an internal note jump may also be separated
+when a steady timbre counterpart exists. Internal legato notes preserve the
+gate and envelope; slow slides can increment on alternate calls. These use
+the existing slide/legato semantics. JSON reports `performanceLegatoEvents`;
+the listening manifest stores the example's `legatoNotes` and slide stride.
+The C trace includes these events, and the report explicitly identifies any
+remaining held-tail modulation error. The saved project still contains
+instruments, not a transcription of the tune's arrangement.
+After an accepted internal note, a small held-tail motif may also become
+performance slides when at least three periods repeat within the fitting
+tolerance. The report measures that example's held tail separately. This
+keeps the repeating movement out of the shared instrument; it does not add
+a new instrument table or an exported player feature.
 Generated tunes, captures and listening reports stay outside the repository.
 
 For the compact pitch-curve listening study, add `--pitch-prototype` to a

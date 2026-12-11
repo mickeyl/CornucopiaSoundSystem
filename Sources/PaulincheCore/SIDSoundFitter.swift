@@ -129,7 +129,44 @@ enum SIDSoundFitter {
         // did not is a stretch of something longer: then the usual ways
         // players move a pulse width are tried before the stretch is kept.
         guard exact != nil, exact?.loopStart == nil else { return (series[0], exact) }
-        return (series[0], SIDPulseTable.idiom(in: series)?.continuingAcrossNotes() ?? exact)
+        let continuing = SIDPulseTable.idiom(in: series)?.continuingAcrossNotes() ?? exact
+        // A long cross-note run may overflow the table even when each note
+        // has a compact run-in and loop. Try that reusable alternative only
+        // when it reproduces the complete example and wins across the group.
+        if exact?.segments.count == SIDPulseTable.segmentCountRange.upperBound {
+            let widths = members[0].performance.frames.map { Int($0.voice.pulseWidth) }
+            if let local = SIDPulseTable.fitted(to: SIDPulseTable.changes(between: widths)),
+               [widths[0]] + local.values(from: widths[0], calls: widths.count - 1) == widths,
+               pulseMatches(width: widths[0], table: local, group: group, context: context)
+                > pulseMatches(width: series[0], table: continuing, group: group, context: context) {
+                return (widths[0], local)
+            }
+        }
+        return (series[0], continuing)
+    }
+
+    /// Compare through the real kernel, including intervening instruments
+    /// that reset a carrying table. Only held, audible pulse calls count.
+    private static func pulseMatches(width: Int, table: SIDPulseTable?, group: SIDSoundGroup, context: Context) -> Int {
+        let id = context.groupOfSound[group.representative]
+        let tone = SIDInstrument(name: "Pulse fit", baseWaveform: .pulse, pulseWidth: width, pulseTable: table)
+        let notes = context.sounds.enumerated().map { index, sound in
+            SIDReperformance.Note(frame: sound.performance.startFrame, voice: sound.performance.voice,
+                                  instrument: context.groupOfSound[index] == id ? 0 : 1, midiNote: 60)
+        }
+        guard let played = SIDReperformance.capture(notes: notes, instruments: [tone, SIDInstrument(name: "Other")],
+                                                    settings: SIDSongSettings(hardRestart: .off), frames: context.capture.frames.count) else { return -1 }
+        var matches = 0
+        for index in group.members {
+            let performance = context.sounds[index].performance
+            for call in 0..<performance.heldFrames {
+                let wanted = performance.frames[call].voice
+                guard wanted.waveform.contains(.pulse), !wanted.hasTestBit else { continue }
+                let actual = played.frames[performance.startFrame + call].voice(performance.voice)
+                if abs(Int(wanted.pulseWidth) - Int(actual.pulseWidth)) <= SIDFitScore.pulseWidthTolerance { matches += 1 }
+            }
+        }
+        return matches
     }
 
     /// The longest stretch of a voice in which the group's sounds follow

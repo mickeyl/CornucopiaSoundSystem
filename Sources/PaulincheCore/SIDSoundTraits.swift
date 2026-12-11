@@ -19,6 +19,7 @@ struct SIDSoundTraits: Sendable {
 
     let performance: CapturedSIDPerformance
     let pitchSlides: [SIDReperformance.PitchSlide]
+    let legatoNotes: [SIDReperformance.LegatoNote]
     /// Pitch per frame with the tune's tuning taken out; nil where the
     /// voice makes no tone.
     let pitches: [Int?]
@@ -33,12 +34,18 @@ struct SIDSoundTraits: Sendable {
     var attackDecay: UInt8 { performance.frames[0].voice.attackDecay }
     var sustainRelease: UInt8 { performance.frames[0].voice.sustainRelease }
 
-    init(performance: CapturedSIDPerformance, tuningOffset: Int, profile: SIDTargetProfile = .c64PAL, pitchSlides: [SIDReperformance.PitchSlide] = []) {
+    init(performance: CapturedSIDPerformance, tuningOffset: Int, profile: SIDTargetProfile = .c64PAL, pitchSlides: [SIDReperformance.PitchSlide] = [], legatoNotes: [SIDReperformance.LegatoNote] = []) {
         self.performance = performance
         self.pitchSlides = pitchSlides
+        self.legatoNotes = legatoNotes
+        let root = performance.frames.first.flatMap { SIDPitchMeasure.pitch(frequency: $0.voice.frequency, profile: profile) }
+            .map { SIDPitchMeasure.midiNote(ofPitch: $0 - tuningOffset) } ?? 60
         let pitches = performance.frames.enumerated().map { call, frame -> Int? in
             guard frame.voice.isPitched else { return nil }
-            return SIDPitchMeasure.pitch(frequency: frame.voice.frequency, profile: profile).map { $0 - tuningOffset - pitchSlides.reduce(0) { $0 + $1.offset(at: call) } }
+            let legato = legatoNotes.filter { $0.firstCall <= call }.max { $0.firstCall < $1.firstCall }
+            let offset = legato.map { ($0.midiNote - root) * SIDFrequencyTable.unitsPerSemitone } ?? 0
+            let slides = pitchSlides.filter { $0.firstCall >= (legato?.firstCall ?? 0) }.reduce(0) { $0 + $1.offset(at: call) }
+            return SIDPitchMeasure.pitch(frequency: frame.voice.frequency, profile: profile).map { $0 - tuningOffset - offset - slides }
         }
         self.pitches = pitches
         let notes = zip(performance.frames, pitches).map { frame, pitch -> (note: Int, isNoise: Bool)? in

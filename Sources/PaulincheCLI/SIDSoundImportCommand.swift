@@ -229,6 +229,7 @@ private struct SIDSoundImportSummary: Encodable {
     var literalPitchScore: SIDFitScore
     var literalPitchSounds: Int
     var performanceSlideNotes: Int
+    var performanceLegatoEvents: Int
     var truncatedSequences: Int
     var pitchGestures: SIDPitchGestureStudy
     var sounds: [Sound]
@@ -252,6 +253,7 @@ private func printSIDSoundImportJSON(_ result: SIDSoundImport, recording: SIDTun
         literalPitchScore: literal.score,
         literalPitchSounds: literal.sounds.count,
         performanceSlideNotes: result.notes.filter { $0.pitchSlides != nil }.count,
+        performanceLegatoEvents: result.notes.reduce(0) { $0 + ($1.legatoNotes?.count ?? 0) },
         truncatedSequences: result.sounds.filter(\.hasTruncatedSequence).count,
         pitchGestures: SIDPitchGestureStudy(capture: recording.capture),
         sounds: result.sounds.map {

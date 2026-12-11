@@ -1250,6 +1250,137 @@ by storing this entire phrase as another pitch-curve instrument. The existing
 conservative separator intentionally does not handle this mixed glide/jump/
 modulation episode yet; no import grouping changed in this analysis.
 
+#### Glide and internal legato separation implemented (2026-12-11)
+
+`SIDReperformance.Note.legatoNotes` now represents an internal pitched note
+without another gate opening. `PitchSlide.stride` optionally spaces its
+increments by 1...16 calls; omitted fields retain the previous behaviour.
+The host sends ordinary legato cells through the existing kernel decoder.
+Slides stop at release, the next onset or a later internal note. No new
+target effect, kernel pitch arithmetic, song ABI or ASM code was introduced.
+A synthetic pattern proves that alternate-call slides followed by an internal
+legato note match native speed-2 `201` rows and `L00`, register for register.
+
+The conservative separator additionally accepts one directed glide followed
+by one note jump and a held tail. It requires the existing steady timbre
+counterexample, unchanged control/ADSR/routing, at least 12 prefix calls and
+16 held tail calls, a near-semitone target and a small bounded tail ornament.
+It compares executable slide strides 1, 2 and 4 and subtracts the chosen
+schedule and legato displacement before grouping. Multiplexed/noise/changing
+control episodes remain outside this rule. The tail's remaining modulation
+is retained as fitting input, not silently deleted. Bare-instrument scores
+remove both slides and internal notes; performance scores include both.
+
+On the three 180-second local checks: Crazy Comets becomes 33 instruments
+(previously 34), with two new internal notes at local call 24 on the examples
+starting at 4130 and 4514. The former sound 12 is now part of sound 11, a
+single held relative-pitch step with its waveform/envelope/pulse fit. Total
+performance pitch matches rise from 15418 to 15442 of 18438; the bare score
+is 15338 because the instrument no longer contains that phrase. Commando
+has one accepted event and rises from 13694 to 13704 performance pitch
+matches of 15675; Rambo accepts none and stays 12857 of 13461. These are
+three-tune checks, not a renewed HVSC survey or proof of original musical
+instrument identities.
+
+The small modulation after Crazy Comets' second note is still not fitted
+correctly by the common instrument: the C audition is an articulation
+milestone, not a complete reconstruction. The report names this residual
+error and counts its held-tail pitch matches. Next work should measure the
+delayed modulation jointly with tuning against steady and long examples,
+and decide whether it belongs to the timbre or performance. Do not repair
+it by restoring the entire glide phrase to the instrument. The upward
+hold/ramp/jump phrase also remains outside this deliberately narrow rule.
+
+Validation: 60 focused tests (factory round-trip, synthetic recognition and
+rejection, legacy decoding, native-effect equivalence, release/onset takeover,
+audition, host/effect regressions and OCS PCM goldens); all twelve existing
+SID parity runs pass. The app was rebuilt and restarted for import testing.
+
+#### Held-tail pitch ornament separated (2026-12-11)
+
+The modulation following the internal note is not a fixed attack delay:
+Crazy Comets' downward phrase enables it at local call 24, the upward phrase
+at 48, and another held note of the same envelope/control family already
+modulates near its start. The present evidence supports keeping its enabling
+and phase with the performance rather than installing a fixed vibrato delay
+in the shared instrument.
+
+After an accepted glide/internal-note split, the separator now tests the
+held tail for a bounded periodic pitch motif: 2...16 calls per period, at
+least three observed periods, at most eight prefix calls, offsets within
+half a semitone, at least an eighth-semitone span, and at most 16 pitch units
+of error after rounding to the existing 1/16-semitone slide resolution.
+It expands the motif to finite existing `PitchSlide` runs, combining adjacent
+equal rates. Those runs are subtracted before grouping and executed through
+the existing slide arithmetic. This introduces no new instrument property,
+target format, oscillator path or assembly routine. It is not raw frequency
+register replay. Unrelated held vibrato, inadequate repetition and the upward
+hold/ramp/jump case remain outside this rule.
+
+For the former Crazy Comets 12 (now sound 11), C now matches 69/69 held-tail
+pitch calls after the second note, up from 33/69, and preserves both the
+glide and gate-continuous internal note. The same rule handles its repeated
+occurrence. Total performance pitch matches rise from 15442 to 15514/18438;
+the common instrument's pitch program is still a single held step. Its group
+score is 337/369, so this is not a claim that every occurrence in the family
+is fully reconstructed. Pulse-table phase and the upward phrase remain
+separate work. Commando and Rambo scores are unchanged from the preceding
+legato step. Each report revision remains outside the repository.
+
+Synthetic validation checks a different periodic motif over its full held
+duration, requires three repetitions, preserves the single instrument and
+the absence of instrument vibrato, and compares every reconstructed tail
+frequency through the kernel. Existing factory, import, audition, effect
+and OCS PCM checks remain unchanged. The target player and ABI are unchanged.
+
+#### Delayed upward articulation and pulse-table selection (2026-12-11)
+
+The glide/jump recognizer now searches for the first movement after an
+initial hold and tries strides 1 through 4 (including 3). The entire prefix
+must still agree with the executable hold/slide within the existing pitch
+tolerance; the steady-timbre counterexample, single jump and bounded tail
+requirements remain. Crazy Comets' onsets 4226 and 4610 now become a delayed
+upward slide followed by a gate-continuous internal note at local call 48.
+The periodic held-tail rule applies afterwards. All four articulated
+occurrences now share sound 11 with the steady timbre: 32 instruments total,
+compared with 33 before this step and 34 before articulation separation.
+
+Pulse fitting now compares a compact note-restarting table against the
+continuing candidate when a cross-note run reaches the 64-segment limit
+without a loop. The local candidate must reproduce the complete longest
+example exactly using the existing table representation. It replaces the
+continuing table only if kernel re-performance improves held pulse matches
+across every group member, including intervening instruments that reset the
+carrying state. There is no new table format, per-note pulse register replay,
+phase override, kernel feature or target-player change.
+
+For sound 11 the previous non-looping 64-row table is replaced by a 32-row
+run-in/loop. Its downward example keeps moving over all 93 held calls;
+its pulse width no longer becomes static near call 64. Different phrases
+still start at different table phases: one common restarting table does not
+reconstruct all of them. At identical new grouping, a controlled run without
+the new table selection matches 134/555 pulse calls in this group; selection
+raises that to 249/555 (whole-tune pulse 3199 to 3314/8034). This isolates
+the table improvement from the grouping change.
+
+Compared with the preceding ornament milestone, Crazy Comets performance
+pitch rises from 15514 to 15638/18438 and all-register matches from 10877
+to 10940/18438. Pulse matches nevertheless fall from 3350 to 3314/8034,
+because merging the upward phrase loses its separate pulse-table phase.
+This tradeoff is explicit: the shared instrument and articulation are better
+separated, but free-running pulse phase is not solved. Do not call this a
+perfect reconstruction. Commando retains 34 instruments: pitch 13703/15675
+(previously 13704), pulse 4161/11510 (4140), all registers 6667/15680 (6653).
+Rambo remains 38 instruments with every score unchanged. These are local
+180-second checks, not a renewed HVSC survey.
+
+Validation: 54 focused core/engine tests pass, including factory round-trip,
+a delayed upward synthetic phrase, whole-held-tail reconstruction, and a
+kernel-generated pulse example whose compact resetting loop must win and
+continue beyond call 100. All twelve SID VICE parity fixtures pass with
+unchanged target code. OCS PCM goldens pass. The app was rebuilt and restarted.
+The new standalone listening report and its WAVs stay outside the repository.
+
 ## Verification matrix
 
 Follow `AGENTS.md`; do not run broad checks for documentation-only edits.

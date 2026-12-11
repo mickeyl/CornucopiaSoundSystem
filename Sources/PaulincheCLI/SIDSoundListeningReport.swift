@@ -25,6 +25,7 @@ enum SIDSoundListeningReport {
         var score: SIDFitScore
         var performanceScore: SIDFitScore
         var pitchSlides: [SIDReperformance.PitchSlide]
+        var legatoNotes: [SIDReperformance.LegatoNote]
         var performed: String?
         var pitchExperiment: PitchExperiment?
     }
@@ -103,6 +104,8 @@ enum SIDSoundListeningReport {
                 if let samples = rendering.fitted {
                     performed = stem + "-performed.wav"
                     performancePlayer = try audio(samples, name: performed!, label: "C · Instrument mit rekonstruierter Spielbewegung")
+                    prototypeFrames = SIDSoundAudition(sound: sound, settings: result.settings, includesPerformanceSlides: true).fitted
+                        .map { Array($0.frames.dropFirst(SIDSoundAudition.leadCalls)) } ?? []
                 }
             }
             let audition = SIDSoundAudition(sound: sound, settings: result.settings)
@@ -140,7 +143,30 @@ enum SIDSoundListeningReport {
                 ("Hüllkurve", sound.score.envelope), ("Control", sound.score.control), ("Filter", sound.score.filter),
             ]
             if !sound.examplePitchSlides.isEmpty {
-                limits.append("C enthält einen erkannten Performance-Slide; B ist das reine Instrument. Diese Spielbewegung wird nicht in das Instrument gespeichert.")
+                limits.append("C enthält erkannte Performance-Slides und gegebenenfalls innere Legato-Noten; B ist das reine Instrument. Diese Spielbewegungen werden nicht in das Instrument gespeichert.")
+                for change in sound.exampleLegatoNotes {
+                    limits.append("Innere Note: MIDI \(change.midiNote) ab Call \(change.firstCall), ohne neuen Anschlag. Startnote: MIDI \(sound.exampleNote).")
+                }
+                if sound.examplePitchSlides.count > 8 {
+                    limits.append("C enthält \(sound.examplePitchSlides.count) Slide-Abschnitte, einschließlich der wiederholten kleinen Bewegung nach dem Notenwechsel. Die ersten acht Abschnitte stehen hier; der vollständige Ablauf liegt im Manifest.")
+                }
+                for slide in sound.examplePitchSlides.prefix(8) {
+                    limits.append("Slide ab Call \(slide.firstCall), Dauer \(slide.calls) Calls: \(slide.rate)/16 Halbton pro Schritt, alle \(slide.stride ?? 1) Calls.")
+                }
+                if let boundary = sound.exampleLegatoNotes.map(\.firstCall).max(),
+                   boundary < min(sound.example.heldFrames, originalFrames.count, prototypeFrames.count) {
+                    let tail = boundary..<min(sound.example.heldFrames, originalFrames.count, prototypeFrames.count)
+                    let matches = tail.filter { call in
+                        guard let wanted = SIDPitchMeasure.pitch(frequency: originalFrames[call].voice(voice).frequency),
+                              let played = SIDPitchMeasure.pitch(frequency: prototypeFrames[call].voice(voice).frequency) else { return false }
+                        return abs(played - (wanted - result.tuningOffset)) <= SIDFitScore.pitchTolerance
+                    }.count
+                    if matches < tail.count {
+                        limits.append("Die Modulation der Haltephase ist noch nicht vollständig rekonstruiert: C trifft nach der inneren Note \(matches) von \(tail.count) Pitch-Calls. Der getrennte Glide und Notenwechsel lösen diesen verbleibenden Fit-Fehler noch nicht.")
+                    } else {
+                        limits.append("C trifft nach der inneren Note alle \(tail.count) Pitch-Calls der Haltephase dieses Beispiels, einschließlich der wiederholten kleinen Bewegung. Das ist eine Pitch-Messung, keine Aussage über Pulsbreite oder den gesamten Klang.")
+                    }
+                }
             }
             if let experiment {
                 let curve = experiment.prototype.curve
@@ -168,12 +194,13 @@ enum SIDSoundListeningReport {
             \(plots)<ul class="limits">\(notes)</ul>
             </article>
             """)
-            options.append("<option value=\"\(index + 1)\">\(index + 1) · \(escape(sound.instrument.name))\(experiment == nil ? "" : " · Pitch-Entwurf")</option>")
+            let suffix = experiment != nil ? " · Pitch-Entwurf" : (sound.examplePitchSlides.isEmpty ? "" : " · Spielbewegung")
+            options.append("<option value=\"\(index + 1)\">\(index + 1) · \(escape(sound.instrument.name))\(suffix)</option>")
             entries.append(Entry(
                 number: index + 1, instrument: sound.instrument, startFrame: sound.example.startFrame,
                 voice: voice, note: sound.exampleNote, heldCalls: sound.example.heldFrames,
                 recorded: recorded, fitted: fitted, score: sound.score,
-                performanceScore: sound.performanceScore, pitchSlides: sound.examplePitchSlides, performed: performed,
+                performanceScore: sound.performanceScore, pitchSlides: sound.examplePitchSlides, legatoNotes: sound.exampleLegatoNotes, performed: performed,
                 pitchExperiment: experiment
             ))
         }
@@ -204,7 +231,7 @@ enum SIDSoundListeningReport {
         \(studiesPitchCurves ? "<p><strong>Pitch-Experiment aktiv:</strong> Bei passenden abgeschnittenen Sounds spielt C eine kompakte Pitch-Kurve über denselben Kernel. Das ist eine Hörstudie ohne C64-Export; B bleibt der tatsächliche Importstand. Die Beispiel- und Wiederverwendungsmessungen stehen beim jeweiligen Sound.</p>" : "")
         <p class="muted">Beide starten aus Ruhe. Die Aufnahme enthält hier Zustände pro Call, keine originalen Schreibabstände innerhalb eines Calls. Vorherige Noten und Nachbarstimmen fehlen. Die Aufnahme behält die Originalstimmung; der Import ist auf 440 Hz bezogen. Eine bessere Gesamt-Re-Performance ist nicht automatisch ein besseres Einzelinstrument.</p>
         <label>Sound auswählen <select id="selection">\(options.joined())<option value="all">Alle Sounds</option></select></label>
-        <p class="legend"><b class="la">━━ A · Aufnahme</b> &nbsp; <b class="lb">┄┄ B · Import</b>\(studiesPitchCurves ? " &nbsp; <b class=\"lc\">━━ C · Pitch-Entwurf</b>" : "") · Kurven ohne Glättung; X = Calls ab Beispielbeginn, Y = Registerwert.</p></div>
+        <p class="legend"><b class="la">━━ A · Aufnahme</b> &nbsp; <b class="lb">┄┄ B · Instrument</b> &nbsp; <b class="lc">━━ C · Spielbewegung / Entwurf</b> · Kurven ohne Glättung; X = Calls ab Beispielbeginn, Y = Registerwert.</p></div>
         \(cards.joined(separator: "\n"))
         <p class="muted">Erzeugt \(stamp) · SHA-256 der SID-Datei: \(sourceSHA256). WAVs und Instrumentparameter liegen zusätzlich neben dieser eigenständig abspielbaren HTML-Datei.</p>
         </main><script>
