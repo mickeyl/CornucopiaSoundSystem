@@ -1709,6 +1709,28 @@ digi triggers retained. Its target check blocked export at 54,887 of 49,152
 bytes. Keep fixtures synthetic in `SIDSongSketchTests`, `SIDVolumeDigiImportTests`
 and `SIDSoundLabTests`.
 
+### Drifting chords and drum retriggers
+
+When an exact sequence exceeds 32 steps, compare SID frequency words one
+chord cycle apart. Require three cycles with identical control states and a
+constant additive drift, and at least three distinct tones after subtracting
+the drift. Keep the attack and early movement. Loop the most frequent late
+pitch per phase and remove redundant cycles. The drift remains approximate.
+Alien Part 1 sounds 04 and 14 now loop five steps, starting at zero-based
+steps 27 and 25. Linear sweeps do not qualify. The 24-tune survey (25 s,
+seed 1) retained the same aggregate scores and 19 accepted tunes.
+
+Crazy Comets clears AD and SR for three calls before a new percussion hit.
+A 300-cycle restart did not prevent quiet attacks in reSIDfp. For a captured
+clear after a released noise drum, add one shared gate-off ADSR Reset
+instrument to the performance and arrangement only. The first 38 strikes
+were measured at 44.1 kHz over the two calls following each onset. The
+quietest measured -45.1 dBFS in the previous saved project and -27.1 dBFS
+in the new one. The count below -30 dBFS fell from 19 to zero. The additional rows can split simultaneous slides. On the
+180 s import, 70 slide rows are approximate and 8,904/9,174 frames match
+the fitted performance. Alien retains 9,676/9,676. Both pass target checks,
+Crazy Comets with notes.
+
 ## Verification matrix
 
 Follow `AGENTS.md`; do not run broad checks for documentation-only edits.

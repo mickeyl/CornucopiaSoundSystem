@@ -138,7 +138,9 @@ enum SIDSoundListeningReport {
                     : "C rekonstruiert zusätzlich die gemessenen ADSR-Wechsel des Beispiels, einschließlich des Ausklangs. B behält die feste Instrumenthüllkurve. Diese Erweiterung ist ebenfalls experimentell und nicht exportierbar.")
             }
             if sound.hasTruncatedSequence {
-                limits.append("Die Schrittsequenz passt nicht in das Instrument. Ihr Anfang wird abgespielt, danach bleibt der letzte Schritt stehen.")
+                limits.append(sound.instrument.sequence.loopStart == nil
+                    ? "Die Schrittsequenz passt nicht in das Instrument. Ihr Anfang wird abgespielt, danach bleibt der letzte Schritt stehen."
+                    : "Das Arpeggio läuft in einer Schleife. Die Tonhöhenänderung ist angenähert.")
             }
             let scores: [(String, SIDFitScore.Part)] = [
                 ("Stimme", sound.score.voice), ("Pitch", sound.score.pitch), ("Puls", sound.score.pulseWidth),

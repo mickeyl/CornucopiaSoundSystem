@@ -76,7 +76,9 @@ enum SIDSoundLabText {
     static func hints(of sound: SIDSoundImport.Sound) -> [String] {
         var hints: [String] = []
         if sound.hasTruncatedSequence {
-            hints.append(SIDStrings.text("The step sequence does not fit: only its beginning is played, then the last step holds."))
+            hints.append(sound.instrument.sequence.loopStart == nil
+                ? SIDStrings.text("The step sequence does not fit: only its beginning is played, then the last step holds.")
+                : SIDStrings.text("The arpeggio loops. Its pitch drift is approximated."))
         }
         if sound.hasFreeFilter {
             hints.append(SIDStrings.text("The filter moves on a course of its own in this tune, so this sound has no filter program."))

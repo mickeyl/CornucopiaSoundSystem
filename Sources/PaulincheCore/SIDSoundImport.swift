@@ -44,6 +44,7 @@ public struct SIDSoundImport: Sendable {
     public var sounds: [Sound]
     /// The tune's notes with the sounds as instruments.
     public var notes: [SIDReperformance.Note]
+    var drumResets: [SIDReperformance.Note]
     public var settings: SIDSongSettings
     /// Pitch units the tune lies above equal temperament at 440 Hz.
     public var tuningOffset: Int
@@ -211,6 +212,7 @@ public struct SIDSoundImport: Sendable {
             )
         }
         self.notes = notes.sorted { ($0.frame, $0.voice) < ($1.frame, $1.voice) }
+        drumResets = Self.drumResets(in: capture, notes: self.notes, instruments: instruments)
         self.settings = settings
         self.tuningOffset = tuningOffset
         score = scores.reduce(SIDFitScore(), +)
@@ -230,7 +232,9 @@ public struct SIDSoundImport: Sendable {
         var settings = settings
         settings.hardRestart = hardRestart
         guard let melodic = SIDReperformance.capture(
-            notes: notes, instruments: sounds.map(\.instrument), settings: settings, frames: frameCount
+            notes: notes + drumResets,
+            instruments: sounds.map(\.instrument) + (drumResets.isEmpty ? [] : [Self.drumReset]),
+            settings: settings, frames: frameCount
         ) else { return nil }
         return digi?.applying(to: melodic, settings: settings) ?? melodic
     }

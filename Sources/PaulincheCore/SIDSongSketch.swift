@@ -37,6 +37,7 @@ public struct SIDSongSketch: Sendable {
         var settings = imported.settings
         settings.hardRestart = .off
         let instruments = imported.sounds.map { Instrument.sid($0.instrument) }
+            + (imported.drumResets.isEmpty ? [] : [.sid(SIDSoundImport.drumReset)])
             + (imported.digi?.sounds.map { Instrument.sample($0.instrument) } ?? [])
         let song = PaulincheSong(title: title, speed: grid.speed, orders: orders, patterns: patterns,
                                  instruments: instruments, soundTarget: .commodoreSID, sidSettings: settings)
@@ -106,6 +107,10 @@ private extension SIDSongSketch {
                     }
                 }
             }
+            for reset in imported.drumResets {
+                events[reset.frame, default: [:]][reset.voice] = PatternCell(
+                    note: Note(midiNote: reset.midiNote), instrument: reset.instrument)
+            }
             for trigger in triggers {
                 let frame = trigger.cycle / period
                 let channel = SIDVoiceLayout.sampleVoiceChannel
@@ -115,7 +120,7 @@ private extension SIDSongSketch {
                 // last one, which interrupts any earlier burst on that call.
                 if events[frame]?[channel] != nil { omittedDigis += 1 }
                 events[frame, default: [:]][channel] = PatternCell(note: digi.sounds[trigger.sound].instrument.rootNote,
-                    instrument: imported.sounds.count + trigger.sound)
+                    instrument: imported.sounds.count + (imported.drumResets.isEmpty ? 0 : 1) + trigger.sound)
             }
         }
 

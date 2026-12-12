@@ -33,6 +33,32 @@ final class SIDSongSketchTests: XCTestCase {
         XCTAssertEqual(buffer.transport.tick, 0)
     }
 
+    func testPercussionPreparesTheNextAttackOnlyForCapturedADSRResets() throws {
+        let drum = SIDInstrument(name: "Drum", adsr: .init(attack: 0, decay: 8, sustain: 0, release: 6),
+            baseWaveform: .noise, sequence: .init(steps: [.init(), .init(gate: false)]))
+        let notes = [0, 6, 12, 18].map { SIDReperformance.Note(frame: $0, voice: 0, instrument: 0, midiNote: 60) }
+        let source = try XCTUnwrap(SIDReperformance.capture(notes: notes, instruments: [drum],
+            settings: .init(hardRestart: .off), frames: 24))
+        XCTAssertTrue(SIDSoundImport(capture: source).drumResets.isEmpty)
+        var calls = source.calls
+        for frame in [3, 4, 5, 15, 16, 17] {
+            calls[frame].append(.init(register: SIDRegister.attackDecay, value: 0))
+            calls[frame].append(.init(register: SIDRegister.sustainRelease, value: 0))
+        }
+        let result = SIDSoundImport(capture: .init(calls: calls))
+        XCTAssertEqual(result.drumResets.map(\.frame), [3, 15])
+        let sketch = try SIDSongSketch(imported: result, title: "Drums")
+        XCTAssertEqual(sketch.song.instruments.count, result.sounds.count + 1)
+        let played = try XCTUnwrap(result.playback())
+        for frame in [3, 4, 5, 15, 16, 17] {
+            let voice = played.frames[frame].voice(0)
+            XCTAssertFalse(voice.isGated)
+            XCTAssertEqual(voice.attackDecay, 0)
+            XCTAssertEqual(voice.sustainRelease, 0)
+        }
+        try checkPlayback(result, sketch: sketch)
+    }
+
     func testDelaysCutsAndPartialLastRowPreserveTiming() throws {
         var notes = (0..<8).map { SIDReperformance.Note(frame: 3 + $0 * 8, voice: 0, instrument: 0,
                                                        midiNote: 60, releaseFrame: 8 + $0 * 8) }

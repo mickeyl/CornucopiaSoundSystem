@@ -26,6 +26,35 @@ final class SIDSoundImportTests: XCTestCase {
         SIDFactoryLibrary.entries.first { $0.instrument.name == name }!.instrument
     }
 
+    func testDriftingChordLoopsAfterAttackButPlainSweepDoesNot() throws {
+        func fit(_ chord: [Int], drift: Int) -> SIDSoundImport {
+            var calls: [[SIDRegisterWrite]] = []
+            for frame in 0..<90 {
+                let frequency = chord[frame % chord.count] + frame * drift
+                calls.append([
+                    .init(register: SIDRegister.frequencyLow, value: UInt8(truncatingIfNeeded: frequency)),
+                    .init(register: SIDRegister.frequencyHigh, value: UInt8(frequency >> 8)),
+                    .init(register: SIDRegister.control, value: frame == 0 ? 0x11 : 0x21),
+                    .init(register: SIDRegister.sustainRelease, value: 0xf6),
+                ])
+            }
+            return SIDSoundImport(capture: .init(calls: calls))
+        }
+
+        for drift in [-16, 16] {
+            let result = fit([8200, 6200, 5100, 4100, 4100], drift: drift)
+            let sequence = try XCTUnwrap(result.sounds.first?.instrument.sequence)
+            let loop = try XCTUnwrap(sequence.loopStart)
+            XCTAssertGreaterThan(loop, 0)
+            XCTAssertEqual(sequence.steps.count - loop, 5)
+            let played = try XCTUnwrap(result.playback())
+            let tail = played.frames.suffix(20).map { $0.voice(0).frequency }
+            XCTAssertGreaterThanOrEqual(Set(tail).count, 3)
+            XCTAssertEqual(Array(tail.prefix(15)), Array(tail.suffix(15)))
+        }
+        XCTAssertNil(fit([5000], drift: 32).sounds.first?.instrument.sequence.loopStart)
+    }
+
     func testEveryFactoryInstrumentComesBackAsOneSoundThatRepeatsEveryCall() {
         for entry in SIDFactoryLibrary.entries where entry.instrument.sequence.opensGate {
             let result = SIDSoundImport(capture: tune(of: entry.instrument))

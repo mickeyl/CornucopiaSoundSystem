@@ -300,3 +300,4 @@
 "Replace the current song with the recorded arrangement?" = "Aktuellen Song durch das aufgenommene Arrangement ersetzen?";
 "Song import cancelled" = "Song-Import abgebrochen";
 "importing the SID arrangement" = "Importieren des SID-Arrangements";
+"The arpeggio loops. Its pitch drift is approximated." = "Das Arpeggio läuft in einer Schleife. Die Tonhöhenänderung ist angenähert.";

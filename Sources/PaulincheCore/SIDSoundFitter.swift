@@ -41,7 +41,24 @@ enum SIDSoundFitter {
         let states = zip(group.codes(of: longest), longest.performance.frames).map { code, frame in
             State(code: code, gate: hasProgrammedGate ? frame.voice.isGated : true)
         }
-        let program = SIDSeriesShape.stepProgram(for: states)
+        var program = SIDSeriesShape.stepProgram(for: states)
+        if !program.isExact, let loop = driftingChord(in: longest.performance) {
+            // Keep the attack and early drift. Use each chord position's
+            // most common late pitch for the repeating part.
+            let start = program.steps.count - loop.period
+            for index in start..<program.steps.count {
+                let phase = stride(from: index, to: states.count, by: loop.period)
+                if let pitch = phase.map({ states[$0].code.pitch }).mostFrequent {
+                    program.steps[index].code.pitch = pitch
+                }
+            }
+            var head = start
+            while head > loop.start && program.steps[head - 1] == program.steps.last {
+                program.steps.removeLast()
+                head -= 1
+            }
+            program.loopStart = head
+        }
         let waveforms = program.steps.map { SIDWaveformMask(rawValue: $0.code.control) }
         let baseWaveform = waveforms.mostFrequent ?? .pulse
         let steps = program.steps.map { state in
