@@ -1,5 +1,5 @@
-/// Cuts a capture into sounds: per voice, from one opening of the gate to
-/// the next.
+/// Cuts a capture into sounds, including confirmed TEST/ADSR attacks that
+/// restart a sound without a gate opening.
 public enum SIDTraceSegmenter {
     /// Calls before a new note in which a closed gate belongs to that note:
     /// players close the gate and clear the envelope a call or two ahead so
@@ -11,11 +11,12 @@ public enum SIDTraceSegmenter {
     static let longestSound = 1_000
 
     public static func performances(in capture: SIDRegisterCapture) -> [CapturedSIDPerformance] {
-        (0..<SIDVoiceLayout.chipVoiceCount).flatMap { performances(in: capture, voice: $0) }
+        let onsets = SIDTraceOnsets.onsets(in: capture)
+        return (0..<SIDVoiceLayout.chipVoiceCount).flatMap { performances(in: capture, voice: $0, onsets: onsets[$0]) }
     }
 
-    static func performances(in capture: SIDRegisterCapture, voice: Int) -> [CapturedSIDPerformance] {
-        let onsets = capture.frames.indices.filter { capture.opensGate(voice: voice, frame: $0) }
+    static func performances(in capture: SIDRegisterCapture, voice: Int, onsets suppliedOnsets: [Int]? = nil) -> [CapturedSIDPerformance] {
+        let onsets = suppliedOnsets ?? SIDTraceOnsets.onsets(in: capture)[voice]
         return onsets.enumerated().map { index, onset in
             let next = index + 1 < onsets.count ? onsets[index + 1] : capture.frames.count
             var held = 0

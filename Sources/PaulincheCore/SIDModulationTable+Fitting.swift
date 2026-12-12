@@ -24,7 +24,10 @@ extension SIDModulationTable {
         guard changes.contains(where: { $0 != .add(0) }) else { return nil }
         var runIn = changes[...]
         var loop: ArraySlice<Change> = []
-        if let tail = SIDSeriesShape.periodicTail(of: changes, longestPeriod: 512) {
+        // One observed transition cannot establish a recurring ramp.
+        let shortTail = changes.count > 1 ? SIDSeriesShape.periodicTail(of: changes, longestPeriod: 512) : nil
+        let tails = [shortTail, longPeriod(in: changes)].compactMap { $0 }
+        if let tail = tails.min(by: { $0.start + $0.period < $1.start + $1.period }) {
             runIn = changes[..<tail.start]
             loop = changes[tail.start..<(tail.start + tail.period)]
             if loop.allSatisfy({ $0 == .add(0) }) { loop = [] }
@@ -33,16 +36,88 @@ extension SIDModulationTable {
         let body = segments(for: loop)
         guard !head.isEmpty || !body.isEmpty else { return nil }
         guard head.count + body.count <= segmentCountRange.upperBound else {
-            return Self(
-                segments: Array((head + body).prefix(segmentCountRange.upperBound)),
-                continuesAcrossNotes: continuesAcrossNotes
-            )
+            // Prefer a complete, bounded-error contour over a silent prefix
+            // cutoff. Mode/resonance sets remain exact and are never smoothed.
+            if let compact = approximated(changes, tolerance: 8), compact.count <= segmentCountRange.upperBound {
+                return Self(segments: compact, continuesAcrossNotes: continuesAcrossNotes)
+            }
+            return Self(segments: Array((head + body).prefix(segmentCountRange.upperBound)),
+                        continuesAcrossNotes: continuesAcrossNotes)
         }
         return Self(
             segments: head + body,
             loopStart: body.isEmpty ? nil : head.count,
             continuesAcrossNotes: continuesAcrossNotes
         )
+    }
+
+    /// Long periods are cheap to find in equal-change runs. Verify the
+    /// candidate against every original call, including a partial final run.
+    private static func longPeriod(in changes: [Change]) -> SIDSeriesShape.Tail? {
+        var starts: [Int] = []
+        var runs: [ChangeRun] = []
+        for (index, change) in changes.enumerated() {
+            if runs.last?.change == change { runs[runs.count - 1].calls += 1 }
+            else { starts.append(index); runs.append(ChangeRun(change: change, calls: 1)) }
+        }
+        for trim in [0, 1] where runs.count > trim + 2 {
+            let input = Array(runs.prefix(runs.count - trim))
+            guard let tail = SIDSeriesShape.periodicTail(of: input, longestPeriod: 64) else { continue }
+            let start = starts[tail.start]
+            let period = input[tail.start..<(tail.start + tail.period)].reduce(0) { $0 + $1.calls }
+            guard period > 512, changes.count - start >= period + (period + 1) / 2,
+                  (start..<changes.count).allSatisfy({ changes[$0] == changes[start + ($0 - start) % period] }) else { continue }
+            return .init(start: start, period: period)
+        }
+        return nil
+    }
+
+    private struct ChangeRun: Equatable {
+        var change: Change
+        var calls: Int
+    }
+
+    /// Integer ramps with a strict error bound on every original value.
+    /// A new segment starts from the actual previous endpoint, preventing
+    /// error from accumulating over a long gesture.
+    private static func approximated(_ changes: [Change], tolerance: Int) -> [Segment]? {
+        var result: [Segment] = []
+        var index = 0
+        var actual = 0
+        var wanted = 0
+        while index < changes.count {
+            if case let .set(setting) = changes[index] {
+                result.append(.set(setting))
+                actual = Target.value(of: setting)
+                wanted = actual
+                index += 1
+                continue
+            }
+            var low = deltaRange.lowerBound, high = deltaRange.upperBound
+            var end = index
+            var target = wanted
+            var last: Int?
+            while end < changes.count, end - index < callsRange.upperBound {
+                guard case let .add(delta) = changes[end] else { break }
+                target += delta
+                let count = end - index + 1
+                let nextLow = max(low, Int((Double(target - actual - tolerance) / Double(count)).rounded(.up)))
+                let nextHigh = min(high, Int((Double(target - actual + tolerance) / Double(count)).rounded(.down)))
+                guard nextLow <= nextHigh else { break }
+                low = nextLow; high = nextHigh
+                last = target
+                end += 1
+            }
+            guard end > index, let last else { return nil }
+            let count = end - index
+            let delta = Int((Double(last - actual) / Double(count)).rounded()).clamped(to: low...high)
+            result.append(.move(delta: delta, calls: count))
+            actual += delta * count
+            wanted = last
+            index = end
+            if result.count > segmentCountRange.upperBound { return nil }
+        }
+        return result
     }
 
     private static func segments(for changes: ArraySlice<Change>) -> [Segment] {

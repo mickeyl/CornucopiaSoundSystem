@@ -9,7 +9,7 @@ struct SIDSoundGroup: Sendable {
     var representative: Int { members[0] }
 
     func codes(of sound: SIDSoundTraits) -> [SIDSoundTraits.Code] {
-        noiseFollowsNote ? sound.relativeCodes : sound.codes
+        noiseFollowsNote ? sound.relativeSequenceCodes ?? sound.relativeCodes : sound.sequenceCodes ?? sound.codes
     }
 }
 
@@ -45,7 +45,7 @@ enum SIDSoundGrouping {
             }
             merged.append(SIDSoundGroup(members: members, noiseFollowsNote: true))
         }
-        return merged
+        return merged.flatMap { splitFilterAttacks($0, in: sounds) }
     }
 
     private static func groups(

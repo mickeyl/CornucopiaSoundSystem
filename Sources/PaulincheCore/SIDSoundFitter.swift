@@ -82,9 +82,10 @@ enum SIDSoundFitter {
         if waveforms.contains(where: { $0.contains(.pulse) }) {
             (instrument.pulseWidth, instrument.pulseTable) = pulse(of: group, in: context)
         }
-        instrument.fineTune = fineTune(of: group, in: context)
-        instrument.vibrato = vibrato(of: group, in: context, fineTune: instrument.fineTune)
-        let filter = filter(of: group, in: context)
+        instrument.fineTune = fineTune(of: group, in: context, instrument: instrument,
+                                       noteShift: noteShift, hasProgrammedGate: hasProgrammedGate)
+        instrument.vibrato = vibrato(of: group, in: context, instrument: instrument, noteShift: noteShift)
+        let filter = filter(of: group, in: context, hasProgrammedGate: hasProgrammedGate)
         instrument.filterRouted = filter.isRouted
         instrument.filterProgram = filter.program
         return SIDFittedSound(
@@ -128,19 +129,17 @@ enum SIDSoundFitter {
         // A table that found its loop repeats the tune for good. One that
         // did not is a stretch of something longer: then the usual ways
         // players move a pulse width are tried before the stretch is kept.
-        guard exact != nil, exact?.loopStart == nil else { return (series[0], exact) }
-        let continuing = SIDPulseTable.idiom(in: series)?.continuingAcrossNotes() ?? exact
-        // A long cross-note run may overflow the table even when each note
-        // has a compact run-in and loop. Try that reusable alternative only
-        // when it reproduces the complete example and wins across the group.
-        if exact?.segments.count == SIDPulseTable.segmentCountRange.upperBound {
-            let widths = members[0].performance.frames.map { Int($0.voice.pulseWidth) }
-            if let local = SIDPulseTable.fitted(to: SIDPulseTable.changes(between: widths)),
-               [widths[0]] + local.values(from: widths[0], calls: widths.count - 1) == widths,
-               pulseMatches(width: widths[0], table: local, group: group, context: context)
-                > pulseMatches(width: series[0], table: continuing, group: group, context: context) {
-                return (widths[0], local)
-            }
+        let continuing = exact?.loopStart == nil
+            ? SIDPulseTable.idiom(in: series)?.continuingAcrossNotes() ?? exact : exact
+        // Different note lengths can leave different initial widths even
+        // when the tune restarts the motion. Compare that interpretation
+        // across the complete group, including newly merged vibrato notes.
+        let widths = members[0].performance.frames.map { Int($0.voice.pulseWidth) }
+        if let local = SIDPulseTable.fitted(to: SIDPulseTable.changes(between: widths)),
+           [widths[0]] + local.values(from: widths[0], calls: widths.count - 1) == widths,
+           pulseMatches(width: widths[0], table: local, group: group, context: context)
+            > pulseMatches(width: series[0], table: continuing, group: group, context: context) {
+            return (widths[0], local)
         }
         return (series[0], continuing)
     }
@@ -159,8 +158,10 @@ enum SIDSoundFitter {
         var matches = 0
         for index in group.members {
             let performance = context.sounds[index].performance
-            for call in 0..<performance.heldFrames {
-                let wanted = performance.frames[call].voice
+            // The segmenter caps the observation of a long held note.
+            // Its gate duration can therefore exceed the captured frames.
+            for (call, frame) in performance.frames.prefix(performance.heldFrames).enumerated() {
+                let wanted = frame.voice
                 guard wanted.waveform.contains(.pulse), !wanted.hasTestBit else { continue }
                 let actual = played.frames[performance.startFrame + call].voice(performance.voice)
                 if abs(Int(wanted.pulseWidth) - Int(actual.pulseWidth)) <= SIDFitScore.pulseWidthTolerance { matches += 1 }

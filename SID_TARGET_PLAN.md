@@ -1510,6 +1510,174 @@ OCS PCM tests pass. All twelve existing VICE parity fixtures and display
 variants pass. The app was rebuilt and restarted. Generated tune data, WAVs
 and reports remain outside the repository.
 
+## Modulation import outcomes (2026-12-11)
+
+Wide stationary vibrato can cross integer semitones. Treating those crossings
+as sequence notes previously consumed the 32 steps and then held a static
+pitch. A verified smooth oscillation now supplies the sequence's centre and
+vibrato fit, while the original captured signature still identifies groups.
+That distinction preserves different PWM programs and vibrato timings.
+The normalized sequence must fit completely; an unrepresentable preceding
+glide is not hidden by adding vibrato over a clipped sequence.
+
+Vibrato fitting also examines the full held observation instead of only its
+first 200 calls. Early, complete and absent vibrato candidates are compared
+through the kernel across all occurrences. Existing delay, depth and period
+limits remain unchanged. Frequency-linear original vibrato is still an
+approximation in the target's pitch-linear triangle model.
+
+PWM and filter fitting recognize exact periods longer than 512 calls through
+change runs, verifying the complete observation. A short constant tail no
+longer overrides a better complete long period. If an exact contour exceeds
+64 segments, bounded integer ramps can preserve the entire captured contour
+with at most eight register units of error per call. Filter mode and resonance
+sets retain their exact call. Uncompressible contours still retain the
+existing prefix fallback; freely shared song filters remain a separate limit.
+Restarting and continuing PWM candidates are compared over the group through
+the kernel, including intervening instruments.
+
+A long note's gate duration can exceed the segmenter's 1000-call observation
+cap. PWM candidate comparisons use only captured held frames, as the final
+import score already does. A factory-generated continuing PWM regression
+covers this case; the former out-of-range access crashed Alien (part 1).
+
+The local 30-tune, 60-second survey with seed 1 imports the same 22 tunes and
+refuses the same eight non-frame-locked recordings. Aggregate bare-instrument
+pitch matches rise from 85.5% to 85.8%, pulse from 92.0% to 93.4%, and whole
+from 68.3% to 69.1%. Filter remains 46.5%; this sample does not demonstrate a
+filter-score improvement. These are local sample results, not an HVSC-wide
+compatibility claim.
+
+Arkanoid's identical 60-second capture retains 12 SID instruments and 71 digi
+variants. Performance pitch improves from 3492/7915 to 3906/7915 and whole
+from 3439/7955 to 3853/7955; pulse remains 7889/7955 and filter 803/850.
+The same 180-second Crazy Comets, Commando and Rambo captures retain their
+previous performance pitch, pulse and whole counts. External, time-aligned
+listening comparisons cover Arkanoid 04 and 06, alongside the full report.
+
+Validation: 59 focused core tests pass, including wide and late vibrato,
+distinct PWM identities, long loops, bounded rounded contours, exact filter
+character changes, complete import/kernel sweeps and the factory round trip.
+OCS PCM goldens pass before and after the work. All ten existing VICE
+parity fixtures and both display variants pass. The app was rebuilt and
+restarted. OCS, SID kernel/ASM, instrument ABI and digi rate are unchanged.
+Tune data, WAVs and generated reports remain outside the repository.
+
+## TEST/ADSR boundaries and short filter attacks (2026-12-12)
+
+Alien (part 1) exposed gate-held oscillator restarts and changes between
+voice programs. `SIDTraceOnsets` admits additional boundaries only when the
+first two audible control states and ADSR match at least two observed real
+gate attacks. A TEST edge alone is insufficient. Envelope changes also need
+a waveform change. Initial preparation calls are excluded; compact,
+representable TEST ornaments remain one instrument unless the phrase also
+changes its envelope. This is conservative segmentation evidence, not a
+recovery of the composer's original instrument IDs. Gate-held restarts are
+re-performed as ordinary target notes; cycle-exact envelope continuity is
+not asserted.
+
+The first percussion sound also exposed three filter mistakes. One observed
+transition no longer becomes an endless modulation loop. A programmed gate
+release does not release filter ownership in the player, so filter fitting
+now observes its stored tail until another filtered note takes over. A
+majority of three-call drum observations is not outvoted by a minority of
+long tails. Repeated TEST-started drum filter accents are split only when at
+least two attacks recur four times each and share a return setting seen in
+at least 60% of the group; ambiguous cases remain separate. Freely varying
+filter positions do not satisfy that rule.
+
+On the same 190-second Alien capture, 19 variants become 14, with 2908
+detected notes instead of 1619. Seven sequences remain truncated instead of
+eight. The original observation mask is reconstructed and checked against
+its 14013 compared voice calls: whole matches rise from 5408 to 7660,
+voice from 8269 to 11277, pitch from 7180/12118 to 9388/12118, and PWM from
+6960/8333 to 8314/8333. Control and ADSR match all 14013 calls. The new
+segmentation observes more of the tune, so its native 13819/23882 whole
+score is not compared directly with the old denominator. Filter comparison
+denominators can also change when routing changes. The selected original
+percussion occurrence now has the exact cutoff trajectory
+176, 896, 176, then 176 throughout its 15-call reference. Another recurring
+accent peaks at 656. Shared filter ownership and long pitch sequences remain
+limits; register agreement is not a perceptual audio percentage.
+
+The same local 30-tune, 60-second survey with seed 1 still imports 22 and
+refuses eight. Rounded aggregate whole scores rise from 69.1% to 71.3% and
+filter from 46.5% to 56.0%; voice, control, envelope, pitch and PWM retain
+their reported aggregate percentages. Master of Magic retains its note
+count and exact aggregate score; instrument 04 is identical apart from
+identity/name metadata.
+
+Validation: 63 focused import, onset, filter, audition and performance tests
+pass, including factory round trips, short filter accents, a competing filter
+owner, compact TEST loops, unsupported TEST candidates and envelope-only
+movement. CLI and app build; the app is restarted. SID kernel/ASM, instrument
+ABI, OCS engine and digi rate are unchanged. Generated traces, projects,
+audio and reports remain outside the repository.
+
+## Release-body tuning and shared filter fitting (2026-12-12)
+
+Programmed percussion gates can close before the tonal body. Fine tuning now
+compares held-only and release-inclusive estimates through the real kernel,
+using the final score's tonal/noise tolerances. It accepts a release-inclusive
+estimate only when it increases pitch matches. This protects the playable
+prefix of a clipped sequence from tuning toward unreproducible late steps.
+Equal histogram counts have a deterministic tie break. Candidate pitch
+captures are reused for occurrences with the same note.
+
+Filter fitting prefers at least four attacks without a simultaneous or
+one-call-adjacent filtered onset. Routing in the first three calls counts,
+including a TEST preparation call that enables routing later. Programmed
+filter observations also include the next envelope's preparation calls that
+the voice segmenter removes, bounded by the next onset and the existing
+observation cap. The shared filter keeps running through that preparation.
+
+A static-majority filter may have a repeated moving alternative. At least
+four uncontested examples and the normal attack-consensus rule are required.
+An ambiguous preparation state uses the full group's supported starting
+value. `SIDFilterRefinement` replays every group through the kernel and
+retains an alternative only for a strict increase in total filter matches.
+Routing, grouping, note boundaries and other instrument parameters stay
+fixed during this comparison. Uncompilable candidates retain the prior fit.
+
+Alien still yields 14 instruments and 2908 notes on the same 190-second
+capture. The external harness asserts identical notes and exact before/after
+scores on the same 23882 source voice/call pairs:
+
+| Part | Before | After |
+| --- | --- | --- |
+| whole | 13819/23882 | 18741/23882 |
+| pitch | 17735/21080 | 18107/21080 |
+| filter | 12448/19196 | 17027/19196 |
+| voice | 20495/23882 | 20897/23882 |
+| pulseWidth | 16667/16722 | 16667/16722 |
+
+The selected noise sound 03 reproduces all nine cutoff calls, 176, 608,
+then 128 throughout. Sound 05 retains the falling sweep after its attack.
+Kicks 06 and 07 gain release-body fine tuning of -96 pitch units. Long
+ring/sync pitch sequences remain clipped, and a single bass instrument
+cannot reproduce all shared scene-dependent filter accents. Register
+agreement is not a perceptual audio percentage.
+
+The identical local 30-tune, 60-second survey with seed 1 still accepts 22
+and refuses eight. Every accepted tune retains or increases whole, pitch
+and filter matches, with unchanged comparison denominators. Rounded
+aggregate whole rises from 71.3% to 72.8%, pitch from 85.8% to 87.5%, and
+filter from 56.0% to 56.9%. This remains a local sample, not an HVSC-wide
+claim. Master of Magic retains 21 sounds and 1456 notes on its 180-second
+capture; instrument 04 remains identical apart from identity/name metadata.
+Its aggregate pitch/whole matches increase by 160 calls; sounds 16 and 17
+retain the better held-only tuning.
+
+Validation: 71 focused import, filter, onset, modulation, performance and
+audition tests pass, including the complete factory round trip. New cases
+cover release tuning, retaining the prefix of a clipped sequence, a hidden
+filter attack, late TEST routing, filter movement during envelope
+preparation, accepting/rejecting moving alternatives and ambiguous starts.
+CLI and app build; the app is restarted. SID kernel/ASM, ABI, OCS code and
+digi rate are unchanged. The listening comparison includes all 14 original,
+previous and new examples; all original WAVs are byte-identical to the
+previous report. Generated music and reports remain outside the repository.
+
 ## Verification matrix
 
 Follow `AGENTS.md`; do not run broad checks for documentation-only edits.

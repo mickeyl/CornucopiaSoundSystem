@@ -26,10 +26,15 @@ struct SIDSoundTraits: Sendable {
     /// The MIDI note of the sound's first tone, which the codes measure
     /// from. The fit decides later which note the sound is played on.
     let note: Int
+    let vibratoRegion: SIDVibratoRegion?
     let codes: [Code]
     /// The same with noise measured against the note too: what the codes
     /// are when the sound's noise follows the note.
     let relativeCodes: [Code]
+    /// Vibrato is removed only for sequence fitting. Grouping keeps the
+    /// captured signature so different modulation programs stay distinct.
+    let sequenceCodes: [Code]?
+    let relativeSequenceCodes: [Code]?
 
     var attackDecay: UInt8 { performance.frames[0].voice.attackDecay }
     var sustainRelease: UInt8 { performance.frames[0].voice.sustainRelease }
@@ -48,8 +53,18 @@ struct SIDSoundTraits: Sendable {
             return SIDPitchMeasure.pitch(frequency: frame.voice.frequency, profile: profile).map { $0 - tuningOffset - offset - slides }
         }
         self.pitches = pitches
+        let tonalPitches = zip(pitches, performance.frames).map { $1.voice.waveform.contains(.noise) ? nil : $0 }
+        let candidate = SIDVibratoRegion.find(pitches: tonalPitches, held: performance.frames.count)
+        // A single instrument vibrato keeps running for the whole note.
+        // Do not erase pitch steps from a phrase that later leaves it.
+        let region = candidate.flatMap { $0.calls.upperBound >= performance.heldFrames ? $0 : nil }
         let notes = zip(performance.frames, pitches).map { frame, pitch -> (note: Int, isNoise: Bool)? in
             pitch.map { (SIDPitchMeasure.midiNote(ofPitch: $0), frame.voice.waveform.contains(.noise)) }
+        }
+        let sequenceNotes = zip(performance.frames.indices, zip(performance.frames, pitches)).map { call, entry -> (note: Int, isNoise: Bool)? in
+            let (frame, rawPitch) = entry
+            let pitch = region.map { $0.calls.contains(call) ? $0.centre : rawPitch } ?? rawPitch
+            return pitch.map { (SIDPitchMeasure.midiNote(ofPitch: $0), frame.voice.waveform.contains(.noise)) }
         }
         // The first tone and not the most frequent one: a short note of a
         // sound and a long one begin alike, while what they have most of
@@ -61,6 +76,13 @@ struct SIDSoundTraits: Sendable {
 
         codes = Self.codes(of: performance, notes: notes, note: note, noiseIsFixed: true)
         relativeCodes = Self.codes(of: performance, notes: notes, note: note, noiseIsFixed: false)
+        let tonalSequence = region.map { _ in Self.codes(of: performance, notes: sequenceNotes, note: note, noiseIsFixed: true) }
+        // A vibrato after an unrepresentable glide would run on top of a
+        // clipped sequence. Keep that phrase on its established fit.
+        let fits = tonalSequence.map { SIDSeriesShape.stepProgram(for: $0).isExact } ?? false
+        sequenceCodes = fits ? tonalSequence : nil
+        relativeSequenceCodes = fits ? Self.codes(of: performance, notes: sequenceNotes, note: note, noiseIsFixed: false) : nil
+        vibratoRegion = fits ? region : nil
     }
 
     private static func codes(

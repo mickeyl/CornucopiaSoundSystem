@@ -78,11 +78,12 @@ public struct SIDSoundImport: Sendable {
             capture: capture, sounds: traits, groupOfSound: groupOfSound, staticFilter: filterUse.staticSetting
         )
 
+        var groupFits = groups.map { SIDSoundFitter.fit($0, in: context) }
+        SIDFilterRefinement.refine(&groupFits, groups: groups, context: context, idleFilter: filterUse.usualSetting)
         // Groups whose instruments came out equal are one instrument.
         var fitted: [SIDFittedSound] = []
         var members: [[Int]] = []
-        for group in groups {
-            let sound = SIDSoundFitter.fit(group, in: context)
+        for (group, sound) in zip(groups, groupFits) {
             if let same = fitted.firstIndex(where: {
                 $0.instrument.isSameSound(as: sound.instrument) && $0.hasProgrammedGate == sound.hasProgrammedGate
             }) {
