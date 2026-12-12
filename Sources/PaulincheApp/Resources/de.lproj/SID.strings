@@ -202,8 +202,6 @@
 "Export SID File…" = "SID-Datei exportieren …";
 "Building %@" = "%@ wird gebaut";
 "SID file build failed (exit %lld): %@" = "Bau der SID-Datei fehlgeschlagen (Exit %lld): %@";
-"Import Sounds from SID File…" = "Klänge aus SID-Datei importieren …";
-"Import Sounds from SID File" = "Klänge aus SID-Datei importieren";
 "Sound import cancelled" = "Klang-Import abgebrochen";
 "Close the current song to import sounds from a SID file?" = "Aktuellen Song schließen, um Klänge aus einer SID-Datei zu importieren?";
 "The current song has unsaved edits. Save before closing it, continue without saving, or cancel." = "Der aktuelle Song hat ungesicherte Änderungen. Vor dem Schließen sichern, ohne Sichern schließen oder abbrechen.";
@@ -271,7 +269,6 @@
 "Worst Match" = "Schlechteste Übereinstimmung";
 "Add to Song" = "Zum Song hinzufügen";
 "Adds the chosen sounds as instruments to the C64 song that is open." = "Fügt die gewählten Klänge dem geöffneten C64-Song als Instrumente hinzu.";
-"Open as New C64 Song" = "Als neuen C64-Song öffnen";
 "Opens a new C64 song with the chosen sounds as instruments and one pattern for each." = "Öffnet einen neuen C64-Song mit den gewählten Klängen als Instrumenten und je einem Pattern.";
 "Opened %@ of %@ as a new song" = "%1$@ aus %2$@ als neuen Song geöffnet";
 "Added %@ of %@ to the song" = "%1$@ aus %2$@ zum Song hinzugefügt";
@@ -283,3 +280,23 @@
 "The step sequence does not fit: only its beginning is played, then the last step holds." = "Die Schrittsequenz passt nicht: Nur ihr Anfang wird abgespielt, danach bleibt der letzte Schritt stehen.";
 
 "Digi sample for channel 4. Converted to the sample player's fixed rate; not a bit-exact reconstruction." = "Digi-Sample für Kanal 4. Auf die feste Samplerate des Sample-Players umgerechnet; keine bitgenaue Rekonstruktion.";
+
+"Building editable patterns…" = "Bearbeitbare Patterns werden erstellt …";
+"Song import unavailable. %@" = "Song-Import nicht verfügbar. %@";
+"Entire recording · %lld patterns · %lld orders · Speed %lld" = "Gesamte Aufnahme · %lld Patterns · %lld Positionen · Speed %lld";
+"Uses all detected sounds. Timing and pattern boundaries are reconstructed." = "Alle erkannten Klänge werden verwendet. Timing und Pattern-Grenzen sind rekonstruiert.";
+"Approximate slide rows: %lld · Omitted legatos: %lld · Omitted digi triggers: %lld" = "Angenäherte Slide-Zeilen: %lld · Ausgelassene Legatos: %lld · Ausgelassene Digi-Einsätze: %lld";
+"C64 export blocked. See the target check for details." = "C64-Export blockiert. Details stehen in der Zielprüfung.";
+"Import Song (Experimental)" = "Song importieren (experimentell)";
+"Opens the recorded interval as a new C64 song with editable patterns. Ignores the sound selection." = "Öffnet die Aufnahme als neuen C64-Song mit bearbeitbaren Patterns, unabhängig von der Klangauswahl.";
+"Too many rows. Record a shorter interval." = "Zu viele Zeilen. Nimm einen kürzeren Abschnitt auf.";
+"No playable arrangement could be reconstructed." = "Aus dieser Aufnahme ließ sich kein spielbares Arrangement erstellen.";
+"Opened the recorded arrangement of %@" = "Aufgenommenes Arrangement von %@ geöffnet";
+"Import SID Sounds or Song…" = "SID-Klänge oder Song importieren …";
+"Import SID Sounds or Song" = "SID-Klänge oder Song importieren";
+"Open Sound Collection" = "Klangsammlung öffnen";
+"Save & Import" = "Sichern und importieren";
+"Import Without Saving" = "Ohne Sichern importieren";
+"Replace the current song with the recorded arrangement?" = "Aktuellen Song durch das aufgenommene Arrangement ersetzen?";
+"Song import cancelled" = "Song-Import abgebrochen";
+"importing the SID arrangement" = "Importieren des SID-Arrangements";

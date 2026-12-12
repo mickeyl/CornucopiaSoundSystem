@@ -202,8 +202,6 @@
 "Export SID File…" = "Export SID File…";
 "Building %@" = "Building %@";
 "SID file build failed (exit %lld): %@" = "SID file build failed (exit %lld): %@";
-"Import Sounds from SID File…" = "Import Sounds from SID File…";
-"Import Sounds from SID File" = "Import Sounds from SID File";
 "Sound import cancelled" = "Sound import cancelled";
 "Close the current song to import sounds from a SID file?" = "Close the current song to import sounds from a SID file?";
 "The current song has unsaved edits. Save before closing it, continue without saving, or cancel." = "The current song has unsaved edits. Save before closing it, continue without saving, or cancel.";
@@ -271,7 +269,6 @@
 "Worst Match" = "Worst Match";
 "Add to Song" = "Add to Song";
 "Adds the chosen sounds as instruments to the C64 song that is open." = "Adds the chosen sounds as instruments to the C64 song that is open.";
-"Open as New C64 Song" = "Open as New C64 Song";
 "Opens a new C64 song with the chosen sounds as instruments and one pattern for each." = "Opens a new C64 song with the chosen sounds as instruments and one pattern for each.";
 "Opened %@ of %@ as a new song" = "Opened %@ of %@ as a new song";
 "Added %@ of %@ to the song" = "Added %@ of %@ to the song";
@@ -283,3 +280,23 @@
 "The step sequence does not fit: only its beginning is played, then the last step holds." = "The step sequence does not fit: only its beginning is played, then the last step holds.";
 
 "Digi sample for channel 4. Converted to the sample player's fixed rate; not a bit-exact reconstruction." = "Digi sample for channel 4. Converted to the sample player's fixed rate; not a bit-exact reconstruction.";
+
+"Building editable patterns…" = "Building editable patterns…";
+"Song import unavailable. %@" = "Song import unavailable. %@";
+"Entire recording · %lld patterns · %lld orders · Speed %lld" = "Entire recording · %lld patterns · %lld orders · Speed %lld";
+"Uses all detected sounds. Timing and pattern boundaries are reconstructed." = "Uses all detected sounds. Timing and pattern boundaries are reconstructed.";
+"Approximate slide rows: %lld · Omitted legatos: %lld · Omitted digi triggers: %lld" = "Approximate slide rows: %lld · Omitted legatos: %lld · Omitted digi triggers: %lld";
+"C64 export blocked. See the target check for details." = "C64 export blocked. See the target check for details.";
+"Import Song (Experimental)" = "Import Song (Experimental)";
+"Opens the recorded interval as a new C64 song with editable patterns. Ignores the sound selection." = "Opens the recorded interval as a new C64 song with editable patterns. Ignores the sound selection.";
+"Too many rows. Record a shorter interval." = "Too many rows. Record a shorter interval.";
+"No playable arrangement could be reconstructed." = "No playable arrangement could be reconstructed.";
+"Opened the recorded arrangement of %@" = "Opened the recorded arrangement of %@";
+"Import SID Sounds or Song…" = "Import SID Sounds or Song…";
+"Import SID Sounds or Song" = "Import SID Sounds or Song";
+"Open Sound Collection" = "Open Sound Collection";
+"Save & Import" = "Save & Import";
+"Import Without Saving" = "Import Without Saving";
+"Replace the current song with the recorded arrangement?" = "Replace the current song with the recorded arrangement?";
+"Song import cancelled" = "Song import cancelled";
+"importing the SID arrangement" = "importing the SID arrangement";

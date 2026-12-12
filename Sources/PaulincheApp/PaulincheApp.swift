@@ -200,7 +200,7 @@ struct PaulincheApp: App {
                     }
                     .keyboardShortcut("i", modifiers: [.command, .shift])
 
-                    Button(SIDStrings.text("Import Sounds from SID File…")) {
+                    Button(SIDStrings.text("Import SID Sounds or Song…")) {
                         presentMainWindow()
                         model.importSIDSoundsWithPanel()
                     }

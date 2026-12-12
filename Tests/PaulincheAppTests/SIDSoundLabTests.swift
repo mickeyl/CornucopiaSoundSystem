@@ -208,6 +208,26 @@ final class SIDSoundLabTests: XCTestCase {
         XCTAssertEqual(model.state.song.instruments.count, instrumentCount)
     }
 
+    func testArrangementOpensTheRecordingIndependentlyOfSoundSelection() async throws {
+        let model = PaulincheAppModel()
+        defer { model.stop() }
+        let session = try session(withDigi: true)
+        model.sidSoundLab = session
+        session.chosenSounds = []
+        await session.prepareArrangement()
+        guard case let .ready(sketch, _) = session.arrangement else { return XCTFail("No arrangement") }
+        model.openSIDSoundLabArrangement()
+        XCTAssertEqual(model.state.song, sketch.song)
+        XCTAssertEqual(model.state.song.title, session.imported.title)
+        XCTAssertEqual(model.state.song.instruments.count, session.soundCount)
+        XCTAssertTrue(model.state.song.patterns.flatMap(\.rows).contains { $0.cells[3].note != nil })
+        XCTAssertTrue(session.chosenSounds.isEmpty)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".paulinche")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try ProjectStore.save(model.state.song, to: url)
+        XCTAssertEqual(try ProjectStore.load(from: url), sketch.song)
+    }
+
     func testTheChosenSoundsOpenAsANewC64Song() throws {
         let model = PaulincheAppModel()
         defer { model.stop() }
@@ -289,6 +309,7 @@ final class SIDSoundLabTests: XCTestCase {
         let model = PaulincheAppModel()
         defer { model.stop() }
         let session = try session(withDigi: true)
+        await session.prepareArrangement()
         session.chosenSounds.remove(1)
         for index in session.allSoundIndices {
             await session.prepareAudition(ofSound: index)

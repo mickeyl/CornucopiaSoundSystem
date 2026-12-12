@@ -1678,6 +1678,37 @@ digi rate are unchanged. The listening comparison includes all 14 original,
 previous and new examples; all original WAVs are byte-identical to the
 previous report. Generated music and reports remain outside the repository.
 
+## Experimental editable song import
+
+`SIDSongSketch` projects the fitted performance from Phase 10 onto native
+tracker rows. The sound collection and Add to Song still use the selection.
+Import Song and CLI `--arrangement` take the entire recorded performance.
+The project contains ordinary instruments, patterns and orders. No trace,
+emulator, new playback command or change to either target kernel is required.
+
+- Trim leading silence and keep the interval from the first detected event
+  through capture end. The source order list, bar lines and loop are unknown.
+- Prefer the coarsest grid from eight down to two PAL calls with at most
+  one delayed onset in five and no conflicting note or release. Fall back
+  to one call. Use EDx/ECx, note off and legato, splitting rows with Fxx
+  for sample triggers and legato changes. Restore speed across a wrap.
+- A release takes precedence over a simultaneous legato. Keep the last digi
+  trigger per PAL call. A slide has only one effect column and no movement
+  on tick zero. Report approximations and dropped events in the lab and CLI.
+- Reuse identical 64-row blocks, growing to 128 or 256 only for the order
+  limit. Refuse unrepresentable captures. Check the compiled song separately
+  against C64 budgets so that oversized projects remain editable on the Mac.
+
+Verification compares every chip register frame after project save and reload
+against the fitted Sound Lab performance, excluding digi audio. This isolates
+tracker conversion from instrument fitting. Alien Part 1 (190 s) matched
+9,676/9,676 frames and Master of Magic (180 s) matched 9,174/9,174.
+Crazy Comets (180 s) matched 8,886/9,174 with 56 approximate slide rows.
+Arkanoid (180 s) matched 7,264/9,113 with 338 omitted legatos and all 1,451
+digi triggers retained. Its target check blocked export at 54,887 of 49,152
+bytes. Keep fixtures synthetic in `SIDSongSketchTests`, `SIDVolumeDigiImportTests`
+and `SIDSoundLabTests`.
+
 ## Verification matrix
 
 Follow `AGENTS.md`; do not run broad checks for documentation-only edits.

@@ -32,7 +32,7 @@ struct SIDSoundLabFooter: View {
             .disabled(session.chosenSounds.isEmpty || model.song.soundTarget != .commodoreSID)
             .help(SIDStrings.text("Adds the chosen sounds as instruments to the C64 song that is open."))
             // Prominent, but not the Return key: it replaces the open song.
-            Button(SIDStrings.text("Open as New C64 Song")) {
+            Button(SIDStrings.text("Open Sound Collection")) {
                 model.openSIDSoundLabSong()
             }
             .buttonStyle(.borderedProminent)

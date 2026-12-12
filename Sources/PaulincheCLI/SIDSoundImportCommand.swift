@@ -19,6 +19,7 @@ func importSIDSounds(arguments: [String]) throws {
         --song N          Subtune (default: file's starting subtune)
         --seconds S       Recording length (default: 90 seconds)
         --output FILE     Save fitted instruments as a project
+        --arrangement FILE Save the recorded interval as an experimental editable song
         --render DIR      Render whole recording and re-performance to WAV
         --report DIR      Write standalone index.html, per-sound WAVs and manifest.json
         --literal-pitch   Keep all pitch movement in instruments (baseline comparison)
@@ -37,6 +38,7 @@ func importSIDSounds(arguments: [String]) throws {
     var song: Int?
     var seconds = 90.0
     var outputURL: URL?
+    var arrangementURL: URL?
     var renderURL: URL?
     var reportURL: URL?
     var outputsJSON = false
@@ -53,6 +55,7 @@ func importSIDSounds(arguments: [String]) throws {
         switch arguments[index] {
             case "--song": song = Int(try value())
             case "--seconds": seconds = Double(try value()) ?? seconds
+            case "--arrangement": arrangementURL = URL(fileURLWithPath: try value())
             case "--output": outputURL = URL(fileURLWithPath: try value())
             case "--render": renderURL = URL(fileURLWithPath: try value(), isDirectory: true)
             case "--report": reportURL = URL(fileURLWithPath: try value(), isDirectory: true)
@@ -65,6 +68,9 @@ func importSIDSounds(arguments: [String]) throws {
         index += 1
     }
 
+    if let arrangementURL, arrangementURL.standardizedFileURL == outputURL?.standardizedFileURL {
+        throw CLIError.invalidArguments("Use separate paths for --arrangement and --output")
+    }
     if studiesPitchCurves && reportURL == nil {
         throw CLIError.invalidArguments("--pitch-prototype requires --report DIR; prototypes cannot be saved or exported")
     }
@@ -74,6 +80,18 @@ func importSIDSounds(arguments: [String]) throws {
     let result = imported.result
     let title = imported.title
 
+    if let arrangementURL {
+        let sketch = try SIDSongSketch(imported: result, title: title)
+        try ProjectStore.save(sketch.song, to: arrangementURL)
+        let report = SIDTargetAnalyzer.analyze(song: sketch.song)
+        let summary = [
+            "Experimental arrangement: \(sketch.song.patterns.count) patterns",
+            "\(sketch.song.orders.count) orders", "speed \(sketch.song.speed)", "start frame \(sketch.firstFrame)",
+            "approximated slide rows \(sketch.approximatedSlides)", "omitted legatos \(sketch.omittedLegatos)",
+            "omitted digi triggers \(sketch.omittedDigiTriggers)", "C64 target: \(report.status)"
+        ]
+        fputs(summary.joined(separator: ", ") + "\n", stderr)
+    }
     if outputsJSON {
         try printSIDSoundImportJSON(result, recording: recording)
     } else {

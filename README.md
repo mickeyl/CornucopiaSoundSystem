@@ -153,8 +153,8 @@ or an RSID when the song uses samples; `make sid-file PROJECT=…` from the
 shell, which also checks the file in `vsid`). Their
 generator lives in `Studies/SIDDemos`.
 
-**File > Import Sounds from SID File…** turns the sounds of a `.sid` file into
-editable C64 instruments. It does not transcribe the song. The tune runs for
+**File > Import SID Sounds or Song…** opens a `.sid` file for instrument
+extraction or experimental song transcription. By default the tune runs for
 90 seconds in `vsid` (VICE), every write to the SID is recorded, and each
 voice is cut into sounds from one opening of the gate to the next. Sounds that
 behave alike become one instrument: envelope, waveform and arpeggio steps,
@@ -167,10 +167,26 @@ by control, envelope, pitch, pulse width and filter. Next to that are two
 strips to listen to: the tune's own longest note with the sound, alone on the
 chip, and the instrument playing the same note. **Compare the Whole Tune**
 does the same for the recording and all instruments together. Another subtune
-or length is one **Record Again** away. From there, **Open as New C64 Song**
+or length is one **Record Again** away. From there, **Open Sound Collection**
 makes a song of the chosen sounds, with one pattern per instrument that plays
 it at the note and length the tune used, and **Add to Song** adds them to the
 C64 song that is open.
+
+**Import Song (Experimental)** opens the recording as an editable C64 song.
+It uses every detected sound regardless of the selection. Recording starts at
+the chosen subtune and defaults to 90 seconds. The project starts at the first
+detected event and loops the captured interval. Pattern boundaries and speed
+are inferred. Identical blocks share a pattern, so editing one changes every
+occurrence. Check the lab for approximate slides, skipped events and export
+limits before opening. The whole-tune comparison auditions the fitted notes
+before conversion to tracker rows.
+
+To save the arrangement from the shell, use `--arrangement`. The optional
+`--output` flag saves a separate collection of instrument examples.
+
+```bash
+swift run paulinche import-sid-sounds /path/tune.sid --seconds 180 --arrangement /tmp/song.paulinche
+```
 
 Volume-register digis (including Galway-style counters and two-level digi
 waves) are separated from the three SID voices before fitting. The melodic

@@ -33,6 +33,25 @@ final class SIDVolumeDigiImportTests: XCTestCase {
         return writes.sorted { $0.cycle < $1.cycle }
     }
 
+    func testDigiStartsOnItsPALFrameAndCollisionsAreReported() throws {
+        let recording = try SIDVolumeDigiImport.record(writes: source())
+        var result = SIDSoundImport(capture: recording.melodic)
+        var digi = try XCTUnwrap(recording.digi)
+        digi.triggers.insert(digi.triggers[0], at: 0)
+        result.digi = digi
+        let sketch = try SIDSongSketch(imported: result, title: "Digi")
+        XCTAssertEqual(sketch.omittedDigiTriggers, 1)
+        let program = try XCTUnwrap(SIDProgramCompiler.compile(song: sketch.song).program)
+        var kernel = SIDPlayerKernel(program: program)
+        var buffer = SIDPlayerCallBuffer()
+        var starts: [Int] = []
+        for frame in sketch.firstFrame..<result.frameCount {
+            kernel.advancePlayerCall(into: &buffer)
+            if case .start = buffer.transport.sampleCommand { starts.append(frame) }
+        }
+        XCTAssertEqual(starts, digi.triggers.dropFirst().map { $0.cycle / SIDTargetProfile.c64PAL.cyclesPerPlayerCall })
+    }
+
     func testDigiIsSeparatedDeduplicatedAndOriginalTimingIsPreserved() throws {
         let writes = source()
         let recording = try SIDVolumeDigiImport.record(writes: writes)

@@ -25,6 +25,36 @@ final class SIDSoundLabSession: Identifiable {
         case failed
     }
 
+    enum Arrangement {
+        case preparing
+        case ready(SIDSongSketch, targetBlocked: Bool)
+        case failed(String)
+    }
+
+    private(set) var arrangement = Arrangement.preparing
+
+    func prepareArrangement() async {
+        guard case .preparing = arrangement else { return }
+        let imported = imported
+        let result = await Task.detached(priority: .userInitiated) {
+            Result {
+                let sketch = try SIDSongSketch(imported: imported.result, title: imported.title)
+                return (sketch, SIDTargetAnalyzer.analyze(song: sketch.song).status == .blocked)
+            }
+        }.value
+        guard !Task.isCancelled else { return }
+        switch result {
+            case let .success((sketch, blocked)):
+                arrangement = .ready(sketch, targetBlocked: blocked)
+            case let .failure(SIDSongSketch.Failure.compilation(issue)):
+                arrangement = .failed(SIDCompileIssueDescription.text(for: issue))
+            case .failure(SIDSongSketch.Failure.tooLong):
+                arrangement = .failed(SIDStrings.text("Too many rows. Record a shorter interval."))
+            case .failure:
+                arrangement = .failed(SIDStrings.text("No playable arrangement could be reconstructed."))
+        }
+    }
+
     enum Order: String, CaseIterable, Identifiable {
         case mostUsed
         case bestMatch

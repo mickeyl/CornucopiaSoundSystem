@@ -8,7 +8,7 @@ extension PaulincheAppModel {
     /// sound lab with instruments fitted to its sounds.
     func importSIDSoundsWithPanel() {
         let panel = NSOpenPanel()
-        panel.title = SIDStrings.text("Import Sounds from SID File")
+        panel.title = SIDStrings.text("Import SID Sounds or Song")
         if let type = UTType(filenameExtension: "sid") { panel.allowedContentTypes = [type] }
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
@@ -60,6 +60,17 @@ extension PaulincheAppModel {
                     failSIDSoundLab(SIDSoundImportText.failure(error, fileName: name))
             }
         }
+    }
+
+    /// The arrangement uses every recorded voice, independently of the
+    /// instrument selection in the lab.
+    func openSIDSoundLabArrangement() {
+        guard !isImportingSIDSounds, !isImportingModule, let session = sidSoundLab,
+              case let .ready(sketch, _) = session.arrangement else { return }
+        sidSoundLabFailure = nil
+        stopSIDSoundLabAudition()
+        stopInstrumentPreview()
+        openImportedSIDSounds(sketch.song, tune: session.imported.title, arrangement: true)
     }
 
     /// Opens a new C64 song with the sounds chosen in the lab, after the

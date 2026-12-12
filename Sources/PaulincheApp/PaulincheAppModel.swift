@@ -128,7 +128,7 @@ private enum ProjectResetIntent: Equatable {
     case percussiveChipDemoSong
     case hybridWavetableDemoSong
     case demoProject(BundledDemoProject)
-    case importedSIDSounds(tune: String)
+    case importedSIDSounds(tune: String, arrangement: Bool = false)
 
     var promptVerb: String {
         switch self {
@@ -150,12 +150,14 @@ private enum ProjectResetIntent: Equatable {
             case .percussiveChipDemoSong: "generating the percussive chip demo song"
             case .hybridWavetableDemoSong: "generating the hybrid wavetable demo song"
             case let .demoProject(demo): String(localized: "opening the \(demo.rawValue) demo project", table: "DemoProjects", bundle: .module)
-            case let .importedSIDSounds(tune): "importing the sounds of \(tune)"
+            case .importedSIDSounds(_, true): SIDStrings.text("importing the SID arrangement")
+            case let .importedSIDSounds(tune, false): "importing the sounds of \(tune)"
         }
     }
 
     var saveButtonTitle: String {
         switch self {
+            case .importedSIDSounds(_, true): SIDStrings.text("Save & Import")
             case .closeForSIDSoundImport: SIDStrings.text("Save & Close")
             default: "Save & \(promptVerb)"
         }
@@ -163,6 +165,7 @@ private enum ProjectResetIntent: Equatable {
 
     var discardButtonTitle: String {
         switch self {
+            case .importedSIDSounds(_, true): SIDStrings.text("Import Without Saving")
             case .closeForSIDSoundImport: SIDStrings.text("Close Without Saving")
             default: "\(promptVerb) Without Saving"
         }
@@ -170,13 +173,14 @@ private enum ProjectResetIntent: Equatable {
 
     var cancelButtonTitle: String {
         switch self {
-            case .closeForSIDSoundImport: SIDStrings.text("Cancel")
+            case .closeForSIDSoundImport, .importedSIDSounds(_, true): SIDStrings.text("Cancel")
             default: "Cancel"
         }
     }
 
     var alertMessageText: String {
         switch self {
+            case .importedSIDSounds(_, true): SIDStrings.text("Replace the current song with the recorded arrangement?")
             case .closeForSIDSoundImport: SIDStrings.text("Close the current song to import sounds from a SID file?")
             default: "\(promptVerb) \(visibleProjectTypeName)?"
         }
@@ -184,7 +188,7 @@ private enum ProjectResetIntent: Equatable {
 
     var alertInformativeText: String {
         switch self {
-            case .closeForSIDSoundImport:
+            case .closeForSIDSoundImport, .importedSIDSounds(_, true):
                 SIDStrings.text("The current song has unsaved edits. Save before closing it, continue without saving, or cancel.")
             default:
                 "The current song has unsaved edits. Save before \(promptAction), continue without saving, or cancel."
@@ -200,7 +204,8 @@ private enum ProjectResetIntent: Equatable {
             case .percussiveChipDemoSong: "Demo song generation cancelled"
             case .hybridWavetableDemoSong: "Demo song generation cancelled"
             case .demoProject: String(localized: "Demo project opening cancelled", table: "DemoProjects", bundle: .module)
-            case .importedSIDSounds: SIDStrings.text("Sound import cancelled")
+            case .importedSIDSounds(_, true): SIDStrings.text("Song import cancelled")
+            case .importedSIDSounds(_, false): SIDStrings.text("Sound import cancelled")
         }
     }
 
@@ -213,7 +218,8 @@ private enum ProjectResetIntent: Equatable {
             case .percussiveChipDemoSong: "Generated OCS-compatible percussive chip demo song"
             case .hybridWavetableDemoSong: "Generated OCS-compatible hybrid wavetable demo song"
             case let .demoProject(demo): String(localized: "Opened \(demo.rawValue) demo project", table: "DemoProjects", bundle: .module)
-            case let .importedSIDSounds(tune): SIDStrings.text("Imported the sounds of \(tune)")
+            case let .importedSIDSounds(tune, true): SIDStrings.text("Opened the recorded arrangement of \(tune)")
+            case let .importedSIDSounds(tune, false): SIDStrings.text("Imported the sounds of \(tune)")
         }
     }
 }
@@ -6606,8 +6612,8 @@ final class PaulincheAppModel {
     /// Makes `song`, the instruments imported from a SID tune, the open
     /// song. false when the user kept the song that was open.
     @discardableResult
-    func openImportedSIDSounds(_ song: PaulincheSong, tune: String) -> Bool {
-        resetProject(intent: .importedSIDSounds(tune: tune), payload: .demoSong(song))
+    func openImportedSIDSounds(_ song: PaulincheSong, tune: String, arrangement: Bool = false) -> Bool {
+        resetProject(intent: .importedSIDSounds(tune: tune, arrangement: arrangement), payload: .demoSong(song))
     }
 
     func generatePercussiveChipDemoSong() {

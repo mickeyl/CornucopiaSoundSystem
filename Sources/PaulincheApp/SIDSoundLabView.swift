@@ -52,6 +52,11 @@ struct SIDSoundLabView: View {
             }
             .listStyle(.inset)
             Divider()
+            SIDSoundLabArrangement(model: model, session: session)
+                .padding(.horizontal, Design.Spacing.lg)
+                .padding(.vertical, Design.Spacing.md)
+                .task(id: session.id) { await session.prepareArrangement() }
+            Divider()
             SIDSoundLabFooter(model: model, session: session)
                 .padding(Design.Spacing.lg)
         }
@@ -69,7 +74,7 @@ struct SIDSoundLabView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 380)
-            Button(SIDStrings.text("Import Sounds from SID File…")) {
+            Button(SIDStrings.text("Import SID Sounds or Song…")) {
                 model.importSIDSoundsWithPanel()
             }
             .disabled(model.isImportingSIDSounds)
