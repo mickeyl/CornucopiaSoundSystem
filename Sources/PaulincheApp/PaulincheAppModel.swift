@@ -4678,6 +4678,10 @@ final class PaulincheAppModel {
     }
 
     func openSupportedSongFile(_ url: URL) {
+        if SupportedSongFile.opensSoundLab(url) {
+            importSIDSounds(from: url)
+            return
+        }
         guard let kind = SupportedSongFile.kind(for: url) else {
             statusMessage = "Unsupported file: \(url.lastPathComponent)"
             return

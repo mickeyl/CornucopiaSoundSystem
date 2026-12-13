@@ -182,6 +182,40 @@ final class SIDSoundLabTests: XCTestCase {
         XCTAssertEqual(model.state.song.instruments.count, before)
     }
 
+    func testTrackerDropRoutesFileProviderToSIDLab() async throws {
+        let model = PaulincheAppModel()
+        defer { model.stop() }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".sid")
+        try Data().write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let provider = NSItemProvider(object: url as NSURL)
+        XCTAssertTrue(ContentView(model: model).handleDrop([provider]))
+        // An empty fixture exercises the complete drop path without running VICE.
+        for _ in 0..<200 where model.sidSoundLabFailure == nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertNotNil(model.sidSoundLabOpenRequestID)
+        XCTAssertNotNil(model.sidSoundLabFailure)
+        XCTAssertEqual(model.state.song.soundTarget, .commodoreSID)
+    }
+
+    func testDroppedSIDStartsRecordingAndOpensLabOnlyOnce() {
+        let model = PaulincheAppModel()
+        defer { model.stop() }
+        let url = URL(fileURLWithPath: "/nonexistent/drop.SiD")
+        XCTAssertFalse(SupportedSongFile.opensSoundLab(url.deletingLastPathComponent().appendingPathComponent("folder.sid", isDirectory: true)))
+        XCTAssertFalse(SupportedSongFile.opensSoundLab(url.appendingPathExtension("mod")))
+        model.openSupportedSongFile(url)
+        XCTAssertEqual(model.state.song.soundTarget, .commodoreSID)
+        XCTAssertEqual(model.importingSIDSoundsFileName, "drop.SiD")
+        let request = model.sidSoundLabOpenRequestID
+        XCTAssertNotNil(request)
+        model.openSupportedSongFile(URL(fileURLWithPath: "/nonexistent/second.sid"))
+        XCTAssertEqual(model.sidSoundLabOpenRequestID, request)
+        XCTAssertEqual(model.importingSIDSoundsFileName, "drop.SiD")
+    }
+
     func testTheImportContextReplacesAnUneditedOCSSongWithAC64Song() throws {
         let model = PaulincheAppModel()
         defer { model.stop() }

@@ -153,15 +153,16 @@ or an RSID when the song uses samples; `make sid-file PROJECT=…` from the
 shell, which also checks the file in `vsid`). Their
 generator lives in `Studies/SIDDemos`.
 
-**File > Import SID Sounds or Song…** opens a `.sid` file for instrument
-extraction or experimental song transcription. By default the tune runs for
+Drop a `.sid` file on the tracker or choose **File > Import SID Sounds or Song…**
+to start recording in the SID Sound Lab. By default the tune runs for
 90 seconds in `vsid` (VICE), every write to the SID is recorded, and each
 voice is cut into sounds from one opening of the gate to the next. Sounds that
 behave alike become one instrument: envelope, waveform and arpeggio steps,
 pulse and filter tables, vibrato.
 
-The result opens in the **SID Sound Lab** (also in the Window menu), and the
-song you have open stays as it is. The lab lists the sounds, most used first,
+An open C64 song stays unchanged during analysis. For an Amiga song, the
+app offers to save any edits before switching to an empty C64 song.
+The lab lists the sounds, most used first,
 each with the share of the tune's player calls its instrument repeats, split
 by control, envelope, pitch, pulse width and filter. Next to that are two
 strips to listen to: the tune's own longest note with the sound, alone on the

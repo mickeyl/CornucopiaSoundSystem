@@ -208,7 +208,7 @@ struct ContentView: View {
         model.isShowingWhatsNew = true
     }
 
-    private func handleDrop(_ providers: [NSItemProvider]) -> Bool {
+    func handleDrop(_ providers: [NSItemProvider]) -> Bool {
         loadDroppedFileURLs(from: providers) { urls in
             guard let url = urls.first else { return }
             model.openSupportedSongFile(url)
@@ -495,7 +495,7 @@ private struct DropOverlay: View {
                 VStack(spacing: 8) {
                     Image(systemName: "square.and.arrow.down")
                         .font(.system(size: 34, weight: .semibold))
-                    Text("Drop MOD, XM, or \(visibleApplicationShortName) Song")
+                    Text(SIDStrings.text("Drop MOD, XM, SID, or a \(visibleApplicationShortName) song"))
                         .font(.headline)
                 }
                 .foregroundStyle(Color.accentColor)
@@ -2087,7 +2087,7 @@ private struct SidebarInstrumentsSection: View {
                 let audioURLs = urls.filter(SupportedAudioSampleFile.isLikelyAudioSample)
                 if !audioURLs.isEmpty {
                     routeDroppedAudioFiles(audioURLs)
-                } else if let songURL = urls.first(where: { SupportedSongFile.kind(for: $0) != nil }) {
+                } else if let songURL = urls.first(where: { SupportedSongFile.opensSoundLab($0) || SupportedSongFile.kind(for: $0) != nil }) {
                     model.openSupportedSongFile(songURL)
                 } else {
                     model.importLibraryFilesAsInstruments(urls)

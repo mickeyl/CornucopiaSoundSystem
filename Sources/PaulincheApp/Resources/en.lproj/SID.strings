@@ -301,3 +301,4 @@
 "Song import cancelled" = "Song import cancelled";
 "importing the SID arrangement" = "importing the SID arrangement";
 "The arpeggio loops. Its pitch drift is approximated." = "The arpeggio loops. Its pitch drift is approximated.";
+"Drop MOD, XM, SID, or a %@ song" = "Drop MOD, XM, SID, or a %@ song";

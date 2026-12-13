@@ -61,6 +61,12 @@ enum SupportedSongFile: Equatable {
     ]
     static let dropContentTypes: [UTType] = [.fileURL]
 
+    // SID opens the Sound Lab before the user chooses what to import.
+    // It isn't a project or a module for the recent-song list.
+    static func opensSoundLab(_ url: URL) -> Bool {
+        url.isFileURL && !url.hasDirectoryPath && url.pathExtension.lowercased() == "sid"
+    }
+
     static func kind(for url: URL) -> SupportedSongFile? {
         switch url.pathExtension.lowercased() {
             case "paulinche":
