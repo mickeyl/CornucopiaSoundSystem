@@ -13,6 +13,34 @@ final class SIDPerformanceLegatoTests: XCTestCase {
               legatoNotes: [.init(firstCall: 24, midiNote: 58)])
     }
 
+    func testLongLeadKeepsDelayedVibratoAndInternalMelodyOnTheTrackerGrid() throws {
+        var lead = tone
+        lead.baseWaveform = .pulse
+        lead.vibrato = SIDVibrato(delayCalls: 12, halfPeriodCalls: 6, step: 16)
+        let changes = [64, 67, 62, 60].enumerated().map {
+            SIDReperformance.LegatoNote(firstCall: 126 + 30 * $0.offset, midiNote: $0.element)
+        }
+        let notes = [SIDReperformance.Note(frame: 0, voice: 0, instrument: 0, midiNote: 60,
+                                          releaseFrame: 228, legatoNotes: changes)]
+            + (0..<40).map { SIDReperformance.Note(frame: $0 * 6, voice: 1, instrument: 1, midiNote: 48) }
+        let capture = try XCTUnwrap(SIDReperformance.capture(notes: notes, instruments: [lead, tone],
+                                                             settings: settings, frames: 240))
+        let result = SIDSoundImport(capture: capture)
+        let note = try XCTUnwrap(result.notes.first { $0.voice == 0 })
+        XCTAssertEqual(note.legatoNotes, changes)
+        let fitted = result.sounds[note.instrument].instrument
+        XCTAssertEqual(fitted.vibrato?.halfPeriodCalls, 6)
+        XCTAssertEqual(fitted.vibrato?.delayCalls, 12)
+        let sketch = try SIDSongSketch(imported: result, title: "Lead")
+        XCTAssertEqual(sketch.song.speed, 6)
+        let program = try XCTUnwrap(SIDProgramCompiler.compile(song: sketch.song).program)
+        let played = SIDRegisterCapture(program: program, calls: 240)
+        for call in 0..<228 {
+            XCTAssertEqual(played.frames[call].voice(0).frequency, capture.frames[call].voice(0).frequency, accuracy: 40)
+            XCTAssertEqual(played.opensGate(voice: 0, frame: call), call == 0)
+        }
+    }
+
     func testHostArticulationMatchesNativeSlideRowsAndLegatoWithoutRetrigger() throws {
         var song = SIDSongFixture.song(instruments: [.sid(tone)], speed: 2, settings: settings)
         for row in 0..<12 {

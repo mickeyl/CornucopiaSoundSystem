@@ -81,6 +81,10 @@ public struct SIDSoundImport: Sendable {
 
         var groupFits = groups.map { SIDSoundFitter.fit($0, in: context) }
         SIDFilterRefinement.refine(&groupFits, groups: groups, context: context, idleFilter: filterUse.usualSetting)
+        if recognizesPerformanceSlides {
+            SIDPerformancePhraseFit.refine(&groupFits, groups: groups, traits: &traits, capture: capture,
+                                           tuningOffset: tuningOffset, profile: profile)
+        }
         // Groups whose instruments came out equal are one instrument.
         var fitted: [SIDFittedSound] = []
         var members: [[Int]] = []

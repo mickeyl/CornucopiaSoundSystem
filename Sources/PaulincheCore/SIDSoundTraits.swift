@@ -18,8 +18,8 @@ struct SIDSoundTraits: Sendable {
     }
 
     let performance: CapturedSIDPerformance
-    let pitchSlides: [SIDReperformance.PitchSlide]
-    let legatoNotes: [SIDReperformance.LegatoNote]
+    var pitchSlides: [SIDReperformance.PitchSlide]
+    var legatoNotes: [SIDReperformance.LegatoNote]
     /// Pitch per frame with the tune's tuning taken out; nil where the
     /// voice makes no tone.
     let pitches: [Int?]

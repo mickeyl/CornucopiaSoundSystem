@@ -18,6 +18,32 @@ final class SIDPerformanceArpeggioFitTests: XCTestCase {
             settings: .init(hardRestart: .off), frames: 80)!
     }
 
+    func testRepeatingChordUsesStepsThroughReleaseAndKeepsRowsUniform() throws {
+        let chords = [[0, 12, 7, 3], [0, 12, 7, 4]].map { intervals in
+            SIDInstrument(name: "Chord", baseWaveform: .sawtooth, sequence: .init(
+                steps: intervals.map { .init(pitch: .relative(semitones: $0)) }, loopStart: 0))
+        }
+        let notes = (0..<10).map { index in
+            SIDReperformance.Note(frame: index * 12, voice: 0, instrument: index % 2, midiNote: 52,
+                                  releaseFrame: index * 12 + 4)
+        }
+        let capture = try XCTUnwrap(SIDReperformance.capture(notes: notes, instruments: chords,
+                                                             settings: .init(hardRestart: .off), frames: 120))
+        let result = SIDSoundImport(capture: capture)
+        XCTAssertTrue(result.notes.contains { $0.legatoNotes != nil })
+        let sketch = try SIDSongSketch(imported: result, title: "Chords")
+        XCTAssertEqual(sketch.song.speed, 6)
+        XCTAssertEqual(sketch.omittedLegatos, 0)
+        XCTAssertEqual(sketch.song.patterns[0].rows.count, 20)
+        XCTAssertTrue(sketch.song.patterns[0].rows.allSatisfy { $0.cells[3].effect == nil })
+        let program = try XCTUnwrap(SIDProgramCompiler.compile(song: sketch.song).program)
+        let played = SIDRegisterCapture(program: program, calls: 120)
+        for call in 0..<120 {
+            XCTAssertEqual(played.frames[call].voice(0).frequency, capture.frames[call].voice(0).frequency, accuracy: 40)
+            XCTAssertEqual(played.frames[call].voice(0).isGated, capture.frames[call].voice(0).isGated)
+        }
+    }
+
     func testDifferentChordIntervalsShareTimbreAndKeepExecutableNotesIncludingRelease() throws {
         let capture = capture(contrasting: true)
         let result = SIDSoundImport(capture: capture)

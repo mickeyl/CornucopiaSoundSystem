@@ -36,8 +36,7 @@ public struct SIDSongSketch: Sendable {
         }
         var settings = imported.settings
         settings.hardRestart = .off
-        let instruments = imported.sounds.map { Instrument.sid($0.instrument) }
-            + (imported.drumResets.isEmpty ? [] : [.sid(SIDSoundImport.drumReset)])
+        let instruments = grid.tones.map(Instrument.sid)
             + (imported.digi?.sounds.map { Instrument.sample($0.instrument) } ?? [])
         let song = PaulincheSong(title: title, speed: grid.speed, orders: orders, patterns: patterns,
                                  instruments: instruments, soundTarget: .commodoreSID, sidSettings: settings)
@@ -55,6 +54,7 @@ private extension SIDSongSketch {
         let start: Int
         let end: Int
         let speed: Int
+        var tones: [SIDInstrument]
         var events: [Int: [Int: PatternCell]] = [:]
         var rates: [Int: [Int: Int]] = [:]
         var omittedDigis = 0
@@ -63,6 +63,8 @@ private extension SIDSongSketch {
 
         init(_ imported: SIDSoundImport) throws {
             let period = SIDTargetProfile.c64PAL.cyclesPerPlayerCall
+            tones = imported.sounds.map(\.instrument)
+            if !imported.drumResets.isEmpty { tones.append(SIDSoundImport.drumReset) }
             let notes = imported.notes
             let triggers = imported.digi?.triggers ?? []
             end = imported.frameCount
@@ -88,6 +90,14 @@ private extension SIDSongSketch {
                 let voice = note.voice
                 let limit = next[voice]
                 next[voice] = note.frame
+                if let chord = SIDPerformanceArpeggioFit.loop(for: note, tone: tones[note.instrument]) {
+                    let slot = tones.firstIndex { $0.isSameSound(as: chord) } ?? tones.count
+                    if slot < SIDSoundImport.instrumentLimit {
+                        if slot == tones.count { tones.append(chord) }
+                        events[note.frame]?[voice]?.instrument = slot
+                        continue
+                    }
+                }
                 for change in note.legatoNotes ?? [] {
                     let frame = note.frame + change.firstCall
                     guard frame > note.frame, frame < limit, events[frame]?[voice] == nil,
@@ -120,7 +130,7 @@ private extension SIDSongSketch {
                 // last one, which interrupts any earlier burst on that call.
                 if events[frame]?[channel] != nil { omittedDigis += 1 }
                 events[frame, default: [:]][channel] = PatternCell(note: digi.sounds[trigger.sound].instrument.rootNote,
-                    instrument: imported.sounds.count + (imported.drumResets.isEmpty ? 0 : 1) + trigger.sound)
+                    instrument: tones.count + trigger.sound)
             }
         }
 

@@ -1731,6 +1731,30 @@ in the new one. The count below -30 dBFS fell from 19 to zero. The additional ro
 the fitted performance. Alien retains 9,676/9,676. Both pass target checks,
 Crazy Comets with notes.
 
+### Repeating voicings and sustained leads (2026-12-13)
+
+When the lab has separated contrasting voicings from a shared sound, the
+arrangement can put a confirmed repeating chord back into a looped step
+sequence per voicing. This preserves the release and avoids one-tick rows
+for chord changes. Keep the original lab selection and use the existing
+legato fallback for nonperiodic or unsupported voicings.
+
+For clipped phrases on one gated waveform, look for a measured triangle
+lasting at least four cycles and several distinct internal pitch jumps.
+Fit the melody on the common onset grid with L00 and finite 1xx/2xx bends.
+Keep the candidate only if the kernel improves pitch matches for every
+member. The instrument has one vibrato depth and delay. Phase, changing
+depth, envelope changes and bends within a single row remain approximate.
+
+Martin Galway's Comic Bakery, starting subtune, 90 seconds, now keeps six
+calls per complete row. The lead enters at frame 2255 in pattern 5 instead
+of 9. Its 688 held calls contain 18 legato events and 29 slide sections.
+The held pitch score rose from 45.1% to 77.9%. After save and reload all 688
+lead voice frames match the fitted performance. The target check passed
+with cycle notes. The 24-tune survey (60 s, seed 1) retained 19 accepted
+tunes and unchanged aggregate scores. Synthetic fixtures cover the release,
+row lengths, vibrato delay and legato without new gate openings.
+
 ## Verification matrix
 
 Follow `AGENTS.md`; do not run broad checks for documentation-only edits.

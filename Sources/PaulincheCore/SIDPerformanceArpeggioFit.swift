@@ -1,3 +1,5 @@
+import Foundation
+
 /// Separates changing chord voicings only when several occurrences provide
 /// contrasting intervals with the same discrete contour and timbre. A fixed
 /// factory chord, octave blip or pitch sweep remains an instrument program.
@@ -47,5 +49,35 @@ enum SIDPerformanceArpeggioFit {
             }
         }
         return result
+    }
+}
+
+extension SIDPerformanceArpeggioFit {
+    /// Keep a single playable instrument in the lab. In the arrangement
+    /// a repeating voicing belongs in the step table so it can play across
+    /// note-off without a legato row (and speed change) on every tick.
+    static func loop(for note: SIDReperformance.Note, tone: SIDInstrument) -> SIDInstrument? {
+        guard let changes = note.legatoNotes, let last = changes.last,
+              changes.allSatisfy({ $0.continuesAfterRelease == true }),
+              last.firstCall < SIDStepSequence.stepCountRange.upperBound, note.pitchSlides == nil,
+              tone.pulseTable == nil, tone.filterProgram?.table == nil,
+              tone.sequence.steps.count == 1, var step = tone.sequence.steps.first,
+              case let .relative(base) = step.pitch else { return nil }
+        var offsets = [Int](repeating: 0, count: last.firstCall + 1)
+        for change in changes {
+            guard offsets.indices.contains(change.firstCall) else { return nil }
+            for i in change.firstCall..<offsets.count { offsets[i] = change.midiNote - note.midiNote }
+        }
+        guard let cycle = SIDSeriesShape.periodicTail(of: offsets, longestPeriod: offsets.count / 2),
+              cycle.start == 0, cycle.period >= 3, Set(offsets).count >= 3,
+              offsets.allSatisfy({ SIDStepSequence.Step.relativeSemitoneRange.contains(base + $0) }) else { return nil }
+        var chord = tone
+        chord.id = UUID()
+        chord.name += " [" + offsets.prefix(cycle.period).map(String.init).joined(separator: ",") + "]"
+        chord.sequence = SIDStepSequence(steps: offsets.prefix(cycle.period).map {
+            step.pitch = .relative(semitones: base + $0)
+            return step
+        }, loopStart: 0)
+        return chord
     }
 }
