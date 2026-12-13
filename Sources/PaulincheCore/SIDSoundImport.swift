@@ -40,6 +40,9 @@ public struct SIDSoundImport: Sendable {
     static let tableRowLimit = 255
     static let staticFilterShare = 0.98
 
+    /// Absolute-time conversion distributes onsets across all PAL
+    /// tick phases. A compact grid can use note delays for these.
+    public var convertedFromNTSC = false
     public var digi: SIDVolumeDigiImport? = nil
     public var sounds: [Sound]
     /// The tune's notes with the sounds as instruments.
@@ -66,7 +69,7 @@ public struct SIDSoundImport: Sendable {
             SIDSoundTraits(performance: $0, tuningOffset: tuningOffset, profile: profile)
         }
         if recognizesPerformanceSlides {
-            traits = SIDPerformanceArpeggioFit.normalize(traits, tuningOffset: tuningOffset, profile: profile)
+            traits = SIDPerformanceArpeggioFit.normalize(traits, capture: capture, tuningOffset: tuningOffset, profile: profile)
             traits = SIDPerformancePitchFit.normalize(traits, tuningOffset: tuningOffset, profile: profile)
         }
         let groups = SIDSoundGrouping.groups(of: traits)
@@ -79,7 +82,10 @@ public struct SIDSoundImport: Sendable {
             capture: capture, sounds: traits, groupOfSound: groupOfSound, staticFilter: filterUse.staticSetting
         )
 
-        var groupFits = groups.map { SIDSoundFitter.fit($0, in: context) }
+        var groupFits = groups.map { group in
+            let fit = SIDSoundFitter.fit(group, in: context)
+            return SIDSoundFitter.ramp(group, in: context, fit: fit) ?? fit
+        }
         SIDFilterRefinement.refine(&groupFits, groups: groups, context: context, idleFilter: filterUse.usualSetting)
         if recognizesPerformanceSlides {
             SIDPerformancePhraseFit.refine(&groupFits, groups: groups, traits: &traits, capture: capture,

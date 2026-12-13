@@ -33,6 +33,24 @@ final class SIDVolumeDigiImportTests: XCTestCase {
         return writes.sorted { $0.cycle < $1.cycle }
     }
 
+    func testNTSCVolumeBurstKeepsDurationAndTriggerSpacingInPALTime() throws {
+        let ntsc = SIDTargetProfile.ntscRecording
+        let stream = source().map { write in
+            var moved = write
+            let frame = write.cycle / profile.cyclesPerPlayerCall
+            moved.cycle += frame * (ntsc.cyclesPerPlayerCall - profile.cyclesPerPlayerCall)
+            return moved
+        }
+        let recording = try SIDVolumeDigiImport.record(writes: stream, profile: ntsc)
+        let digi = try XCTUnwrap(recording.digi)
+        XCTAssertEqual(digi.triggers.count, 2)
+        let spacing = try XCTUnwrap(digi.triggers.last).cycle - XCTUnwrap(digi.triggers.first).cycle
+        let expected = 100_000 + 5 * (ntsc.cyclesPerPlayerCall - profile.cyclesPerPlayerCall)
+        XCTAssertEqual(spacing, expected * profile.clockHz / ntsc.clockHz, accuracy: 1)
+        let sound = try XCTUnwrap(digi.sounds.first)
+        XCTAssertEqual(sound.durationCycles, 120 * 147 * profile.clockHz / ntsc.clockHz, accuracy: 2)
+    }
+
     func testDigiStartsOnItsPALFrameAndCollisionsAreReported() throws {
         let recording = try SIDVolumeDigiImport.record(writes: source())
         var result = SIDSoundImport(capture: recording.melodic)

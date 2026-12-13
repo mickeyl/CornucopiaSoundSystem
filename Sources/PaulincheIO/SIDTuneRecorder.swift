@@ -19,6 +19,7 @@ public enum SIDTuneRecorder {
         /// The tune of the file that was played, counted from 1.
         public var song: Int
         public var capture: SIDRegisterCapture
+        public var originalProfile: SIDTargetProfile { header.usesNTSC ? .ntscRecording : .c64PAL }
         public var originalCapture: SIDRegisterCapture? = nil
         public var digi: SIDVolumeDigiImport? = nil
     }
@@ -40,6 +41,7 @@ public enum SIDTuneRecorder {
         guard let emulator = emulatorURL ?? emulator() else { throw RecordingError.emulatorMissing }
         let song = min(max(1, song ?? header.startSong), header.songCount)
 
+        let source: SIDTargetProfile = header.usesNTSC ? .ntscRecording : profile
         let dumpURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("paulinche-sid-recording-\(UUID().uuidString).txt")
         defer { try? FileManager.default.removeItem(at: dumpURL) }
@@ -47,7 +49,7 @@ public enum SIDTuneRecorder {
         process.executableURL = emulator
         process.arguments = [
             "-default", "-console", "-silent", "-warp",
-            "-limitcycles", String(bootCycles + Int(seconds * Double(profile.clockHz))),
+            "-limitcycles", String(bootCycles + Int(seconds * Double(source.clockHz))),
             "-tune", String(song),
             "-sounddev", "dump", "-soundarg", dumpURL.path,
             fileURL.path,
@@ -61,7 +63,7 @@ public enum SIDTuneRecorder {
             throw RecordingError.emulatorWroteNothing
         }
         do {
-            let capture = try SIDVolumeDigiImport.record(writes: writes(inDump: dump), profile: profile)
+            let capture = try SIDVolumeDigiImport.record(writes: writes(inDump: dump), profile: source)
             return Recording(header: header, song: song, capture: capture.melodic, originalCapture: capture.original, digi: capture.digi)
         } catch let refusal as SIDWriteFramer.Refusal {
             throw RecordingError.refused(refusal)

@@ -33,6 +33,35 @@ final class SIDSongSketchTests: XCTestCase {
         XCTAssertEqual(buffer.transport.tick, 0)
     }
 
+    func testProjectedOnsetsUseNoteDelayWithoutChangingTiming() throws {
+        let notes = (0..<40).map { index in
+            SIDReperformance.Note(frame: index * 21 * 5 / 6, voice: index % 2, instrument: 0, midiNote: 60)
+        }
+        var result = try fixture(notes, frames: 700)
+        result.convertedFromNTSC = true
+        let sketch = try SIDSongSketch(imported: result, title: "Projected")
+        XCTAssertEqual(sketch.song.speed, 4)
+        try checkPlayback(result, sketch: sketch)
+    }
+
+    func testOneExtraCallBetweenSectionsKeepsFourCallRows() throws {
+        var notes = (0..<10).map {
+            SIDReperformance.Note(frame: 8 * $0, voice: 0, instrument: 0, midiNote: 60, releaseFrame: 8 * $0 + 4)
+        }
+        notes += (0..<20).map {
+            SIDReperformance.Note(frame: 81 + 4 * $0, voice: 0, instrument: 0, midiNote: 62)
+        }
+        let result = try fixture(notes, frames: 161)
+        let sketch = try SIDSongSketch(imported: result, title: "Shifted downbeat")
+        XCTAssertEqual(sketch.song.speed, 4)
+        let rows = sketch.song.patterns[0].rows
+        XCTAssertEqual(rows.count, 40)
+        XCTAssertEqual(rows[0].cells[3].effect, .init(code: "F", argument: 5))
+        XCTAssertEqual(rows[1].cells[3].effect, .init(code: "F", argument: 4))
+        XCTAssertTrue(rows.dropFirst(2).allSatisfy { $0.cells[3].effect == nil })
+        try checkPlayback(result, sketch: sketch)
+    }
+
     func testPercussionPreparesTheNextAttackOnlyForCapturedADSRResets() throws {
         let drum = SIDInstrument(name: "Drum", adsr: .init(attack: 0, decay: 8, sustain: 0, release: 6),
             baseWaveform: .noise, sequence: .init(steps: [.init(), .init(gate: false)]))

@@ -28,6 +28,7 @@ public struct SIDTuneSoundImport: Sendable {
             namePrefix: title,
             recognizesPerformanceSlides: recognizesPerformanceSlides
         )
+        result.convertedFromNTSC = recording.header.usesNTSC
         result.digi = recording.digi
         if let digi = result.digi {
             for index in digi.sounds.indices { result.digi?.sounds[index].instrument.name = "\(title) Digi \(index + 1)" }

@@ -54,6 +54,7 @@ private extension SIDSongSketch {
         let start: Int
         let end: Int
         let speed: Int
+        let phase: Int
         var tones: [SIDInstrument]
         var events: [Int: [Int: PatternCell]] = [:]
         var rates: [Int: [Int: Int]] = [:]
@@ -71,7 +72,17 @@ private extension SIDSongSketch {
             let first = min(notes.first?.frame ?? end, triggers.first.map { $0.cycle / period } ?? end)
             guard first >= 0, first < end else { throw Failure.noEvents }
             start = first
-            speed = Self.chooseSpeed(notes, origin: first)
+            let fixed = Self.chooseSpeed(notes, origin: first)
+            if fixed == 1, imported.convertedFromNTSC, notes.allSatisfy({ $0.pitchSlides?.isEmpty != false }) {
+                speed = 4
+                phase = SIDOnsetGrid.phase(notes, origin: first, speed: speed)
+            } else if fixed == 1, let interval = SIDOnsetGrid.intervalSpeed(notes.map { ($0.frame, $0.voice) }) {
+                speed = interval
+                phase = SIDOnsetGrid.phase(notes, origin: first, speed: interval)
+            } else {
+                speed = fixed
+                phase = 0
+            }
             for note in notes {
                 let voice = note.voice
                 guard (0..<3).contains(voice), (first..<end).contains(note.frame),
@@ -90,7 +101,7 @@ private extension SIDSongSketch {
                 let voice = note.voice
                 let limit = next[voice]
                 next[voice] = note.frame
-                if let chord = SIDPerformanceArpeggioFit.loop(for: note, tone: tones[note.instrument]) {
+                if let chord = SIDPerformanceArpeggioFit.chord(for: note, tone: tones[note.instrument], duration: limit - note.frame) {
                     let slot = tones.firstIndex { $0.isSameSound(as: chord) } ?? tones.count
                     if slot < SIDSoundImport.instrumentLimit {
                         if slot == tones.count { tones.append(chord) }
@@ -160,8 +171,10 @@ private extension SIDSongSketch {
             var rows: [PatternRow] = []
             let sample = SIDVoiceLayout.sampleVoiceChannel
             var previous = speed
-            for base in stride(from: start, to: end, by: speed) {
-                let stop = min(end, base + speed)
+            var base = start
+            while base < end {
+                let stop = min(end, base + speed + (base == start ? phase : 0))
+                defer { base = stop }
                 var frame = base
                 while frame < stop {
                     var row = PatternRow(channelCount: SIDVoiceLayout.channelCount)

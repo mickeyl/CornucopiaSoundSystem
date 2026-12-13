@@ -26,6 +26,12 @@ public struct SIDVolumeDigiImport: Sendable {
     }
 
     public static func record(writes: [SIDTimedWrite], profile: SIDTargetProfile = .c64PAL) throws -> Recording {
+        var recording = try sourceRecording(writes: writes, profile: profile)
+        if profile == .ntscRecording { recording.melodic = recording.melodic.projectedToPAL() }
+        return recording
+    }
+
+    private static func sourceRecording(writes: [SIDTimedWrite], profile: SIDTargetProfile) throws -> Recording {
         guard writes.allSatisfy({ $0.register < 0x20 }) else { throw SIDWriteFramer.Refusal.secondChip }
         let volumes = writes.filter { $0.register == SIDRegister.filterModeVolume }
         var bursts: [[SIDTimedWrite]] = []
@@ -54,8 +60,15 @@ public struct SIDVolumeDigiImport: Sendable {
         }
         close()
         guard !bursts.isEmpty else {
-            let capture = try SIDWriteFramer.capture(writes: writes, profile: profile)
-            return Recording(melodic: capture, original: capture, digi: nil)
+            do {
+                let capture = try SIDWriteFramer.capture(writes: writes, profile: profile)
+                return Recording(melodic: capture, original: capture, digi: nil)
+            } catch let refusal as SIDWriteFramer.Refusal {
+                guard case .notOneCallPerFrame = refusal,
+                      let converted = SIDWriteFramer.timerCapture(writes: writes, profile: profile)
+                else { throw refusal }
+                return Recording(melodic: converted.melodic, original: converted.original, digi: nil)
+            }
         }
         bursts = episodes(bursts, profile: profile)
         let removed = Set(bursts.flatMap { $0.map(\.cycle) })
@@ -79,7 +92,12 @@ public struct SIDVolumeDigiImport: Sendable {
         let original = SIDWriteFramer.framed(writes: writes, origin: origin, profile: profile, through: end)
         var sounds: [Sound] = []
         var triggers: [Trigger] = []
-        for burst in bursts {
+        // Digi storage and trigger positions are always in PAL cycles.
+        func palCycles(_ cycles: Int) -> Int {
+            (cycles * SIDTargetProfile.c64PAL.clockHz + profile.clockHz / 2) / profile.clockHz
+        }
+        for source in bursts {
+            let burst = source.map { SIDTimedWrite(cycle: palCycles($0.cycle - origin), register: $0.register, value: $0.value) }
             let start = burst[0].cycle
             let intervals = zip(burst, burst.dropFirst()).map { $1.cycle - $0.cycle }
             let lastPeriod = intervals.last ?? SIDSampleVoice.rootPeriodCycles
@@ -112,11 +130,11 @@ public struct SIDVolumeDigiImport: Sendable {
                 sound = sounds.count
                 sounds.append(Sound(instrument: SampleInstrument(
                     name: "Digi \(sound + 1)", metadata: .init(frameCount: frames.count,
-                    sampleRate: SIDSampleVoice.storageRate(clockHz: profile.clockHz), channelCount: 1), frames: frames, preservesSIDVolume: true),
+                    sampleRate: SIDSampleVoice.storageRate(clockHz: SIDTargetProfile.c64PAL.clockHz), channelCount: 1), frames: frames, preservesSIDVolume: true),
                     occurrences: 1, example: burst.map { .init(cycle: $0.cycle - start, register: $0.register, value: $0.value) },
                     durationCycles: duration))
             }
-            triggers.append(Trigger(cycle: start - origin, sound: sound))
+            triggers.append(Trigger(cycle: start, sound: sound))
         }
         return Recording(melodic: melodic, original: original, digi: Self(sounds: sounds, triggers: triggers))
     }

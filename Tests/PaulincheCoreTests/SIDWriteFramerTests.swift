@@ -16,6 +16,47 @@ final class SIDWriteFramerTests: XCTestCase {
         }
     }
 
+    func testTimerConversionKeepsOriginalCyclesAndDoesNotSplitRegisterPairs() throws {
+        let source = writes(calls: 400, period: 16_421)
+        let result = try SIDVolumeDigiImport.record(writes: source)
+        XCTAssertEqual(result.original.calls.count, result.melodic.calls.count)
+        XCTAssertTrue(result.melodic.calls.allSatisfy { $0.count.isMultiple(of: 3) })
+        var cycles: [Int] = []
+        for (frame, call) in result.original.calls.enumerated() {
+            var cycle = frame * period
+            for write in call {
+                cycle += Int(write.delayCyclesBefore)
+                cycles.append(cycle)
+            }
+        }
+        XCTAssertEqual(cycles.map { $0 - cycles[0] }, source.map { $0.cycle - source[0].cycle })
+        XCTAssertThrowsError(try SIDVolumeDigiImport.record(writes: writes(calls: 200, period: period, callsPerPeriod: 2)))
+        XCTAssertThrowsError(try SIDVolumeDigiImport.record(writes: writes(calls: 200, period: 13_500)))
+    }
+
+    func testNTSCClockConvertsTimeAndPitchAndKeepsTheOriginalRecording() throws {
+        let source = SIDTargetProfile.ntscRecording
+        let stream = writes(calls: 600, period: source.cyclesPerPlayerCall)
+        let result = try SIDVolumeDigiImport.record(writes: stream, profile: source)
+        XCTAssertEqual(result.original.calls.count, 600)
+        XCTAssertEqual(result.original.calls.flatMap { $0.map(\.value) }, stream.map(\.value))
+        let seconds = Double(result.melodic.calls.count) / SIDTargetProfile.c64PAL.playerCallsPerSecond
+        XCTAssertEqual(seconds, 600 / source.playerCallsPerSecond, accuracy: 0.02)
+        let original = try XCTUnwrap(result.original.frames.last).voice(0).frequency
+        let projected = try XCTUnwrap(result.melodic.frames.last).voice(0).frequency
+        XCTAssertEqual(Int(projected) * SIDTargetProfile.c64PAL.clockHz,
+                       Int(original) * source.clockHz, accuracy: SIDTargetProfile.c64PAL.clockHz / 2)
+    }
+
+    func testSparseTimerUpdatesMaySkipTicksButCannotRunAtDoubleSpeed() throws {
+        let source = SIDTargetProfile.ntscRecording
+        let stream = writes(calls: 80, period: 12 * 17_046)
+        let result = try SIDVolumeDigiImport.record(writes: stream, profile: source)
+        XCTAssertEqual(result.melodic.gateOpenings.filter { $0 != 0 }.count, 20)
+        XCTAssertThrowsError(try SIDVolumeDigiImport.record(
+            writes: writes(calls: 80, period: source.cyclesPerPlayerCall, callsPerPeriod: 2), profile: source))
+    }
+
     func testEveryCallOfATuneBecomesOneFrame() throws {
         let capture = try SIDWriteFramer.capture(writes: writes(calls: 20, period: period))
 

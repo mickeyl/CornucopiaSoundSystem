@@ -12,6 +12,8 @@ extension SIDFileHeader {
         public var info: Info
         /// nil when the header names none or both.
         public var chipModel: SIDChipModel?
+        /// VICE defaults to PAL for unspecified and dual-standard files.
+        public var usesNTSC: Bool
         public var usesMoreThanOneChip: Bool
 
         /// nil for data that is no `.sid` file.
@@ -32,6 +34,7 @@ extension SIDFileHeader {
             info = Info(title: text(0x16), author: text(0x36), released: text(0x56))
             let hasFlags = version >= 2 && bytes.count >= SIDFileHeader.length
             let flags = hasFlags ? word(0x76) : 0
+            usesNTSC = (flags >> 2) & 3 == 2
             chipModel = switch (flags >> 4) & 3 {
                 case 1: .mos6581
                 case 2: .csg8580

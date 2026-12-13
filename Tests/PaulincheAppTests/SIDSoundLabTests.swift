@@ -182,6 +182,23 @@ final class SIDSoundLabTests: XCTestCase {
         XCTAssertEqual(model.state.song.instruments.count, before)
     }
 
+    func testFailedImportClearsPreviousLabButKeepsOpenSong() async throws {
+        let model = PaulincheAppModel()
+        defer { model.stop() }
+        model.state.song = SIDProjectTemplate.song()
+        let song = model.state.song
+        model.sidSoundLab = try session()
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".sid")
+        model.importSIDSounds(from: missing)
+        XCTAssertNil(model.sidSoundLab)
+        for _ in 0..<200 where model.isImportingSIDSounds {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertNotNil(model.sidSoundLabFailure)
+        XCTAssertNil(model.sidSoundLab)
+        XCTAssertEqual(model.state.song, song)
+    }
+
     func testTrackerDropRoutesFileProviderToSIDLab() async throws {
         let model = PaulincheAppModel()
         defer { model.stop() }

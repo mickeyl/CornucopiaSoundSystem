@@ -10,11 +10,20 @@ enum SIDPerformancePhraseFit {
               let speed = (2...8).reversed().first(where: { speed in
                   starts.filter { ($0 - origin).isMultiple(of: speed) }.count * 5 >= starts.count * 4
               }) else { return }
+        // A slide rests on every row boundary. Even occasional shorter
+        // notes can halve the row length and make a coarse plan drift.
+        let sweepSpeed = (2...speed).reversed().first { interval in
+            starts.allSatisfy { ($0 - origin).isMultiple(of: interval) }
+        }
         for (index, group) in groups.enumerated() {
             let fit = fits[index]
             guard fit.hasTruncatedSequence, !fit.hasProgrammedGate,
-                  fit.instrument.sequence.loopStart == nil,
-                  let vibrato = triangle(in: traits[group.representative]) else { continue }
+                  fit.instrument.sequence.loopStart == nil else { continue }
+            if let sweepSpeed, let sweep = sweep(fit, group: group, traits: &traits, origin: origin, speed: sweepSpeed) {
+                fits[index] = sweep
+                continue
+            }
+            guard let vibrato = triangle(in: traits[group.representative]) else { continue }
             var tone = fit.instrument
             tone.sequence = .init()
             tone.fineTune = 0
@@ -53,21 +62,21 @@ enum SIDPerformancePhraseFit {
         }
     }
 
-    private static func matches(_ note: SIDReperformance.Note, _ tone: SIDInstrument, _ pitches: [Int]) -> Int {
+    static func matches(_ note: SIDReperformance.Note, _ tone: SIDInstrument, _ pitches: [Int?]) -> Int {
         guard let played = SIDReperformance.capture(notes: [note], instruments: [tone],
             settings: .init(hardRestart: .off), frames: pitches.count) else { return -1 }
         return zip(played.frames, pitches).filter { frame, wanted in
-            guard let pitch = SIDPitchMeasure.pitch(frequency: frame.voice(0).frequency) else { return false }
+            guard let wanted, let pitch = SIDPitchMeasure.pitch(frequency: frame.voice(0).frequency) else { return false }
             return abs(pitch - wanted) <= SIDFitScore.pitchTolerance
         }.count
     }
 
     /// Find a rising centre crossing. The kernel starts upward, even if the
     /// source starts by going down. Require four cycles before extrapolating.
-    private static func triangle(in sound: SIDSoundTraits) -> SIDVibrato? {
+    static func triangle(in sound: SIDSoundTraits, after first: Int = 0) -> SIDVibrato? {
         let values = sound.pitches.prefix(sound.performance.heldFrames).compactMap { $0 }
-        guard values.count >= 128 else { return nil }
-        for start in 0...min(255, values.count - 32) {
+        guard values.count >= 128, first <= min(255, values.count - 32) else { return nil }
+        for start in first...min(255, values.count - 32) {
             guard values[start + 1] > values[start] else { continue }
             for half in stride(from: 4, through: min(32, (values.count - start) / 8), by: 2) {
                 let peak = values[start + half / 2] - values[start]

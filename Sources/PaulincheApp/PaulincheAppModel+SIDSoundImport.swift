@@ -34,6 +34,8 @@ extension PaulincheAppModel {
         sidSoundLabFailure = nil
         statusMessage = SIDStrings.text("Recording \(name) in the C64 emulator…")
         stopSIDSoundLabAudition()
+        sidSoundLab?.cancelRenders()
+        sidSoundLab = nil
         sidSoundLabOpenRequestID = UUID()
         Task { @MainActor in
             // The emulator plays the tune faster than real time, but it
@@ -48,10 +50,6 @@ extension PaulincheAppModel {
                         failSIDSoundLab(SIDStrings.text("\(name) has no sounds to import"))
                         return
                     }
-                    // Neither a sound nor a render of the tune before
-                    // outlives it.
-                    stopSIDSoundLabAudition()
-                    sidSoundLab?.cancelRenders()
                     sidSoundLab = SIDSoundLabSession(fileURL: url, imported: imported, seconds: seconds)
                     sidSoundLabOpenRequestID = UUID()
                     prewarmSIDSoundLabAudition()

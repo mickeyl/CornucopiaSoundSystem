@@ -1755,6 +1755,77 @@ with cycle notes. The 24-tune survey (60 s, seed 1) retained 19 accepted
 tunes and unchanged aggregate scores. Synthetic fixtures cover the release,
 row lengths, vibrato delay and legato without new gate openings.
 
+### Shifted sections and long chord attacks (2026-12-13)
+
+When the fixed-origin grid would fall back to speed 1, check same-voice
+attack intervals. Require at least 12 gaps, with at least 80% divisible by
+the proposed row length. Choose the phase with the fewest effect-column
+conflicts, breaking ties by delayed attacks. Extend only the first row to
+reach this phase. Keep short nonperiodic chord voicings in finite steps
+when a loop cannot be proved. Restore up to three pre-attack chord tones
+when the released voice still plays the same waveform and known pitches.
+
+For a clipped linear frequency ramp into a sustained triangle, reserve the
+landing step and choose the smallest exact step duration that fits the
+attack. Compare both candidates through the kernel before replacing the
+clipped sequence. This samples the ramp more coarsely, preserving the
+landing time and vibrato without a new effect or player change.
+
+Rambo First Blood Part II, Galway, default subtune, 90 s. Speed 4 with a
+five-call opening row and three-call ending row reduced 73 orders to 19.
+All 4,660 calls after initial silence matched the fitted playback after
+saving and reopening. The two rising voices take 25 steps of two calls.
+For each, all 99 held calls from landing to release are within 10 cents of
+the source after tuning compensation. The 180 s import also used speed 4.
+Both target checks passed with notes. The 24-tune survey (60 s, seed 1)
+retained the same aggregate scores.
+
+### Short TEST attacks and descending sync sweeps
+
+A one- or two-call gate can lead straight into the pitched part of a
+drum. Keep the final three calls before the next onset when the attack
+used TEST, release is nonzero and the pitched tail keeps the same ADSR.
+A reset still cuts the tail. For long TEST-led tones with a regular
+frequency increment, fit the attack and play the rest with 1xx/2xx on
+the common onset grid. Account for tick zero and rounding on each row.
+Require a measured improvement for every occurrence.
+
+Wacek, Amphetamine extended mix, subtune 1, 180 s. Of 547 four-call
+events with measurable tonal content, 495 previously exceeded 50 cents
+on at least one call. All 1,196 measured calls now fall within 10 cents
+after tuning compensation. The three long ring/sync descents improved
+from 3.7% to 94.3% within the fitter's pitch tolerance. Six bass tails
+still run beyond the pitch range. The 24-tune survey (60 s, seed 1)
+retained the same rounded aggregate scores except for filter agreement
+(55.6% to 55.5%). These are register comparisons.
+
+### NTSC and timer-clocked imports (2026-12-13)
+
+Read the explicit NTSC flag in PSID/RSID v2+ files. Use the source clock
+for the VICE cycle limit and original whole-tune audio. For fitting, map
+source call centres to PAL frames by absolute elapsed time and scale
+16-bit oscillator frequencies by the clock ratio. Convert volume sample
+timing to PAL cycles too. Multiple updates can land on one PAL frame,
+so very fast changes may lose intermediate states. The target, player
+and export remain PAL. When the fixed grid falls back to speed 1 for
+an NTSC import without slides, use four ticks and delayed notes.
+
+The strict frame test still runs first. For recordings without volume
+bursts, a fallback accepts short write groups on a measured 60 Hz timer
+grid, including whole ticks without writes. It keeps register pairs and
+gate restarts together for analysis. Double-speed and irregular streams
+remain unsupported. Starting another recording now stops previews,
+cancels the previous render and clears the old lab even on failure.
+
+Local checks with 90-second recordings of Georg Feil's Synth Sample
+covered all nine subtunes at speed 4. Eight target checks passed outright.
+Subtune 9 had three calls above the soft budget, worst estimate 2,301
+cycles. Subtune 1 retained 328 gate openings. Its saved arrangement
+matched the fitted playback for all 4,579 calls after the leading rest.
+Skyfox (Douglas Fulton, NTSC vertical blank) also imported and rendered
+both sides of the comparison. No source tunes or converted projects
+are part of the repository.
+
 ## Verification matrix
 
 Follow `AGENTS.md`; do not run broad checks for documentation-only edits.

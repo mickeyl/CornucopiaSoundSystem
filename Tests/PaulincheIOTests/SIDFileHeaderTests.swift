@@ -11,6 +11,15 @@ final class SIDFileHeaderTests: XCTestCase {
         String(decoding: data[offset..<offset + 32].prefix { $0 != 0 }, as: UTF8.self)
     }
 
+    func testOnlyExplicitNTSCSelectsTheNTSCRecordingClock() throws {
+        var data = SIDFileHeader.data(info: .init(title: "Clock"), chipModel: .mos6581,
+                                      initAddress: 0x1000, playAddress: 0x1003)
+        for flag: UInt8 in [0, 4, 8, 12] {
+            data[0x77] = 0x10 | flag
+            XCTAssertEqual(try XCTUnwrap(SIDFileHeader.Contents(data: data)).usesNTSC, flag == 8)
+        }
+    }
+
     func testASongWithoutSamplesIsAPSIDCalledOnTheFrame() {
         let header = SIDFileHeader.data(
             info: SIDFileHeader.Info(title: "Pulse Runner", author: "Somebody", released: "2026 Somewhere"),

@@ -41,17 +41,18 @@ public enum SIDSoundAuditionRenderer {
 
     /// The whole tune as recorded and as the import plays it
     /// (`SIDSoundImport.playback()`), equally long.
-    public static func render(tune recording: SIDRegisterCapture, import result: SIDSoundImport) throws -> Rendering {
-        try render(recorded: recording, fitted: result.playback(), chipModel: result.settings.chipModel)
+    public static func render(tune recording: SIDRegisterCapture, import result: SIDSoundImport, originalProfile: SIDTargetProfile = .c64PAL) throws -> Rendering {
+        try render(recorded: recording, fitted: result.playback(), chipModel: result.settings.chipModel, originalProfile: originalProfile)
     }
 
     private static func render(
         recorded: SIDRegisterCapture,
         fitted: SIDRegisterCapture?,
-        chipModel: SIDChipModel
+        chipModel: SIDChipModel,
+        originalProfile: SIDTargetProfile = .c64PAL
     ) throws -> Rendering {
         var rendering = Rendering(
-            recorded: try SIDCaptureRenderer.render(recorded, chipModel: chipModel, sampleRate: sampleRate)
+            recorded: try SIDCaptureRenderer.render(recorded, chipModel: chipModel, profile: originalProfile, sampleRate: sampleRate)
         )
         guard let fitted else { return rendering }
         // A whole tune takes seconds a side: a render nobody waits for any

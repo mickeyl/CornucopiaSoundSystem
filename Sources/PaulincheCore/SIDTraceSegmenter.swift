@@ -8,6 +8,9 @@ public enum SIDTraceSegmenter {
     /// A sound is followed this far past its gate; what a voice does long
     /// after its release is silence.
     static let releaseFrames = 50
+    /// A gate that closes this early in every note is a drum's, whatever
+    /// the note lengths say.
+    static let programmedGateFrames = 2
     static let longestSound = 1_000
 
     public static func performances(in capture: SIDRegisterCapture) -> [CapturedSIDPerformance] {
@@ -25,7 +28,19 @@ public enum SIDTraceSegmenter {
             // The tail of a released note that the next one follows closely
             // is that note's preparation.
             if next < capture.frames.count, end > next - leadInFrames {
-                end = max(onset + held, next - leadInFrames)
+                let cut = max(onset + held, next - leadInFrames)
+                // A TEST attack can release straight into its pitched body.
+                // Keep it up to the next attack while the envelope is
+                // unchanged and the oscillator is still producing a tone.
+                let attack = capture.frames[onset].voice(voice)
+                let keepsPlaying = held > 0 && held <= programmedGateFrames
+                    && attack.hasTestBit && attack.sustainRelease & 0x0f != 0
+                    && capture.frames[cut..<end].allSatisfy { frame in
+                        let tail = frame.voice(voice)
+                        return tail.isPitched && !tail.isGated && tail.attackDecay == attack.attackDecay
+                            && tail.sustainRelease == attack.sustainRelease
+                    }
+                if !keepsPlaying { end = cut }
             }
             let frames = (onset..<max(end, onset + 1)).map { frame in
                 CapturedSIDPerformance.Frame(

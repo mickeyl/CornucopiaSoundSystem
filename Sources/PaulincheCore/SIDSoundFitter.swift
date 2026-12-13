@@ -24,9 +24,6 @@ enum SIDSoundFitter {
         var staticFilter: SIDFilterSetting?
     }
 
-    /// A gate that closes this early in every note is a drum's, whatever
-    /// the note lengths say.
-    static let programmedGateFrames = 2
     static let shareOfVaryingStarts = 0.3
 
     static func fit(_ group: SIDSoundGroup, in context: Context) -> SIDFittedSound {
@@ -123,7 +120,7 @@ enum SIDSoundFitter {
         guard members.allSatisfy({ $0.performance.heldFrames == held && $0.performance.closesGate }) else {
             return false
         }
-        if held <= programmedGateFrames { return true }
+        if held <= SIDTraceSegmenter.programmedGateFrames { return true }
         return members.count >= 3 && Set(members.compactMap(\.performance.framesToNext)).count >= 2
     }
 

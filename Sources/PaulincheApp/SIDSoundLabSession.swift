@@ -193,7 +193,8 @@ final class SIDSoundLabSession: Identifiable {
         let names = (SIDSoundLabText.tuneRecordingName(of: imported), SIDSoundLabText.tuneImportName(of: imported))
         do {
             let audition = try await tuneRenderer.audition(
-                ofTune: imported.recording.originalCapture ?? imported.recording.capture, import: imported.result, names: names
+                ofTune: imported.recording.originalCapture ?? imported.recording.capture,
+                originalProfile: imported.recording.originalProfile, import: imported.result, names: names
             )
             try Task.checkCancellation()
             tuneAudition = .ready(audition)
@@ -230,11 +231,12 @@ final class SIDSoundLabSession: Identifiable {
 
         func audition(
             ofTune recording: SIDRegisterCapture,
+            originalProfile: SIDTargetProfile,
             import result: SIDSoundImport,
             names: (recorded: String, fitted: String)
         ) throws -> Audition {
             try Task.checkCancellation()
-            return Self.audition(of: try SIDSoundAuditionRenderer.render(tune: recording, import: result), names: names)
+            return Self.audition(of: try SIDSoundAuditionRenderer.render(tune: recording, import: result, originalProfile: originalProfile), names: names)
         }
 
         private static func audition(

@@ -14,6 +14,12 @@ public struct SIDTargetProfile: Equatable, Sendable {
         Double(clockHz) / Double(cyclesPerPlayerCall)
     }
 
+    /// Input and original audition only. No NTSC player budget is defined.
+    public static let ntscRecording = SIDTargetProfile(
+        id: "ntsc-recording", clockHz: 1_022_727, cyclesPerPlayerCall: 263 * 65,
+        softCallCycleBudget: 0, hardCallCycleBudget: 0
+    )
+
     /// PAL C64: 312 raster lines of 63 cycles at 985,248 Hz. The soft budget
     /// is about 35 raster lines; a call that hard restarts all three voices
     /// measures 1,991 cycles.

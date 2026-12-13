@@ -113,7 +113,7 @@ func importSIDSounds(arguments: [String]) throws {
         let sampleRate = 44_100.0
         try FileManager.default.createDirectory(at: renderURL, withIntermediateDirectories: true)
         let recorded = try SIDCaptureRenderer.render(
-            (recording.originalCapture ?? recording.capture), chipModel: result.settings.chipModel, sampleRate: sampleRate
+            (recording.originalCapture ?? recording.capture), chipModel: result.settings.chipModel, profile: recording.originalProfile, sampleRate: sampleRate
         )
         try WAVExporter.writeMonoFloatWAV(
             samples: recorded, sampleRate: sampleRate, to: renderURL.appendingPathComponent("recorded.wav")
