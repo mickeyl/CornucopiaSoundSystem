@@ -19,6 +19,7 @@ Version 1.1.0 and later are distributed as signed, notarized apps for Apple Sili
 and macOS 26 Tahoe or later:
 
 ```sh
+brew trust --cask mickeyl/formulae/cornucopia-sound-system
 brew install --cask mickeyl/formulae/cornucopia-sound-system
 ```
 
